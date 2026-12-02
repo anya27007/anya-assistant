@@ -230,9 +230,9 @@ SendWebMessage(JSON: id, type, payload) ──► Web UI
 
 | Участник | Проекты и папки |
 | --- | --- |
-| Stanislav | `Abstractions`, `Cli`, `Platform`, `Infrastructure`, `Application/Sessions`, `Application/Workspaces`, `Application/Modes` |
-| Sergey | `Brains`, `Plugins.System`, `Plugins.Code`, `Plugins.Web`, `Application/Agent`, `Application/Permissions`, `Application/Tools` |
-| Web UI | `Desktop`, `UiBridge`, `Desktop/WebUI` |
+| сас | `Desktop`, `UiBridge`, `Abstractions`, `Cli`, `Platform`, `Infrastructure`, `Application/Sessions`, `Application/Workspaces`, `Application/Modes` |
+| гей | `Brains`, `Plugins.System`, `Plugins.Code`, `Plugins.Web`, `Application/Agent`, `Application/Permissions`, `Application/Tools` |
+| айдк | `Desktop/WebUI` |
 
 Правила работы втроём:
 
