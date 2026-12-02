@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Код по ОС: запуск программ, открытие, корзина, shell, хранилище секретов. -->
+  <PropertyGroup>
+    <RootNamespace>AnyaAssistant.Platform</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\AnyaAssistant.Abstractions\AnyaAssistant.Abstractions.csproj" />
+  </ItemGroup>
+</Project>

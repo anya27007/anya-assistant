@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- CLI-хост: ввод/вывод, Command Router, подтверждения и вызов прикладных сервисов через DI. -->
+  <PropertyGroup>
+    <RootNamespace>AnyaAssistant.Cli</RootNamespace>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>anya-assistant</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\AnyaAssistant.Abstractions\AnyaAssistant.Abstractions.csproj" />
+    <ProjectReference Include="..\AnyaAssistant.Application\AnyaAssistant.Application.csproj" />
+    <ProjectReference Include="..\AnyaAssistant.Brains\AnyaAssistant.Brains.csproj" />
+    <ProjectReference Include="..\AnyaAssistant.Infrastructure\AnyaAssistant.Infrastructure.csproj" />
+    <ProjectReference Include="..\AnyaAssistant.Platform\AnyaAssistant.Platform.csproj" />
+    <ProjectReference Include="..\AnyaAssistant.Plugins.System\AnyaAssistant.Plugins.System.csproj" />
+    <ProjectReference Include="..\AnyaAssistant.Plugins.Code\AnyaAssistant.Plugins.Code.csproj" />
+    <ProjectReference Include="..\AnyaAssistant.Plugins.Web\AnyaAssistant.Plugins.Web.csproj" />
+  </ItemGroup>
+</Project>

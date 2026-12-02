@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Инструменты на временных папках. -->
+  <PropertyGroup>
+    <RootNamespace>AnyaAssistant.Plugins.Tests</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\AnyaAssistant.Abstractions\AnyaAssistant.Abstractions.csproj" />
+    <ProjectReference Include="..\..\src\AnyaAssistant.Plugins.System\AnyaAssistant.Plugins.System.csproj" />
+    <ProjectReference Include="..\..\src\AnyaAssistant.Plugins.Code\AnyaAssistant.Plugins.Code.csproj" />
+    <ProjectReference Include="..\..\src\AnyaAssistant.Plugins.Web\AnyaAssistant.Plugins.Web.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Цикл агента, сборка промпта, разрешения, реестр инструментов, загрузчик плагинов. -->
+  <PropertyGroup>
+    <RootNamespace>AnyaAssistant.Application</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\AnyaAssistant.Abstractions\AnyaAssistant.Abstractions.csproj" />
+  </ItemGroup>
+</Project>

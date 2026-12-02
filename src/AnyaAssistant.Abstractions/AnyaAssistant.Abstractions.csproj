@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Контракты, модели и интерфейсы. Без внешних зависимостей.
+    Публикуется в NuGet для авторов плагинов. Лицензия: LGPL v3.
+  -->
+  <PropertyGroup>
+    <PackageId>AnyaAssistant.Abstractions</PackageId>
+    <Description>Contracts, models and interfaces for Anya Assistant plugins.</Description>
+    <PackageLicenseExpression>LGPL-3.0-or-later</PackageLicenseExpression>
+    <PackageTags>anya;assistant;plugin;sdk</PackageTags>
+    <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
+  </PropertyGroup>
+</Project>

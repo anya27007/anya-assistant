@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- web_search, web_fetch, поставщики поиска, защита от обращений в локальную сеть. -->
+  <PropertyGroup>
+    <RootNamespace>AnyaAssistant.Plugins.Web</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\AnyaAssistant.Abstractions\AnyaAssistant.Abstractions.csproj" />
+  </ItemGroup>
+</Project>

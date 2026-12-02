@@ -1,0 +1,17 @@
+* text=auto eol=lf
+
+*.cs      text diff=csharp
+*.slnx    text eol=crlf
+*.csproj  text eol=crlf
+*.props   text eol=crlf
+*.targets text eol=crlf
+*.bat     text eol=crlf
+*.cmd     text eol=crlf
+*.ps1     text eol=crlf
+
+*.docx binary
+*.png binary
+*.jpg binary
+*.ico binary
+*.pdf binary
+*.zip binary

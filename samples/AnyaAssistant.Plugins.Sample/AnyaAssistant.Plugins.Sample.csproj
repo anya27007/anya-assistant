@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Пример плагина: ссылается только на Anya.Abstractions (SDK). -->
+  <PropertyGroup>
+    <RootNamespace>AnyaAssistant.Plugins.Sample</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\AnyaAssistant.Abstractions\AnyaAssistant.Abstractions.csproj" />
+  </ItemGroup>
+</Project>

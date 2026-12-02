@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Инструменты ПК: приложения, файлы, URL, поиск. -->
+  <PropertyGroup>
+    <RootNamespace>AnyaAssistant.Plugins.System</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\AnyaAssistant.Abstractions\AnyaAssistant.Abstractions.csproj" />
+  </ItemGroup>
+</Project>

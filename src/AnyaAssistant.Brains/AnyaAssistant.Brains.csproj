@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- ChatClientBrain (облако и локалка), CommandOnlyBrain, фабрика мозгов. -->
+  <PropertyGroup>
+    <RootNamespace>AnyaAssistant.Brains</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\AnyaAssistant.Abstractions\AnyaAssistant.Abstractions.csproj" />
+  </ItemGroup>
+</Project>
