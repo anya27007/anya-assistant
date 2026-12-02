@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- UI Bridge: приём JSON-сообщений из Web UI, проверка типа, схемы и размера,
+       вызов разрешённых прикладных сервисов и отправка событий обратно. -->
+  <PropertyGroup>
+    <RootNamespace>AnyaAssistant.UiBridge</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\AnyaAssistant.Abstractions\AnyaAssistant.Abstractions.csproj" />
+    <ProjectReference Include="..\AnyaAssistant.Application\AnyaAssistant.Application.csproj" />
+  </ItemGroup>
+</Project>

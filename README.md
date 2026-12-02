@@ -1,16 +1,27 @@
 # Аня (anya-assistant)
 
-Локальный ИИ-ассистент для Windows 11 Pro x64 с терминальным интерфейсом.
-Аня выполняет команды пользователя через инструменты: запускает приложения,
-открывает файлы, папки и ссылки, ищет информацию, читает и изменяет файлы и
-помогает работать с кодом.
+Локальный ИИ-ассистент для Windows 11 Pro x64 с двумя интерфейсами: терминал и
+Web UI в окне Photino.NET. Аня выполняет команды пользователя через инструменты:
+запускает приложения, открывает файлы, папки и ссылки, ищет информацию, читает и
+изменяет файлы и помогает работать с кодом.
 
 Мозги сменные: облачная модель, локальная модель или режим без ИИ.
-Интерфейс первого этапа — CLI на C#/.NET 10.
+Оба интерфейса используют одни прикладные сервисы, сессии, разрешения и аудит.
 
-> **Статус: каркас структуры v0.4.** Решение приведено к техническому заданию:
-> удалены веб-, десктопный и голосовой проекты, добавлен CLI-хост и папки слоёв.
-> Прикладная логика пока не реализована — проекты содержат только заготовки.
+> **Статус: каркас структуры v0.5.** Решение приведено к техническому заданию:
+> добавлены Photino Desktop Host, UI Bridge и встроенный Web UI. Прикладная
+> логика пока не реализована — проекты содержат только заготовки.
+
+## Интерфейсы
+
+| Интерфейс | Проект | Как работает |
+| --- | --- | --- |
+| CLI | `AnyaAssistant.Cli` | Терминал, прямой вызов прикладных сервисов через DI. Не зависит от Photino.NET |
+| Web UI | `AnyaAssistant.Desktop` | Окно Photino.NET, HTML/CSS/JS из встроенных ресурсов, обмен JSON через UI Bridge |
+
+ASP.NET Core, Kestrel, Blazor, HTTP-сервер и сетевой порт не используются.
+Web UI загружается по внутренней схеме `app://`; мост принимает только
+зарегистрированные типы сообщений с проверкой схемы и размера.
 
 ## Режимы мозга
 
@@ -56,13 +67,17 @@
 попадают в SQLite, JSON-настройки и логи. Внешний контент считается
 недоверенными данными, а не инструкциями.
 
+Web UI считается недоверенным: каждое сообщение из JavaScript проверяется по
+типу, схеме и размеру. Подтверждение Dangerous и Critical привязано к `id`
+запроса `PermissionService`; ответ без запроса отклоняется. Текст модели и
+инструментов выводится как текст, не как HTML.
+
 ## Архитектура
 
 Контракты отделены от реализаций. Модели, enum и интерфейсы живут в
 `AnyaAssistant.Abstractions`; остальные проекты зависят от него, а не друг от
 друга. Всё, что обращается к Windows, спрятано за интерфейсами платформенного
-слоя. CLI вызывает прикладные сервисы напрямую через DI и не содержит
-бизнес-логики.
+слоя. Хосты (CLI и Desktop) не содержат бизнес-логики.
 
 | Проект | Назначение |
 | --- | --- |
@@ -75,13 +90,15 @@
 | `AnyaAssistant.Plugins.Code` | Инструменты кода: чтение, поиск, правка, Git, терминал, сборка и тесты |
 | `AnyaAssistant.Plugins.Web` | `web_search`, `web_fetch`, очистка HTML и защита от локальной сети |
 | `AnyaAssistant.Cli` | CLI Host, Command Router, ввод/вывод и подтверждения |
+| `AnyaAssistant.UiBridge` | Проверка сообщений Web UI, вызов прикладных сервисов, события обратно в JavaScript |
+| `AnyaAssistant.Desktop` | Photino Desktop Host: окно, встроенный Web UI, подключение моста |
 
 Структура решения:
 
 ```text
 anya-assistant/
   AnyaAssistant.slnx
-  docs/                  техническое задание, модель данных и UML v0.4
+  docs/                  техническое задание, модель данных и UML
   LICENSES/              тексты GPL и LGPL
   plugins/               внешние плагины пользователя
   samples/               пример плагина
@@ -91,9 +108,10 @@ anya-assistant/
 
 ## Стек
 
-.NET 10, C#, CLI, SQLite + EF Core, Windows Credential Manager.
-Поддерживаемая ОС — Windows 11 Pro x64. Для тестов используются xUnit и
-NSubstitute; CI работает на Windows runner.
+.NET 10, C#, CLI, Photino.NET + HTML/CSS/JavaScript, SQLite + EF Core,
+Windows Credential Manager. Поддерживаемая ОС — Windows 11 Pro x64. Для Web UI
+нужен WebView2 Runtime (в Windows 11 установлен по умолчанию). Для тестов
+используются xUnit и NSubstitute; CI работает на Windows runner.
 
 ## Сборка и запуск
 
@@ -111,13 +129,20 @@ dotnet test AnyaAssistant.slnx
 dotnet run --project src/AnyaAssistant.Cli
 ```
 
-Сейчас `AnyaAssistant.Cli` — заготовка: печатает название и завершает работу.
-Это ожидаемое состояние каркаса, а не ошибка сборки.
+Запуск Web UI:
+
+```bash
+dotnet run --project src/AnyaAssistant.Desktop
+```
+
+Сейчас оба хоста — заготовки: CLI печатает название и завершает работу, окно
+Photino.NET ещё не создаётся. Это ожидаемое состояние каркаса, а не ошибка
+сборки.
 
 ## Документация
 
 - [docs/PROJECT_STRUCTURE.md](docs/PROJECT_STRUCTURE.md) — структура решения: что за проект и что класть в каждую папку
-- [docs/anya-assistant_Technical_Specification_v0.4.docx](docs/anya-assistant_Technical_Specification_v0.4.docx) — техническое задание
+- [docs/anya-assistant_Technical_Specification_v0_5.docx](docs/anya-assistant_Technical_Specification_v0_5.docx) — техническое задание
 - [docs/anya-assistant_SQLite_Data_Model_v0.4.docx](docs/anya-assistant_SQLite_Data_Model_v0.4.docx) — модель данных SQLite
 - [docs/anya-assistant_UML_Models_v0.4.docx](docs/anya-assistant_UML_Models_v0.4.docx) — архитектура и UML-модели
 - [CONTRIBUTING.md](CONTRIBUTING.md) — требования к коду и порядок работы

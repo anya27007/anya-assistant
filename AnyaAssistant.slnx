@@ -12,11 +12,13 @@
     <Project Path="src/AnyaAssistant.Application/AnyaAssistant.Application.csproj" />
     <Project Path="src/AnyaAssistant.Brains/AnyaAssistant.Brains.csproj" />
     <Project Path="src/AnyaAssistant.Cli/AnyaAssistant.Cli.csproj" />
+    <Project Path="src/AnyaAssistant.Desktop/AnyaAssistant.Desktop.csproj" />
     <Project Path="src/AnyaAssistant.Infrastructure/AnyaAssistant.Infrastructure.csproj" />
     <Project Path="src/AnyaAssistant.Platform/AnyaAssistant.Platform.csproj" />
     <Project Path="src/AnyaAssistant.Plugins.Code/AnyaAssistant.Plugins.Code.csproj" />
     <Project Path="src/AnyaAssistant.Plugins.System/AnyaAssistant.Plugins.System.csproj" />
     <Project Path="src/AnyaAssistant.Plugins.Web/AnyaAssistant.Plugins.Web.csproj" />
+    <Project Path="src/AnyaAssistant.UiBridge/AnyaAssistant.UiBridge.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/AnyaAssistant.Application.Tests/AnyaAssistant.Application.Tests.csproj" />

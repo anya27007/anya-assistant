@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Photino Desktop Host: окно Photino.NET, загрузка Web UI из встроенных
+       ресурсов и обмен сообщениями через UI Bridge. Без бизнес-логики. -->
+  <PropertyGroup>
+    <RootNamespace>AnyaAssistant.Desktop</RootNamespace>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>anya-assistant-desktop</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="WebUI\**\*" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\AnyaAssistant.Abstractions\AnyaAssistant.Abstractions.csproj" />
+    <ProjectReference Include="..\AnyaAssistant.Application\AnyaAssistant.Application.csproj" />
+    <ProjectReference Include="..\AnyaAssistant.UiBridge\AnyaAssistant.UiBridge.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Photino.NET" Version="4.0.16" />
+  </ItemGroup>
+</Project>

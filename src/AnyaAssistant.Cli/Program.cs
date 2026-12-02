@@ -6,7 +6,7 @@ internal static class Program
 {
     private static int Main(string[] args)
     {
-        Console.WriteLine("anya-assistant CLI (v0.4)");
+        Console.WriteLine("anya-assistant CLI (v0.5)");
         return 0;
     }
 }
