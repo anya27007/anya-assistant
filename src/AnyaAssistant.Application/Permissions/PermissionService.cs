@@ -1,12 +1,9 @@
-﻿using AnyaAssistant.Abstractions.Enums;
+using AnyaAssistant.Abstractions.Enums;
 using AnyaAssistant.Abstractions.Interfaces;
 using AnyaAssistant.Abstractions.Models;
 
 namespace AnyaAssistant.Application.Permissions;
 
-/// <summary>
-/// Сервис проверки разрешений на выполнение действий.
-/// </summary>
 public sealed class PermissionService : IPermissionService
 {
     private readonly RiskClassifier _riskClassifier;
@@ -18,9 +15,6 @@ public sealed class PermissionService : IPermissionService
         _riskClassifier = riskClassifier;
     }
 
-    /// <summary>
-    /// Проверяет разрешение на выполнение действия.
-    /// </summary>
     public PermissionResult CheckPermission(PermissionRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
