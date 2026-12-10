@@ -2,6 +2,7 @@
 using AnyaAssistant.Abstractions.Interfaces;
 using AnyaAssistant.Application.Tools;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using AnyaAssistant.Abstractions.Enums;
 
 namespace AnyaAssistant.Application.Tests;
 
@@ -90,23 +91,56 @@ public class ToolRegistryTests
         Assert.IsNull(result);
     }
 
+
     private class TestTool : ITool
     {
         public string Name => "test_tool";
         public string Description => "Тестовый инструмент";
+        public RiskLevel RiskLevel => RiskLevel.Low;
+
+        public string ParametersJsonSchema =>
+            "{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false}";
+
+        public Task<string> ExecuteAsync(
+            string arguments,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult("Успешно");
+        }
     }
 
     private class AnotherTestTool : ITool
     {
         public string Name => "another_tool";
         public string Description => "Другой тестовый инструмент";
+        public RiskLevel RiskLevel => RiskLevel.Low;
+
+        public string ParametersJsonSchema =>
+            "{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false}";
+
+        public Task<string> ExecuteAsync(
+            string arguments,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult("Успешно");
+        }
     }
 
     private class EmptyNameTool : ITool
     {
         public string Name => "";
-
         public string Description => "Инструмент с пустым именем";
+        public RiskLevel RiskLevel => RiskLevel.Low;
+
+        public string ParametersJsonSchema =>
+            "{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false}";
+
+        public Task<string> ExecuteAsync(
+            string arguments,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult("Успешно");
+        }
     }
 
 }
