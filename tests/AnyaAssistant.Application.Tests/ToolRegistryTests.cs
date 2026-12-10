@@ -1,24 +1,21 @@
-
 using AnyaAssistant.Abstractions.Interfaces;
 using AnyaAssistant.Application.Tools;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using AnyaAssistant.Abstractions.Enums;
 
 namespace AnyaAssistant.Application.Tests;
 
 [TestClass]
-public class ToolRegistryTests
+public sealed class ToolRegistryTests
 {
     [TestMethod]
     public void Register_And_Get_ReturnsRegisteredTool()
     {
         var registry = new ToolRegistry();
-        var tool = new TestTool();
+        var tool = new FakeTool("test.tool");
 
         registry.Register(tool);
-        var result = registry.Get("test_tool");
 
-        Assert.AreSame(tool, result);
+        Assert.AreSame(tool, registry.Get("test.tool"));
     }
 
     [TestMethod]
@@ -26,59 +23,59 @@ public class ToolRegistryTests
     {
         var registry = new ToolRegistry();
 
-        var result = registry.Get("unknown_tool");
-
-        Assert.IsNull(result);
+        Assert.IsNull(registry.Get("missing.tool"));
     }
 
     [TestMethod]
     public void GetAll_ReturnsRegisteredTools()
     {
         var registry = new ToolRegistry();
-        var firstTool = new TestTool();
-        var secondTool = new AnotherTestTool();
+        var first = new FakeTool("first.tool");
+        var second = new FakeTool("second.tool");
 
-        registry.Register(firstTool);
-        registry.Register(secondTool);
+        registry.Register(first);
+        registry.Register(second);
 
-        var result = registry.GetAll();
+        var tools = registry.GetAll();
 
-        Assert.AreEqual(2, result.Count);
-        Assert.IsTrue(result.Contains(firstTool));
-        Assert.IsTrue(result.Contains(secondTool));
+        Assert.AreEqual(2, tools.Count);
+        CollectionAssert.AreEquivalent(
+            new ITool[] { first, second },
+            tools.ToArray());
     }
 
     [TestMethod]
-    public void Register_SameName_ReplacesPreviousTool()
+    public void Register_SameName_ThrowsAndKeepsOriginalTool()
     {
         var registry = new ToolRegistry();
-        var firstTool = new TestTool();
-        var secondTool = new TestTool();
+        var original = new FakeTool("duplicate.tool");
+        var duplicate = new FakeTool("duplicate.tool");
 
-        registry.Register(firstTool);
-        registry.Register(secondTool);
+        registry.Register(original);
 
-        Assert.AreSame(secondTool, registry.Get("test_tool"));
+        AssertThrows<InvalidOperationException>(
+            () => registry.Register(duplicate));
+
+        Assert.AreSame(original, registry.Get("duplicate.tool"));
         Assert.AreEqual(1, registry.GetAll().Count);
     }
 
     [TestMethod]
-    public void Register_NullTool_ThrowsArgumentNullException()
+    public void Register_NullTool_Throws()
     {
         var registry = new ToolRegistry();
 
-        Assert.Throws<ArgumentNullException>(
+        AssertThrows<ArgumentNullException>(
             () => registry.Register(null!));
     }
 
     [TestMethod]
-    public void Register_EmptyName_ThrowsArgumentException()
+    public void Register_EmptyName_Throws()
     {
         var registry = new ToolRegistry();
-        var tool = new EmptyNameTool();
 
-        Assert.Throws<ArgumentException>(
-            () => registry.Register(tool));
+        AssertThrows<ArgumentException>(
+            () => registry.Register(new FakeTool(" ")));
     }
 
     [TestMethod]
@@ -86,61 +83,46 @@ public class ToolRegistryTests
     {
         var registry = new ToolRegistry();
 
-        var result = registry.Get("");
-
-        Assert.IsNull(result);
+        Assert.IsNull(registry.Get(""));
+        Assert.IsNull(registry.Get(" "));
     }
 
-
-    private class TestTool : ITool
+    private static TException AssertThrows<TException>(Action action)
+        where TException : Exception
     {
-        public string Name => "test_tool";
-        public string Description => "Тестовый инструмент";
-        public RiskLevel RiskLevel => RiskLevel.Low;
+        try
+        {
+            action();
+        }
+        catch (TException exception)
+        {
+            return exception;
+        }
+        catch (Exception exception)
+        {
+            Assert.Fail(
+                $"Ожидалось исключение {typeof(TException).Name}, " +
+                $"но получено {exception.GetType().Name}.");
+        }
 
-        public string ParametersJsonSchema =>
-            "{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false}";
+        Assert.Fail($"Ожидалось исключение {typeof(TException).Name}.");
+        return null!;
+    }
+
+    private sealed class FakeTool(string name) : ITool
+    {
+        public string Name { get; } = name;
+        public string Description => "Test tool";
+        public AnyaAssistant.Abstractions.Enums.RiskLevel RiskLevel =>
+            AnyaAssistant.Abstractions.Enums.RiskLevel.Low;
+        public string ParametersJsonSchema => "{}";
 
         public Task<string> ExecuteAsync(
             string arguments,
             CancellationToken cancellationToken = default)
         {
-            return Task.FromResult("Успешно");
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult("{}");
         }
     }
-
-    private class AnotherTestTool : ITool
-    {
-        public string Name => "another_tool";
-        public string Description => "Другой тестовый инструмент";
-        public RiskLevel RiskLevel => RiskLevel.Low;
-
-        public string ParametersJsonSchema =>
-            "{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false}";
-
-        public Task<string> ExecuteAsync(
-            string arguments,
-            CancellationToken cancellationToken = default)
-        {
-            return Task.FromResult("Успешно");
-        }
-    }
-
-    private class EmptyNameTool : ITool
-    {
-        public string Name => "";
-        public string Description => "Инструмент с пустым именем";
-        public RiskLevel RiskLevel => RiskLevel.Low;
-
-        public string ParametersJsonSchema =>
-            "{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false}";
-
-        public Task<string> ExecuteAsync(
-            string arguments,
-            CancellationToken cancellationToken = default)
-        {
-            return Task.FromResult("Успешно");
-        }
-    }
-
 }
