@@ -119,9 +119,12 @@ public sealed class WebToolsTests
             HttpRequestMessage request,
             CancellationToken cancellationToken)
         {
-            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            return Task.FromResult(new HttpResponseMessage(global::System.Net.HttpStatusCode.OK)
             {
-                Content = new StringContent(responseBody, System.Text.Encoding.UTF8, "application/json")
+                Content = new StringContent(
+                    responseBody,
+                    global::System.Text.Encoding.UTF8,
+                    "application/json")
             });
         }
     }
