@@ -17,7 +17,7 @@ public sealed class SearchFilesTool : CodeToolBase
 
     public override string Name => "code.search_files";
     public override string Description => "Searches text files in the configured project workspace.";
-    public override RiskLevel RiskLevel => RiskLevel.Low;
+    public override RiskLevel RiskLevel => RiskLevel.Safe;
     public override string ParametersJsonSchema =>
         """{"type":"object","properties":{"query":{"type":"string","minLength":1},"path":{"type":"string","description":"Optional workspace-relative directory."},"filePattern":{"type":"string","default":"*"},"maxResults":{"type":"integer","minimum":1,"maximum":100,"default":50}},"required":["query"],"additionalProperties":false}""";
 

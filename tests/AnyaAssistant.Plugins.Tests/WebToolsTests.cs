@@ -95,6 +95,98 @@ public sealed class WebToolsTests
         }
     }
 
+    [TestMethod]
+    public async Task WebFetch_RejectsResponseFromFollowedRedirect()
+    {
+        using var client = new HttpClient(new RedirectedHandler());
+        var tool = new WebFetchTool(client);
+
+        try
+        {
+            await tool.ExecuteAsync("""{"url":"https://8.8.8.8/"}""");
+            Assert.Fail("Expected HttpRequestException.");
+        }
+        catch (HttpRequestException) { }
+    }
+
+    [TestMethod]
+    public void WebFetch_IPv4MappedPrivateAddress_IsRejected()
+    {
+        var tool = new WebFetchTool(new HttpClient(new StubHandler("unused")));
+
+        try
+        {
+            tool.ExecuteAsync("""{"url":"https://[::ffff:10.0.0.1]/"}""").GetAwaiter().GetResult();
+            Assert.Fail("Expected ArgumentException.");
+        }
+        catch (ArgumentException) { }
+    }
+
+    [TestMethod]
+    public void SafeHttpClientFactory_DisablesTimeoutlessClient()
+    {
+        using var client = SafeHttpClientFactory.CreateForFetch();
+
+        Assert.IsTrue(client.Timeout < TimeSpan.FromMinutes(1));
+    }
+
+    [TestMethod]
+    public void SearXng_RejectsCredentialsQueryAndRemotePlainHttp()
+    {
+        using var client = new HttpClient(new StubHandler("unused"));
+
+        AssertRejected(client, "https://user:pass@search.example/");
+        AssertRejected(client, "https://search.example/?x=1");
+        AssertRejected(client, "http://search.example/");
+    }
+
+    [TestMethod]
+    public void SearXng_AllowsLocalhostHttp_AndExplicitInsecure()
+    {
+        using var client = new HttpClient(new StubHandler("unused"));
+
+        _ = new SearXngSearchProvider(client, new Uri("http://localhost:8080/"));
+        _ = new SearXngSearchProvider(client, new Uri("http://search.example/"), allowInsecureHttp: true);
+    }
+
+    [TestMethod]
+    public async Task SearXng_KeepsEndpointPathPrefix()
+    {
+        var handler = new StubHandler("""{"results":[]}""");
+        using var client = new HttpClient(handler);
+        var provider = new SearXngSearchProvider(client, new Uri("https://search.example/searx"));
+
+        await provider.SearchAsync("test", 5);
+
+        Assert.AreEqual("/searx/search", handler.LastUri!.AbsolutePath);
+    }
+
+    private static void AssertRejected(HttpClient client, string endpoint)
+    {
+        try
+        {
+            _ = new SearXngSearchProvider(client, new Uri(endpoint));
+            Assert.Fail("Expected ArgumentException for " + endpoint);
+        }
+        catch (ArgumentException) { }
+    }
+
+    private sealed class RedirectedHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            // Имитация клиента, который сам прошёл редирект: адрес ответа другой.
+            var response = new HttpResponseMessage(global::System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent("secret", global::System.Text.Encoding.UTF8, "text/plain"),
+                RequestMessage = new HttpRequestMessage(HttpMethod.Get, "https://example.com/other")
+            };
+            return Task.FromResult(response);
+        }
+    }
+
     private sealed class FakeSearchProvider : IWebSearchProvider
     {
         public string? LastQuery { get; private set; }
@@ -115,10 +207,13 @@ public sealed class WebToolsTests
 
     private sealed class StubHandler(string responseBody) : HttpMessageHandler
     {
+        public Uri? LastUri { get; private set; }
+
         protected override Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request,
             CancellationToken cancellationToken)
         {
+            LastUri = request.RequestUri;
             return Task.FromResult(new HttpResponseMessage(global::System.Net.HttpStatusCode.OK)
             {
                 Content = new StringContent(

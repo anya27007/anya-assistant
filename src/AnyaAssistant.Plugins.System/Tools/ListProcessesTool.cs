@@ -9,7 +9,7 @@ public sealed class ListProcessesTool : SystemToolBase
 
     public override string Name => "system.list_processes";
     public override string Description => "Returns names and process identifiers for a limited number of running processes.";
-    public override RiskLevel RiskLevel => RiskLevel.Low;
+    public override RiskLevel RiskLevel => RiskLevel.Safe;
     public override string ParametersJsonSchema => """{"type":"object","properties":{"maxResults":{"type":"integer","minimum":1,"maximum":100,"default":50}},"additionalProperties":false}""";
 
     public override Task<string> ExecuteAsync(string arguments, CancellationToken cancellationToken = default)

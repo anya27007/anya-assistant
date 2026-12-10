@@ -17,5 +17,6 @@
     <ProjectReference Include="..\..\src\AnyaAssistant.Plugins.System\AnyaAssistant.Plugins.System.csproj" />
     <ProjectReference Include="..\..\src\AnyaAssistant.Plugins.Code\AnyaAssistant.Plugins.Code.csproj" />
     <ProjectReference Include="..\..\src\AnyaAssistant.Plugins.Web\AnyaAssistant.Plugins.Web.csproj" />
+    <ProjectReference Include="..\..\src\AnyaAssistant.Platform\AnyaAssistant.Platform.csproj" />
   </ItemGroup>
 </Project>

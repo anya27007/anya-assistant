@@ -114,7 +114,7 @@ public sealed class ToolRegistryTests
         public string Name { get; } = name;
         public string Description => "Test tool";
         public AnyaAssistant.Abstractions.Enums.RiskLevel RiskLevel =>
-            AnyaAssistant.Abstractions.Enums.RiskLevel.Low;
+            AnyaAssistant.Abstractions.Enums.RiskLevel.Safe;
         public string ParametersJsonSchema => "{}";
 
         public Task<string> ExecuteAsync(

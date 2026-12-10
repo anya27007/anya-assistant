@@ -38,6 +38,9 @@ public sealed class PermissionService : IPermissionService
             PermissionDecision.RequireConfirmation =>
                 "Для выполнения действия требуется подтверждение пользователя.",
 
+            PermissionDecision.RequireExplicitConfirmation =>
+                "Для выполнения действия требуется отдельное явное подтверждение пользователя.",
+
             _ =>
                 "Действие запрещено политикой безопасности."
         };

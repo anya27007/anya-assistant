@@ -93,12 +93,12 @@ anya-assistant/
 
 | Папка | Содержимое |
 | --- | --- |
-| `Agent/` | `AgentOrchestrator`: цикл brain → tool call → permission → tool result → brain, лимит итераций, отмена |
+| `Agent/` | `AgentService` (Agent Orchestrator): цикл brain → tool call → permission → tool result → brain, лимит итераций (`AgentOptions.MaxIterations`, по умолчанию 5), отмена. Результат подтверждённого вызова пока не возвращается в Brain — следующий этап |
 | `Modes/` | `ModeCoordinator`: выбор `IBrain`, ручной режим «Код», fallback неизвестной команды на резервный профиль |
-| `Permissions/` | `PermissionService`, `RiskClassifier`: уровни Safe / Moderate / Dangerous / Critical |
+| `Permissions/` | `PermissionService`, `RiskClassifier`: уровни Safe / Moderate / Dangerous / Critical. Safe и Moderate — авто, Dangerous — подтверждение, Critical — отдельное явное подтверждение |
 | `Sessions/` | `SessionService`: создание, открытие, история и жизненный цикл chat/code-сессий |
 | `Tools/` | `ToolRegistry`: регистрация инструментов, поиск по имени, описания для модели |
-| `Workspaces/` | `WorkspaceManager`: выбор, проверка и нормализация путей рабочей области |
+| `Workspaces/` | `WorkspaceManager`: выбор, проверка, нормализация и создание рабочей области. Инструменты папки не создают |
 
 ### AnyaAssistant.Brains
 
@@ -122,6 +122,7 @@ anya-assistant/
 | --- | --- |
 | `Files/` | Поиск, чтение, запись, перемещение файлов; удаление в Корзину Windows |
 | `Process/` | Запуск приложений, открытие файлов, папок и URL |
+| `Applications/` | `ApplicationCatalog` и источники: Program Files, ProgramData, меню «Пуск», реестр (App Paths, Uninstall), системные программы. Реализует `IApplicationCatalog` из Abstractions |
 | `Git/` | `GitAdapter`: status, log, diff, branch, commit |
 | `Terminal/` | `TerminalAdapter`: запуск команд, захват вывода, таймауты |
 
@@ -129,7 +130,7 @@ anya-assistant/
 
 | Папка | Содержимое |
 | --- | --- |
-| `Tools/` | `OpenApplicationTool`, `OpenPathTool`, `OpenUrlTool`, `SearchFilesTool`, `ListDirectoryTool`, `ReadFileTool`, `WriteFileTool`, `MoveFileTool` |
+| `Tools/` | `OpenAppTool` (`system.open_app`), `OpenPathTool`, `OpenUrlTool`, `SearchFilesTool`, `ListDirectoryTool`, `ReadFileTool`, `WriteFileTool`, `MoveFileTool` |
 
 ### AnyaAssistant.Plugins.Code
 

@@ -10,7 +10,7 @@ public sealed class WriteFileTool : CodeToolBase
 
     public override string Name => "code.write_file";
     public override string Description => "Creates or updates a UTF-8 text file inside the configured project workspace.";
-    public override RiskLevel RiskLevel => RiskLevel.Medium;
+    public override RiskLevel RiskLevel => RiskLevel.Dangerous;
     public override string ParametersJsonSchema =>
         """{"type":"object","properties":{"path":{"type":"string","description":"Workspace-relative file path."},"content":{"type":"string"},"overwrite":{"type":"boolean","default":false}},"required":["path","content"],"additionalProperties":false}""";
 

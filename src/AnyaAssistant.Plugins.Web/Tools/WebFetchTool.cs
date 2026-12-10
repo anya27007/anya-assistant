@@ -9,11 +9,22 @@ public sealed class WebFetchTool : WebToolBase
     private const int MaxResponseBytes = 1_048_576;
     private readonly HttpClient _httpClient;
 
+    /// <summary>
+    /// Создаёт инструмент с безопасным HttpClient (без редиректов, с проверкой адреса при подключении).
+    /// </summary>
+    public WebFetchTool() : this(SafeHttpClientFactory.CreateForFetch())
+    {
+    }
+
+    /// <summary>
+    /// Принимает готовый клиент. Для продакшена используйте <see cref="SafeHttpClientFactory.CreateForFetch"/>.
+    /// Если клиент сам следует редиректам, инструмент это обнаружит и отклонит ответ.
+    /// </summary>
     public WebFetchTool(HttpClient httpClient)
         : base(
             "web.fetch",
             "Fetch a public HTTPS page and return its text content (maximum 1 MiB).",
-            RiskLevel.Medium,
+            RiskLevel.Dangerous,
             """{"type":"object","properties":{"url":{"type":"string","maxLength":2048}},"required":["url"],"additionalProperties":false}""")
     {
         _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
@@ -44,6 +55,11 @@ public sealed class WebFetchTool : WebToolBase
 
         if ((int)response.StatusCode is >= 300 and < 400)
             throw new HttpRequestException("Redirect responses are not followed by this tool.");
+
+        // Клиент мог пройти редирект сам. Тогда адрес ответа не совпадает с запрошенным.
+        var finalUri = response.RequestMessage?.RequestUri;
+        if (finalUri is not null && finalUri != uri)
+            throw new HttpRequestException("The HttpClient followed a redirect. Automatic redirects must be disabled.");
 
         response.EnsureSuccessStatusCode();
 
@@ -93,7 +109,7 @@ public sealed class WebFetchTool : WebToolBase
 
         if (IPAddress.TryParse(host, out var literal))
         {
-            if (!IsPublicAddress(literal))
+            if (!PublicAddressPolicy.IsPublic(literal))
                 throw new ArgumentException("Private or reserved IP addresses are not allowed.");
             return;
         }
@@ -108,48 +124,8 @@ public sealed class WebFetchTool : WebToolBase
             throw new HttpRequestException("The host could not be resolved.", exception);
         }
 
-        if (addresses.Length == 0 || addresses.Any(address => !IsPublicAddress(address)))
+        if (addresses.Length == 0 || addresses.Any(address => !PublicAddressPolicy.IsPublic(address)))
             throw new ArgumentException("The host resolves to a private or reserved IP address.");
-    }
-
-    private static bool IsPublicAddress(IPAddress address)
-    {
-        if (IPAddress.IsLoopback(address) ||
-            address.Equals(IPAddress.Any) ||
-            address.Equals(IPAddress.IPv6Any) ||
-            address.IsIPv6LinkLocal ||
-            address.IsIPv6SiteLocal ||
-            address.IsIPv6Multicast)
-        {
-            return false;
-        }
-
-        var bytes = address.GetAddressBytes();
-
-        if (address.AddressFamily == AddressFamily.InterNetwork)
-        {
-            var a = bytes[0];
-            var b = bytes[1];
-
-            return a != 0 && a != 10 && a != 127 && a < 224 &&
-                   !(a == 100 && b is >= 64 and <= 127) &&
-                   !(a == 169 && b == 254) &&
-                   !(a == 172 && b is >= 16 and <= 31) &&
-                   !(a == 192 && b == 168) &&
-                   !(a == 192 && b == 0) &&
-                   !(a == 192 && b == 2) &&
-                   !(a == 198 && b is 18 or 19) &&
-                   !(a == 198 && b == 51 && bytes[2] == 100) &&
-                   !(a == 203 && b == 0 && bytes[2] == 113);
-        }
-
-        if (address.AddressFamily == AddressFamily.InterNetworkV6)
-        {
-            return (bytes[0] & 0xFE) != 0xFC &&
-                   !(bytes[0] == 0x20 && bytes[1] == 0x01 && bytes[2] == 0x0D && bytes[3] == 0xB8);
-        }
-
-        return false;
     }
 
     private static System.Text.Encoding TryGetEncoding(string? charset)

@@ -14,7 +14,7 @@ public class AgentServiceTests
     [TestMethod]
     public async Task ProcessAsync_LowRiskTool_ExecutesTool()
     {
-        var tool = new TestTool(RiskLevel.Low);
+        var tool = new TestTool(RiskLevel.Safe);
         var agent = CreateAgent(tool);
 
         var response = await agent.ProcessAsync("Test request");
@@ -28,18 +28,7 @@ public class AgentServiceTests
     [TestMethod]
     public async Task ProcessAsync_UnknownTool_ReturnsNotFound()
     {
-        var brain = new TestBrain(
-            new BrainResponse
-            {
-                ToolCalls = new[]
-                {
-                    new ToolCallRequest
-                    {
-                        ToolName = "UnknownTool",
-                        Arguments = "{}"
-                    }
-                }
-            });
+        var brain = new TestBrain(ToolCallResponse("UnknownTool"));
 
         var agent = CreateAgent(brain: brain);
 
@@ -51,24 +40,59 @@ public class AgentServiceTests
     }
 
     [TestMethod]
-    public async Task ProcessAsync_CriticalRiskTool_DeniesExecution()
+    public async Task ProcessAsync_CriticalRiskTool_RequiresExplicitConfirmation()
     {
         var tool = new TestTool(RiskLevel.Critical);
         var agent = CreateAgent(tool);
 
         var response = await agent.ProcessAsync("Test request");
 
-        Assert.AreEqual(
-            ToolCallStatus.Denied,
-            response.ToolCalls[0].Status);
+        var result = response.ToolCalls[0];
 
+        Assert.AreEqual(ToolCallStatus.PendingConfirmation, result.Status);
+        Assert.IsTrue(result.RequiresExplicitConfirmation);
         Assert.AreEqual(0, tool.ExecutionCount);
     }
 
     [TestMethod]
-    public async Task ProcessAsync_MediumRiskTool_RequiresConfirmation()
+    public async Task ConfirmAsync_Critical_PlainYesDoesNotExecute_ExplicitYesExecutes()
     {
-        var tool = new TestTool(RiskLevel.Medium);
+        var tool = new TestTool(RiskLevel.Critical);
+        var agent = CreateAgent(tool);
+
+        var response = await agent.ProcessAsync("Test request");
+        var id = response.ToolCalls[0].ConfirmationId!.Value;
+
+        var plain = await agent.ConfirmAsync(id, true);
+
+        Assert.AreEqual(ToolCallStatus.PendingConfirmation, plain.Status);
+        Assert.AreEqual(0, tool.ExecutionCount);
+
+        var explicitResult = await agent.ConfirmAsync(id, true, explicitConfirmation: true);
+
+        Assert.AreEqual(ToolCallStatus.Executed, explicitResult.Status);
+        Assert.AreEqual(1, tool.ExecutionCount);
+    }
+
+    [TestMethod]
+    public async Task ConfirmAsync_Critical_DeclineDoesNotNeedExplicitFlag()
+    {
+        var tool = new TestTool(RiskLevel.Critical);
+        var agent = CreateAgent(tool);
+
+        var response = await agent.ProcessAsync("Test request");
+        var id = response.ToolCalls[0].ConfirmationId!.Value;
+
+        var result = await agent.ConfirmAsync(id, false);
+
+        Assert.AreEqual(ToolCallStatus.Denied, result.Status);
+        Assert.AreEqual(0, tool.ExecutionCount);
+    }
+
+    [TestMethod]
+    public async Task ProcessAsync_DangerousRiskTool_RequiresConfirmation()
+    {
+        var tool = new TestTool(RiskLevel.Dangerous);
         var agent = CreateAgent(tool);
 
         var response = await agent.ProcessAsync("Test request");
@@ -86,7 +110,7 @@ public class AgentServiceTests
     [TestMethod]
     public async Task ConfirmAsync_ConfirmedRequest_ExecutesTool()
     {
-        var tool = new TestTool(RiskLevel.Medium);
+        var tool = new TestTool(RiskLevel.Dangerous);
         var agent = CreateAgent(tool);
 
         var response = await agent.ProcessAsync("Test request");
@@ -103,7 +127,7 @@ public class AgentServiceTests
     [TestMethod]
     public async Task ConfirmAsync_DeclinedRequest_DoesNotExecuteTool()
     {
-        var tool = new TestTool(RiskLevel.Medium);
+        var tool = new TestTool(RiskLevel.Dangerous);
         var agent = CreateAgent(tool);
 
         var response = await agent.ProcessAsync("Test request");
@@ -120,7 +144,7 @@ public class AgentServiceTests
     [TestMethod]
     public async Task ConfirmAsync_AlreadyUsedConfirmation_ReturnsNotFound()
     {
-        var tool = new TestTool(RiskLevel.Medium);
+        var tool = new TestTool(RiskLevel.Dangerous);
         var agent = CreateAgent(tool);
 
         var response = await agent.ProcessAsync("Test request");
@@ -139,7 +163,7 @@ public class AgentServiceTests
     [TestMethod]
     public async Task ProcessAsync_ToolThrowsException_ReturnsFailed()
     {
-        var tool = new TestTool(RiskLevel.Low)
+        var tool = new TestTool(RiskLevel.Safe)
         {
             Execute = (_, _) =>
                 throw new InvalidOperationException("Test error")
@@ -156,7 +180,7 @@ public class AgentServiceTests
     [TestMethod]
     public async Task ProcessAsync_PassesAvailableToolsToBrain()
     {
-        var tool = new TestTool(RiskLevel.Low);
+        var tool = new TestTool(RiskLevel.Safe);
         var brain = new TestBrain(new BrainResponse { Text = "Hello" });
         var agent = CreateAgent(tool, brain);
 
@@ -168,51 +192,192 @@ public class AgentServiceTests
         Assert.AreEqual(tool.Name, brain.LastRequest.AvailableTools[0].Name);
     }
 
-    private static AgentService CreateAgent(
-        TestTool? tool = null,
-        TestBrain? brain = null)
+    [TestMethod]
+    public async Task ProcessAsync_LoopsUntilBrainReturnsNoToolCalls()
     {
-        tool ??= new TestTool(RiskLevel.Low);
+        var tool = new TestTool(RiskLevel.Safe);
+        var brain = new TestBrain(
+            ToolCallResponse(tool.Name),
+            ToolCallResponse(tool.Name),
+            new BrainResponse { Text = "Final" });
 
+        var response = await CreateAgent(tool, brain).ProcessAsync("Test request");
+
+        Assert.AreEqual(3, response.Iterations);
+        Assert.AreEqual(2, tool.ExecutionCount);
+        Assert.AreEqual("Final", response.BrainText);
+        Assert.IsFalse(response.IterationLimitReached);
+    }
+
+    [TestMethod]
+    public async Task ProcessAsync_PassesToolResultsBackToBrain()
+    {
+        var tool = new TestTool(RiskLevel.Safe);
+        var brain = new TestBrain(
+            ToolCallResponse(tool.Name),
+            new BrainResponse { Text = "Done" });
+
+        await CreateAgent(tool, brain).ProcessAsync("Test request");
+
+        Assert.AreEqual(2, brain.Requests.Count);
+        Assert.AreEqual(0, brain.Requests[0].ToolResults.Count);
+        Assert.AreEqual(1, brain.Requests[1].ToolResults.Count);
+        Assert.AreEqual("Executed", brain.Requests[1].ToolResults[0].Status);
+        Assert.AreEqual("Tool executed", brain.Requests[1].ToolResults[0].Content);
+        Assert.AreEqual(1, brain.Requests[1].PreviousToolCalls.Count);
+    }
+
+    [TestMethod]
+    public async Task ProcessAsync_StopsAtIterationLimit()
+    {
+        var tool = new TestTool(RiskLevel.Safe);
+        var brain = new TestBrain(repeatLast: true, ToolCallResponse(tool.Name));
+        var agent = CreateAgent(tool, brain, new AgentOptions { MaxIterations = 3 });
+
+        var response = await agent.ProcessAsync("Test request");
+
+        Assert.IsTrue(response.IterationLimitReached);
+        Assert.AreEqual(3, response.Iterations);
+        Assert.AreEqual(3, tool.ExecutionCount);
+    }
+
+    [TestMethod]
+    public async Task ProcessAsync_StopsLoopWhenConfirmationIsPending()
+    {
+        var tool = new TestTool(RiskLevel.Dangerous);
+        var brain = new TestBrain(repeatLast: true, ToolCallResponse(tool.Name));
+
+        var response = await CreateAgent(tool, brain).ProcessAsync("Test request");
+
+        Assert.AreEqual(1, response.Iterations);
+        Assert.AreEqual(1, response.ToolCalls.Count);
+        Assert.AreEqual(ToolCallStatus.PendingConfirmation, response.ToolCalls[0].Status);
+    }
+
+    [TestMethod]
+    public async Task ProcessAsync_UnknownToolIsReportedBackToBrain()
+    {
+        var brain = new TestBrain(
+            ToolCallResponse("UnknownTool"),
+            new BrainResponse { Text = "Sorry" });
+
+        var response = await CreateAgent(brain: brain).ProcessAsync("Test request");
+
+        Assert.AreEqual("NotFound", brain.Requests[1].ToolResults[0].Status);
+        Assert.AreEqual("Sorry", response.BrainText);
+    }
+
+    [TestMethod]
+    public async Task ProcessAsync_CancelledToken_Throws()
+    {
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        try
+        {
+            await CreateAgent().ProcessAsync("Test request", cts.Token);
+            Assert.Fail("Expected OperationCanceledException.");
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    [TestMethod]
+    public async Task ProcessAsync_UsesDescriberTextForConfirmationPrompt()
+    {
+        var tool = new DescribingTool();
+        var response = await CreateAgent(tool, new TestBrain(ToolCallResponse(tool.Name))).ProcessAsync("Open it");
+
+        Assert.AreEqual("Open «X»?", response.ToolCalls[0].ConfirmationPrompt);
+    }
+
+    [TestMethod]
+    public async Task ProcessAsync_WhenDescriberThrows_ReturnsFailedWithoutAskingUser()
+    {
+        var tool = new DescribingTool { Throw = true };
+        var response = await CreateAgent(tool, new TestBrain(ToolCallResponse(tool.Name))).ProcessAsync("Open it");
+
+        Assert.AreEqual(ToolCallStatus.Failed, response.ToolCalls[0].Status);
+        Assert.IsNull(response.ToolCalls[0].ConfirmationId);
+    }
+
+    private static BrainResponse ToolCallResponse(string toolName) => new()
+    {
+        ToolCalls = new[] { new ToolCallRequest { ToolName = toolName, Arguments = "{}" } }
+    };
+
+    private static AgentService CreateAgent(
+        ITool? tool = null,
+        TestBrain? brain = null,
+        AgentOptions? options = null)
+    {
+        tool ??= new TestTool(RiskLevel.Safe);
+
+        // По умолчанию Brain просит инструмент один раз, затем отвечает без вызовов.
         brain ??= new TestBrain(
-            new BrainResponse
-            {
-                ToolCalls = new[]
-                {
-                    new ToolCallRequest
-                    {
-                        ToolName = tool.Name,
-                        Arguments = "{}"
-                    }
-                }
-            });
+            ToolCallResponse(tool.Name),
+            new BrainResponse());
 
         var registry = new ToolRegistry();
         registry.Register(tool);
 
         var permissionService = new PermissionService(new RiskClassifier());
 
-        return new AgentService(brain, registry, permissionService);
+        return new AgentService(brain, registry, permissionService, options);
     }
 
     private sealed class TestBrain : IBrain
     {
-        private readonly BrainResponse _response;
+        private readonly Queue<BrainResponse> _responses;
+        private readonly bool _repeatLast;
+        private BrainResponse? _last;
 
-        public BrainRequest? LastRequest { get; private set; }
+        public List<BrainRequest> Requests { get; } = new();
 
-        public TestBrain(BrainResponse response)
+        public BrainRequest? LastRequest => Requests.Count == 0 ? null : Requests[^1];
+
+        public TestBrain(params BrainResponse[] responses)
+            : this(false, responses)
         {
-            _response = response;
+        }
+
+        public TestBrain(bool repeatLast, params BrainResponse[] responses)
+        {
+            _repeatLast = repeatLast;
+            _responses = new Queue<BrainResponse>(responses);
         }
 
         public Task<BrainResponse> ProcessAsync(
             BrainRequest request,
             CancellationToken cancellationToken = default)
         {
-            LastRequest = request;
-            return Task.FromResult(_response);
+            Requests.Add(request);
+
+            if (_responses.Count > 0)
+            {
+                _last = _responses.Dequeue();
+            }
+            else if (!_repeatLast)
+            {
+                _last = new BrainResponse();
+            }
+
+            return Task.FromResult(_last ?? new BrainResponse());
         }
+    }
+
+    private sealed class DescribingTool : ITool, IConfirmationDescriber
+    {
+        public bool Throw { get; init; }
+        public string Name => "DescribingTool";
+        public string Description => "Describing tool";
+        public RiskLevel RiskLevel => RiskLevel.Dangerous;
+        public string ParametersJsonSchema => "{}";
+
+        public string DescribeAction(string arguments) =>
+            Throw ? throw new ArgumentException("not found") : "Open «X»?";
+
+        public Task<string> ExecuteAsync(string arguments, CancellationToken cancellationToken = default) =>
+            Task.FromResult("ok");
     }
 
     private sealed class TestTool : ITool

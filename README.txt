@@ -12,9 +12,11 @@ Security model:
 - Absolute paths and paths escaping the workspace are rejected.
 - Existing symbolic links/reparse points in a target path are rejected.
 - .git, bin and obj are skipped during listing/search.
-- WriteFileTool is Medium risk and should require user confirmation through Permissions.
+- WriteFileTool is Dangerous risk (confirmation required) and should require user confirmation through Permissions.
 
 Integration:
+The tools do not create the workspace folder. Create and validate it first with
+AnyaAssistant.Application.Workspaces.WorkspaceManager (OpenOrCreate / OpenExisting).
 Construct each tool with the intended project workspace root, then register it in ToolRegistry.
 Do not use the process current directory as an implicit workspace root; pass an explicit path.
 

@@ -10,7 +10,7 @@ public sealed class WebSearchTool : WebToolBase
         : base(
             "web.search",
             "Search the web through the configured SearXNG-compatible provider.",
-            RiskLevel.Medium,
+            RiskLevel.Dangerous,
             """{"type":"object","properties":{"query":{"type":"string","maxLength":500},"maxResults":{"type":"integer","minimum":1,"maximum":10}},"required":["query"],"additionalProperties":false}""")
     {
         _provider = provider ?? throw new ArgumentNullException(nameof(provider));

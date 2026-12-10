@@ -7,16 +7,47 @@ public sealed class SearXngSearchProvider : IWebSearchProvider
     private readonly HttpClient _httpClient;
     private readonly Uri _searchEndpoint;
 
-    public SearXngSearchProvider(HttpClient httpClient, Uri searchEndpoint)
+    /// <summary>
+    /// Endpoint — доверенная конфигурация хоста. Модель и пользовательский ввод его менять не могут.
+    /// HTTP допускается только для localhost или при allowInsecureHttp = true.
+    /// </summary>
+    public SearXngSearchProvider(HttpClient httpClient, Uri searchEndpoint, bool allowInsecureHttp = false)
     {
         _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
-        _searchEndpoint = searchEndpoint ?? throw new ArgumentNullException(nameof(searchEndpoint));
+        ArgumentNullException.ThrowIfNull(searchEndpoint);
 
-        if (!_searchEndpoint.IsAbsoluteUri ||
-            (_searchEndpoint.Scheme != Uri.UriSchemeHttps && _searchEndpoint.Scheme != Uri.UriSchemeHttp))
+        _searchEndpoint = ValidateEndpoint(searchEndpoint, allowInsecureHttp);
+    }
+
+    private static Uri ValidateEndpoint(Uri endpoint, bool allowInsecureHttp)
+    {
+        if (!endpoint.IsAbsoluteUri ||
+            (endpoint.Scheme != Uri.UriSchemeHttps && endpoint.Scheme != Uri.UriSchemeHttp))
         {
-            throw new ArgumentException("The SearXNG endpoint must be an absolute HTTP or HTTPS URI.", nameof(searchEndpoint));
+            throw new ArgumentException("The SearXNG endpoint must be an absolute HTTP or HTTPS URI.", nameof(endpoint));
         }
+
+        if (!string.IsNullOrEmpty(endpoint.UserInfo))
+        {
+            throw new ArgumentException("The SearXNG endpoint must not contain credentials.", nameof(endpoint));
+        }
+
+        if (!string.IsNullOrEmpty(endpoint.Query) || !string.IsNullOrEmpty(endpoint.Fragment))
+        {
+            throw new ArgumentException("The SearXNG endpoint must not contain a query or fragment.", nameof(endpoint));
+        }
+
+        if (endpoint.Scheme == Uri.UriSchemeHttp && !allowInsecureHttp && !endpoint.IsLoopback)
+        {
+            throw new ArgumentException(
+                "Plain HTTP is allowed only for localhost. Use HTTPS or set allowInsecureHttp explicitly.",
+                nameof(endpoint));
+        }
+
+        // Без завершающего «/» относительный путь «search» заменит последний сегмент адреса.
+        var path = endpoint.AbsolutePath.EndsWith('/') ? endpoint.AbsolutePath : endpoint.AbsolutePath + "/";
+
+        return new UriBuilder(endpoint) { Path = path }.Uri;
     }
 
     public async Task<IReadOnlyList<WebSearchResult>> SearchAsync(

@@ -8,7 +8,7 @@ public sealed class ListFilesTool : CodeToolBase
 
     public override string Name => "code.list_files";
     public override string Description => "Lists files and folders inside the configured project workspace.";
-    public override RiskLevel RiskLevel => RiskLevel.Low;
+    public override RiskLevel RiskLevel => RiskLevel.Safe;
     public override string ParametersJsonSchema =>
         """{"type":"object","properties":{"path":{"type":"string","description":"Workspace-relative directory; empty means workspace root."},"recursive":{"type":"boolean","default":false}},"additionalProperties":false}""";
 

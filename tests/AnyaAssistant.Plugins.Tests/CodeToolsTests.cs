@@ -23,6 +23,21 @@ public sealed class CodeToolsTests
     }
 
     [TestMethod]
+    public void Constructor_MissingWorkspace_ThrowsAndDoesNotCreateFolder()
+    {
+        var missing = Path.Combine(_workspace, "not-created");
+
+        try
+        {
+            _ = new ReadFileTool(missing);
+            Assert.Fail("Expected DirectoryNotFoundException.");
+        }
+        catch (DirectoryNotFoundException) { }
+
+        Assert.IsFalse(Directory.Exists(missing));
+    }
+
+    [TestMethod]
     public async Task WriteFile_CreatesFileInsideWorkspace()
     {
         var tool = new WriteFileTool(_workspace);

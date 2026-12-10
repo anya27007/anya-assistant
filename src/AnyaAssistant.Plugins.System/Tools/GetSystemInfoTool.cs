@@ -7,7 +7,7 @@ public sealed class GetSystemInfoTool : SystemToolBase
 {
     public override string Name => "system.get_system_info";
     public override string Description => "Returns basic operating system and runtime information.";
-    public override RiskLevel RiskLevel => RiskLevel.Low;
+    public override RiskLevel RiskLevel => RiskLevel.Safe;
     public override string ParametersJsonSchema => """{"type":"object","properties":{},"additionalProperties":false}""";
 
     public override Task<string> ExecuteAsync(string arguments, CancellationToken cancellationToken = default)

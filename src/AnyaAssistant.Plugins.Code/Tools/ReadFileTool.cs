@@ -10,7 +10,7 @@ public sealed class ReadFileTool : CodeToolBase
 
     public override string Name => "code.read_file";
     public override string Description => "Reads a UTF-8 text file from the configured project workspace.";
-    public override RiskLevel RiskLevel => RiskLevel.Low;
+    public override RiskLevel RiskLevel => RiskLevel.Safe;
     public override string ParametersJsonSchema =>
         """{"type":"object","properties":{"path":{"type":"string","description":"Workspace-relative file path."}},"required":["path"],"additionalProperties":false}""";
 

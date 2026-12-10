@@ -6,11 +6,17 @@ using AnyaAssistant.Application.Tools;
 
 namespace AnyaAssistant.Application.Agent;
 
+/// <summary>
+/// Agent Orchestrator. Цикл: brain → tool call → permission → tool result → brain.
+/// Цикл заканчивается, когда Brain не просит инструменты, когда нужно подтверждение
+/// пользователя или когда достигнут лимит итераций.
+/// </summary>
 public sealed class AgentService
 {
     private readonly IBrain _brain;
     private readonly ToolRegistry _toolRegistry;
     private readonly IPermissionService _permissionService;
+    private readonly int _maxIterations;
 
     private readonly ConcurrentDictionary<Guid, PendingConfirmation>
         _pendingConfirmations = new();
@@ -18,13 +24,23 @@ public sealed class AgentService
     public AgentService(
         IBrain brain,
         ToolRegistry toolRegistry,
-        IPermissionService permissionService)
+        IPermissionService permissionService,
+        AgentOptions? options = null)
     {
         _brain = brain ?? throw new ArgumentNullException(nameof(brain));
         _toolRegistry = toolRegistry
             ?? throw new ArgumentNullException(nameof(toolRegistry));
         _permissionService = permissionService
             ?? throw new ArgumentNullException(nameof(permissionService));
+
+        _maxIterations = options?.MaxIterations ?? AgentOptions.DefaultMaxIterations;
+
+        if (_maxIterations < 1)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(options),
+                "MaxIterations должен быть не меньше 1.");
+        }
     }
 
     public async Task<AgentResponse> ProcessAsync(
@@ -44,48 +60,113 @@ public sealed class AgentService
             })
             .ToArray();
 
-        var brainResponse = await _brain.ProcessAsync(
-            new BrainRequest
-            {
-                Message = message,
-                AvailableTools = availableTools
-            },
-            cancellationToken);
-
         var results = new List<ToolCallResult>();
+        var previousCalls = new List<ToolCallRequest>();
+        var toolResults = new List<ToolResultInfo>();
 
-        foreach (var toolCall in brainResponse.ToolCalls)
+        var lastText = string.Empty;
+        var iterations = 0;
+        var limitReached = false;
+
+        while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            results.Add(await ProcessToolCallAsync(
-                toolCall,
-                cancellationToken));
+            if (iterations >= _maxIterations)
+            {
+                limitReached = true;
+                break;
+            }
+
+            iterations++;
+
+            var brainResponse = await _brain.ProcessAsync(
+                new BrainRequest
+                {
+                    Message = message,
+                    AvailableTools = availableTools,
+                    PreviousToolCalls = previousCalls.ToArray(),
+                    ToolResults = toolResults.ToArray()
+                },
+                cancellationToken);
+
+            lastText = brainResponse.Text;
+
+            if (brainResponse.ToolCalls.Count == 0)
+            {
+                break;
+            }
+
+            var waitingForUser = false;
+
+            foreach (var toolCall in brainResponse.ToolCalls)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                var result = await ProcessToolCallAsync(
+                    toolCall,
+                    cancellationToken);
+
+                results.Add(result);
+                previousCalls.Add(toolCall);
+                toolResults.Add(ToResultInfo(result));
+
+                if (result.Status == ToolCallStatus.PendingConfirmation)
+                {
+                    waitingForUser = true;
+                }
+            }
+
+            // Пользователь должен решить. Дальше цикл идёт после подтверждения.
+            if (waitingForUser)
+            {
+                break;
+            }
         }
 
         return new AgentResponse
         {
-            BrainText = brainResponse.Text,
-            ToolCalls = results
+            BrainText = lastText,
+            ToolCalls = results,
+            Iterations = iterations,
+            IterationLimitReached = limitReached
         };
     }
 
+    /// <summary>
+    /// Принимает решение пользователя. Для Critical нужен explicitConfirmation = true.
+    /// Результат подтверждённого вызова в Brain не возвращается (следующий этап).
+    /// </summary>
     public async Task<ToolCallResult> ConfirmAsync(
         Guid confirmationId,
         bool confirmed,
+        bool explicitConfirmation = false,
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        if (!_pendingConfirmations.TryRemove(
-                confirmationId,
-                out var pending))
+        if (!_pendingConfirmations.TryGetValue(confirmationId, out var peeked))
+        {
+            return NotFoundConfirmation();
+        }
+
+        // Critical: простого «да» мало. Запрос остаётся открытым.
+        if (confirmed && peeked.RequiresExplicit && !explicitConfirmation)
         {
             return new ToolCallResult
             {
-                Status = ToolCallStatus.NotFound,
-                Reason = "Confirmation request was not found or was already used."
+                ToolName = peeked.Tool.Name,
+                Status = ToolCallStatus.PendingConfirmation,
+                Reason = "Для этого действия нужно отдельное явное подтверждение.",
+                ConfirmationId = confirmationId,
+                ConfirmationPrompt = peeked.Prompt,
+                RequiresExplicitConfirmation = true
             };
+        }
+
+        if (!_pendingConfirmations.TryRemove(confirmationId, out var pending))
+        {
+            return NotFoundConfirmation();
         }
 
         if (!confirmed)
@@ -98,7 +179,7 @@ public sealed class AgentService
             };
         }
 
-        var currentTool = FindTool(pending.Tool.Name);
+        var currentTool = _toolRegistry.Get(pending.Tool.Name);
 
         if (!ReferenceEquals(currentTool, pending.Tool))
         {
@@ -127,28 +208,32 @@ public sealed class AgentService
             };
         }
 
-        if (permissionResult.Decision != PermissionDecision.Allow
-            && permissionResult.Decision != PermissionDecision.RequireConfirmation)
-        {
-            return new ToolCallResult
-            {
-                ToolName = pending.Tool.Name,
-                Status = ToolCallStatus.Denied,
-                Reason = "The permission service returned an unsupported decision."
-            };
-        }
-
         return await ExecuteToolAsync(
             pending.Tool,
             pending.Arguments,
             cancellationToken);
     }
 
+    private static ToolCallResult NotFoundConfirmation() => new()
+    {
+        Status = ToolCallStatus.NotFound,
+        Reason = "Confirmation request was not found or was already used."
+    };
+
+    private static ToolResultInfo ToResultInfo(ToolCallResult result) => new()
+    {
+        ToolName = result.ToolName,
+        Status = result.Status.ToString(),
+        Content = result.Status == ToolCallStatus.Executed
+            ? result.Result
+            : result.Reason
+    };
+
     private async Task<ToolCallResult> ProcessToolCallAsync(
         ToolCallRequest toolCall,
         CancellationToken cancellationToken)
     {
-        var tool = FindTool(toolCall.ToolName);
+        var tool = _toolRegistry.Get(toolCall.ToolName);
 
         if (tool is null)
         {
@@ -178,23 +263,11 @@ public sealed class AgentService
                         cancellationToken);
 
                 case PermissionDecision.RequireConfirmation:
-                    var confirmationId = Guid.NewGuid();
-
-                    _pendingConfirmations.TryAdd(
-                        confirmationId,
-                        new PendingConfirmation
-                        {
-                            Tool = tool,
-                            Arguments = toolCall.Arguments
-                        });
-
-                    return new ToolCallResult
-                    {
-                        ToolName = tool.Name,
-                        Status = ToolCallStatus.PendingConfirmation,
-                        Reason = permissionResult.Reason,
-                        ConfirmationId = confirmationId
-                    };
+                case PermissionDecision.RequireExplicitConfirmation:
+                    return RegisterPendingConfirmation(
+                        tool,
+                        toolCall.Arguments,
+                        permissionResult);
 
                 case PermissionDecision.Deny:
                 default:
@@ -219,6 +292,44 @@ public sealed class AgentService
                 Reason = exception.Message
             };
         }
+    }
+
+    private ToolCallResult RegisterPendingConfirmation(
+        ITool tool,
+        string arguments,
+        PermissionResult permissionResult)
+    {
+        // Если инструмент не может описать действие (например, приложение не найдено),
+        // исключение уходит наверх и вызов завершается как Failed. Пользователя
+        // не просят подтверждать то, что выполнить нельзя.
+        var prompt = tool is IConfirmationDescriber describer
+            ? describer.DescribeAction(arguments)
+            : $"Выполнить инструмент «{tool.Name}»?";
+
+        var requiresExplicit =
+            permissionResult.Decision == PermissionDecision.RequireExplicitConfirmation;
+
+        var confirmationId = Guid.NewGuid();
+
+        _pendingConfirmations.TryAdd(
+            confirmationId,
+            new PendingConfirmation
+            {
+                Tool = tool,
+                Arguments = arguments,
+                Prompt = prompt,
+                RequiresExplicit = requiresExplicit
+            });
+
+        return new ToolCallResult
+        {
+            ToolName = tool.Name,
+            Status = ToolCallStatus.PendingConfirmation,
+            Reason = permissionResult.Reason,
+            ConfirmationId = confirmationId,
+            ConfirmationPrompt = prompt,
+            RequiresExplicitConfirmation = requiresExplicit
+        };
     }
 
     private async Task<ToolCallResult> ExecuteToolAsync(
@@ -252,14 +363,5 @@ public sealed class AgentService
                 Reason = exception.Message
             };
         }
-    }
-
-    private ITool? FindTool(string toolName)
-    {
-        return _toolRegistry.GetAll().FirstOrDefault(
-            tool => string.Equals(
-                tool.Name,
-                toolName,
-                StringComparison.Ordinal));
     }
 }

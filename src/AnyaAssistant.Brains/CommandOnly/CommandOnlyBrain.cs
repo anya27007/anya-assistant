@@ -1,22 +1,20 @@
 using System.Text.Json;
 using AnyaAssistant.Abstractions.Interfaces;
 using AnyaAssistant.Abstractions.Models;
+using AnyaAssistant.Abstractions.Tools;
 
 namespace AnyaAssistant.Brains.CommandOnly;
 
+/// <summary>
+/// Режим без ИИ. Определяет намерение («открой …») и предлагает вызов инструмента.
+/// Каталога приложений здесь нет: название ищет IApplicationCatalog внутри инструмента.
+/// </summary>
 public sealed class CommandOnlyBrain : IBrain
 {
-    private static readonly IReadOnlyDictionary<string, string> Applications =
-        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["discord"] = "Discord",
-            ["дискорд"] = "Discord",
-            ["калькулятор"] = "Calculator",
-            ["calculator"] = "Calculator",
-            ["блокнот"] = "Notepad",
-            ["notepad"] = "Notepad",
-            ["visual studio"] = "Visual Studio"
-        };
+    private const int MaxApplicationNameLength = 64;
+
+    private static readonly string[] OpenPrefixes =
+        ["открой ", "запусти ", "open ", "launch "];
 
     public Task<BrainResponse> ProcessAsync(
         BrainRequest request,
@@ -24,6 +22,15 @@ public sealed class CommandOnlyBrain : IBrain
     {
         ArgumentNullException.ThrowIfNull(request);
         cancellationToken.ThrowIfCancellationRequested();
+
+        // Второй шаг цикла: инструмент уже отработал. Новых вызовов нет, иначе цикл повторял бы команду.
+        if (request.ToolResults.Count > 0)
+        {
+            return Task.FromResult(new BrainResponse
+            {
+                Text = DescribeToolResult(request.ToolResults[^1])
+            });
+        }
 
         var message = request.Message?.Trim() ?? string.Empty;
 
@@ -41,11 +48,11 @@ public sealed class CommandOnlyBrain : IBrain
         {
             return Task.FromResult(new BrainResponse
             {
-                Text = "Пока доступны команды: «Открой Discord», «Открой калькулятор», «Открой блокнот», «Открой Visual Studio»."
+                Text = "Пока доступны команды: «Открой <название приложения>» или «Запусти <название приложения>». Например: «Открой Discord», «Открой калькулятор»."
             });
         }
 
-        var application = TryGetApplication(normalized);
+        var application = TryGetApplicationName(normalized);
 
         if (application is null)
         {
@@ -55,10 +62,7 @@ public sealed class CommandOnlyBrain : IBrain
             });
         }
 
-        var arguments = JsonSerializer.Serialize(new
-        {
-            application
-        });
+        var arguments = JsonSerializer.Serialize(new { application });
 
         return Task.FromResult(new BrainResponse
         {
@@ -67,28 +71,38 @@ public sealed class CommandOnlyBrain : IBrain
             [
                 new ToolCallRequest
                 {
-                    ToolName = "OpenApplication",
+                    ToolName = ToolNames.OpenApp,
                     Arguments = arguments
                 }
             ]
         });
     }
 
-    private static string? TryGetApplication(string message)
+    private static string DescribeToolResult(ToolResultInfo result)
     {
-        string[] prefixes = ["открой ", "запусти ", "open ", "launch "];
+        return result.Status switch
+        {
+            "Executed" => "Готово.",
+            "PendingConfirmation" => "Жду подтверждения.",
+            _ => string.IsNullOrWhiteSpace(result.Content)
+                ? "Не удалось выполнить команду."
+                : $"Не удалось выполнить команду: {result.Content}"
+        };
+    }
 
-        foreach (var prefix in prefixes)
+    private static string? TryGetApplicationName(string message)
+    {
+        foreach (var prefix in OpenPrefixes)
         {
             if (!message.StartsWith(prefix, StringComparison.Ordinal))
             {
                 continue;
             }
 
-            var requestedApplication = message[prefix.Length..].Trim().Trim('"', '\'');
+            var name = message[prefix.Length..].Trim().Trim('"', '\'', '«', '»').Trim();
 
-            return Applications.TryGetValue(requestedApplication, out var application)
-                ? application
+            return name.Length is > 0 and <= MaxApplicationNameLength
+                ? name
                 : null;
         }
 

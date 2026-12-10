@@ -15,7 +15,7 @@ public sealed class GetEnvironmentTool : SystemToolBase
 
     public override string Name => "system.get_environment";
     public override string Description => "Returns a fixed allowlist of non-secret environment values.";
-    public override RiskLevel RiskLevel => RiskLevel.Low;
+    public override RiskLevel RiskLevel => RiskLevel.Safe;
     public override string ParametersJsonSchema => """{"type":"object","properties":{},"additionalProperties":false}""";
 
     public override Task<string> ExecuteAsync(string arguments, CancellationToken cancellationToken = default)

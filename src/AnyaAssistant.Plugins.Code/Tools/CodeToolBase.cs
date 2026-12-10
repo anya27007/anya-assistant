@@ -8,13 +8,19 @@ public abstract class CodeToolBase : ITool
 {
     private readonly string _workspaceRoot;
 
+    /// <param name="workspaceRoot">
+    /// Корень рабочей области, уже проверенный хостом (WorkspaceManager).
+    /// Папка должна существовать: инструмент её не создаёт.
+    /// </param>
     protected CodeToolBase(string workspaceRoot)
     {
         if (string.IsNullOrWhiteSpace(workspaceRoot))
             throw new ArgumentException("Workspace root cannot be empty.", nameof(workspaceRoot));
 
         _workspaceRoot = Path.GetFullPath(workspaceRoot);
-        Directory.CreateDirectory(_workspaceRoot);
+
+        if (!Directory.Exists(_workspaceRoot))
+            throw new DirectoryNotFoundException("The workspace root does not exist. Create it through the workspace manager.");
     }
 
     public abstract string Name { get; }
