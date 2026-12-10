@@ -1,15 +1,28 @@
-Anya Assistant - Agent component
+AnyaAssistant.Plugins.Code — first implementation
 
-This archive contains the Agent source files and Agent tests only.
-It is intended to be extracted into the root of the existing Anya repository.
-It does not contain the full repository or replace existing project files.
+Included tools:
+- code.list_files: list workspace files and directories.
+- code.read_file: read UTF-8 text files (1 MiB limit).
+- code.search_files: search supported text files (100 result limit).
+- code.write_file: create/update UTF-8 files (1,000,000 character limit).
+  Existing files are not overwritten unless overwrite=true is explicitly supplied.
 
-Target branch: feature/Application/Agent
+Security model:
+- Every tool is scoped to a configured workspace root.
+- Absolute paths and paths escaping the workspace are rejected.
+- Existing symbolic links/reparse points in a target path are rejected.
+- .git, bin and obj are skipped during listing/search.
+- WriteFileTool is Medium risk and should require user confirmation through Permissions.
 
-After extraction, from C:\Projects\Anya run:
-  dotnet test .\tests\AnyaAssistant.Application.Tests\AnyaAssistant.Application.Tests.csproj
-  dotnet test .\AnyaAssistant.slnx
-  dotnet build .\AnyaAssistant.slnx
+Integration:
+Construct each tool with the intended project workspace root, then register it in ToolRegistry.
+Do not use the process current directory as an implicit workspace root; pass an explicit path.
 
-If compilation reports namespace or contract mismatches, stop and inspect the errors
-before committing. No main-branch merge is included.
+Tests:
+CodeToolsTests.cs is added to the existing AnyaAssistant.Plugins.Tests project.
+The test project file includes MSTest packages and project references.
+Run:
+dotnet test .\tests\AnyaAssistant.Plugins.Tests\AnyaAssistant.Plugins.Tests.csproj
+Then:
+dotnet test .\AnyaAssistant.slnx
+dotnet build .\AnyaAssistant.slnx
