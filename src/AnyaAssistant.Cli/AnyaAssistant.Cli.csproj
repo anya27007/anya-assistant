@@ -4,6 +4,7 @@
     <RootNamespace>AnyaAssistant.Cli</RootNamespace>
     <OutputType>Exe</OutputType>
     <AssemblyName>anya-assistant</AssemblyName>
+    <Version>0.5.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\AnyaAssistant.Abstractions\AnyaAssistant.Abstractions.csproj" />
@@ -14,5 +15,22 @@
     <ProjectReference Include="..\AnyaAssistant.Plugins.System\AnyaAssistant.Plugins.System.csproj" />
     <ProjectReference Include="..\AnyaAssistant.Plugins.Code\AnyaAssistant.Plugins.Code.csproj" />
     <ProjectReference Include="..\AnyaAssistant.Plugins.Web\AnyaAssistant.Plugins.Web.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Terminal.Gui" Version="2.6.0" />
+    <PackageReference Include="Terminal.Gui.Editor" Version="2.5.7" />
+    <PackageReference Include="Microsoft.Extensions.Configuration" Version="11.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="11.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="11.0.0" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Logging" Version="11.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="11.0.0" />
+    <!-- Прямая ссылка перекрывает уязвимую транзитивную версию из Configuration.Json. -->
+    <PackageReference Include="System.Text.Json" Version="11.0.1" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="AnyaAssistant.Cli.Tests" />
+    <!-- Нужен NSubstitute/Castle для создания прокси internal-интерфейсов в тестах. -->
+    <InternalsVisibleTo Include="DynamicProxyGenAssembly2" />
   </ItemGroup>
 </Project>

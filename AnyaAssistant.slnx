@@ -22,6 +22,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/AnyaAssistant.Application.Tests/AnyaAssistant.Application.Tests.csproj" />
+    <Project Path="tests/AnyaAssistant.Cli.Tests/AnyaAssistant.Cli.Tests.csproj" />
     <Project Path="tests/AnyaAssistant.Plugins.Tests/AnyaAssistant.Plugins.Tests.csproj" />
   </Folder>
 </Solution>

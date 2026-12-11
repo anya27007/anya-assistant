@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-namespace AnyaAssistant.Cli;
+using AnyaAssistant.Cli.Hosting;
 
-internal static class Program
+using Microsoft.Extensions.DependencyInjection;
+
+using CancellationTokenSource cts = new ();
+
+Console.CancelKeyPress += (_, eventArgs) =>
 {
-    private static int Main(string[] args)
-    {
-        Console.WriteLine("anya-assistant CLI (v0.5)");
-        return 0;
-    }
-}
+    eventArgs.Cancel = true;
+    cts.Cancel ();
+};
+
+await using ServiceProvider provider = ServiceRegistration.Build (args);
+return await provider.GetRequiredService<CliApplication> ().RunAsync (args, cts.Token);
