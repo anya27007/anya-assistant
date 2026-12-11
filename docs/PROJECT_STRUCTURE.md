@@ -4,8 +4,10 @@
 каждую папку. Соответствует ТЗ v0.5: локальное приложение для Windows 11 Pro x64
 на .NET 10 с двумя интерфейсами — CLI и Web UI в окне Photino.NET.
 
-Сейчас это каркас: проекты, папки и контракты. Бизнес-логика добавляется по
-этапам из раздела 9 технического задания.
+Сейчас это каркас: проекты и контракты. В `AnyaAssistant.Cli` уже есть рабочий
+прототип хоста и TUI-чата, но прикладное ядро (`Application`, `Abstractions`)
+пока пусто. Бизнес-логика добавляется по этапам из раздела 9 технического
+задания.
 
 ## 1. Верхний уровень
 
@@ -68,12 +70,13 @@ anya-assistant/
 | `AnyaAssistant.Plugins.System` | Инструменты управления ПК | GPL-3.0-or-later |
 | `AnyaAssistant.Plugins.Code` | Инструменты режима «Код» и контекст проекта | GPL-3.0-or-later |
 | `AnyaAssistant.Plugins.Web` | `web_search` и `web_fetch` | GPL-3.0-or-later |
-| `AnyaAssistant.Cli` | CLI Host, Command Router, ввод/вывод, подтверждения | GPL-3.0-or-later |
+| `AnyaAssistant.Cli` | CLI Host: аргументы, one-shot режим и TUI-чат на Terminal.Gui | GPL-3.0-or-later |
 | `AnyaAssistant.UiBridge` | Проверка сообщений Web UI и вызов прикладных сервисов | GPL-3.0-or-later |
 | `AnyaAssistant.Desktop` | Photino Desktop Host, окно, встроенный Web UI | GPL-3.0-or-later |
 
-Два хоста используют одни и те же сервисы `Application`, поэтому сессии,
-разрешения и аудит у CLI и Web UI общие.
+В целевой версии оба хоста используют одни и те же сервисы `Application`,
+поэтому сессии, разрешения и аудит у CLI и Web UI общие. Сейчас CLI ещё не
+подключён к ядру, а Desktop остаётся заготовкой.
 
 ## 4. Что класть в папки
 
@@ -148,10 +151,14 @@ anya-assistant/
 
 | Папка | Содержимое |
 | --- | --- |
-| корень | `Program.cs`: сборка DI, запуск интерактивного или однокомандного режима |
-| `Commands/` | `CommandRouter` и обработчики: сессии, режимы, рабочие области, настройки, аудит |
-| `Input/` | Разбор аргументов, валидация ввода, интерактивное чтение строк |
-| `Output/` | Вывод ответов и стриминга, отображение вызовов инструментов, диалоги подтверждения |
+| корень | `Program.cs` — entry point: настраивает Ctrl+C, собирает DI через `ServiceRegistration` и возвращает код завершения `CliApplication` |
+| `Hosting/` | `CliApplication` — разбор аргументов, `--help`/`--version`, one-shot или интерактивный режим, коды завершения; `ServiceRegistration` — корень композиции DI, конфигурация и логирование; `InteractiveChatRunner` — запуск TUI-чата |
+| `Input/` | `CliArgumentParser` — разбор `--help`/`-h`, `--version`/`-V`, `chat` и имени one-shot команды; `CliInvocation` — результат разбора (`CliAction`, имя команды, аргументы) |
+| `Commands/` | CLI Command Router: `ICliCommand`, `CliCommandRouter`, `CliCommandContext`. Slash-команды TUI: `IChatCommand`, `IChatCommandHost`, `ChatCommandRegistry`, `ClearCommand` (`/clear`), `CloseCommand` (`/close`), `HelpCommand` (`/help`), `ChatCommands` |
+| `Ui/` | `ChatWindow` — окно Terminal.Gui с историей, полем ввода и подсказками команд; история — `TextView`, ввод — однострочный `Editor` из Terminal.Gui.Editor; `IChatBackend`/`UnavailableChatBackend` — контракт чат-бэкенда и заглушка, которая сообщает, что ядро не подключено |
+
+Папки `Output/` больше нет: вывод и TUI-команды живут в `Hosting/`, `Commands/`
+и `Ui/`.
 
 ### AnyaAssistant.UiBridge
 
@@ -217,7 +224,8 @@ SendWebMessage(JSON: id, type, payload) ──► Web UI
 
 | Задача | Куда |
 | --- | --- |
-| Новая CLI-команда | `Cli/Commands`, зарегистрировать в `CommandRouter` |
+| Новая CLI-команда | `Cli/Commands`, реализовать `ICliCommand` и зарегистрировать в `CliCommandRouter` |
+| Новая slash-команда TUI | `Cli/Commands`, реализовать `IChatCommand` и добавить в `ChatCommands.CreateDefault` |
 | Новый инструмент | Класс `ITool` в `Plugins.<Набор>/Tools` и регистрация в DI |
 | Новый мозг или провайдер | `Brains/<Kind>`, реализация `IBrain` |
 | Новая сущность БД | `Abstractions/Models`, конфигурация и миграция в `Infrastructure/Persistence` |
@@ -263,6 +271,9 @@ SendWebMessage(JSON: id, type, payload) ──► Web UI
 Git не хранит пустые каталоги. Пока в папке нет `.cs`-файлов, там лежит
 `.gitkeep`, чтобы структура попала в репозиторий. Файл ничего не делает и
 удаляется, как только в папке появляется реальный код.
+
+В `src/AnyaAssistant.Cli` папки `Commands/`, `Input/` и `Ui/` содержат реальный
+код, поэтому `.gitkeep` там удалён.
 
 ## 10. Документы
 
