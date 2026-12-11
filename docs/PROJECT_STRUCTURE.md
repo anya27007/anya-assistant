@@ -154,7 +154,7 @@ anya-assistant/
 | корень | `Program.cs` — entry point: настраивает Ctrl+C, собирает DI через `ServiceRegistration` и возвращает код завершения `CliApplication` |
 | `Hosting/` | `CliApplication` — разбор аргументов, `--help`/`--version`, one-shot или интерактивный режим, коды завершения; `ServiceRegistration` — корень композиции DI, конфигурация и логирование; `InteractiveChatRunner` — запуск TUI-чата |
 | `Input/` | `CliArgumentParser` — разбор `--help`/`-h`, `--version`/`-V`, `chat` и имени one-shot команды; `CliInvocation` — результат разбора (`CliAction`, имя команды, аргументы) |
-| `Commands/` | CLI Command Router: `ICliCommand`, `CliCommandRouter`, `CliCommandContext`. Slash-команды TUI: `IChatCommand`, `IChatCommandHost`, `ChatCommandRegistry`, `ClearCommand` (`/clear`), `CloseCommand` (`/close`), `HelpCommand` (`/help`), `ChatCommands` |
+| `Commands/` | CLI Command Router: `ICliCommand`, `CliCommandRouter`, `CliCommandContext`. Slash-команды TUI: `IChatCommand`, `IChatCommandHost`, `ChatCommandRegistry` (поиск команд и в свободном тексте, подсказки по слову под курсором), `ClearCommand` (`/clear`), `CloseCommand` (`/close`), `HelpCommand` (`/help`), `ChatCommands` |
 | `Ui/` | `ChatWindow` — окно Terminal.Gui с историей, полем ввода и подсказками команд; история — `TextView`, ввод — однострочный `Editor` из Terminal.Gui.Editor; `IChatBackend`/`UnavailableChatBackend` — контракт чат-бэкенда и заглушка, которая сообщает, что ядро не подключено |
 
 Папки `Output/` больше нет: вывод и TUI-команды живут в `Hosting/`, `Commands/`

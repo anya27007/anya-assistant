@@ -157,6 +157,36 @@ public sealed class ChatCommandRegistryTests
         Assert.Equal (string.Empty, arguments);
     }
 
+    [Theory]
+    [InlineData ("привет /help привет", new[] { "/help" })]
+    [InlineData ("/clear", new[] { "/clear" })]
+    [InlineData ("  /HELP  ", new[] { "/help" })]
+    [InlineData ("/help /clear /close", new[] { "/help", "/clear", "/close" })]
+    [InlineData ("текст /clear ещё текст /help", new[] { "/clear", "/help" })]
+    [InlineData ("/clear /clear", new[] { "/clear", "/clear" })]
+    public void ExtractCommands_FindsKnownCommandsInOrder (string input, string[] expected)
+    {
+        ChatCommandRegistry registry = CreateRegistry ("/help", "/clear", "/close");
+
+        IReadOnlyList<IChatCommand> found = registry.ExtractCommands (input);
+
+        Assert.Equal (expected, found.Select (command => command.Name));
+    }
+
+    [Theory]
+    [InlineData ("привет мир")]
+    [InlineData ("help clear")]
+    [InlineData ("/unknown")]
+    [InlineData ("/unknown /help2")]
+    [InlineData ("")]
+    [InlineData ("   ")]
+    public void ExtractCommands_TextWithoutKnownCommands_ReturnsEmpty (string input)
+    {
+        ChatCommandRegistry registry = CreateRegistry ("/help", "/clear", "/close");
+
+        Assert.Empty (registry.ExtractCommands (input));
+    }
+
     private sealed class FakeChatCommand : IChatCommand
     {
         public FakeChatCommand (string name)

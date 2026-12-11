@@ -68,6 +68,56 @@ internal sealed class ChatCommandRegistry
     }
 
     /// <summary>
+    /// Находит в свободном тексте все известные слэш-команды в порядке появления.
+    /// Текст по краям и между командами отбрасывается; повторные команды сохраняются.
+    /// </summary>
+    /// <param name="input">Текст, в котором могут быть команды, например <c>привет /help привет</c>.</param>
+    public IReadOnlyList<IChatCommand> ExtractCommands (string input)
+    {
+        ArgumentNullException.ThrowIfNull (input);
+
+        List<IChatCommand> found = [];
+
+        int index = 0;
+
+        while (index < input.Length)
+        {
+            while (index < input.Length && char.IsWhiteSpace (input[index]))
+            {
+                index++;
+            }
+
+            int start = index;
+
+            while (index < input.Length && !char.IsWhiteSpace (input[index]))
+            {
+                index++;
+            }
+
+            if (start == index)
+            {
+                break;
+            }
+
+            string token = input[start..index];
+
+            if (!token.StartsWith ('/'))
+            {
+                continue;
+            }
+
+            IChatCommand? command = Find (token);
+
+            if (command is not null)
+            {
+                found.Add (command);
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>
     /// Разбирает ввод на имя команды и аргументы по первому пробелу.
     /// Неизвестная команда или пустой ввод дают <see langword="false"/> и пустые аргументы.
     /// </summary>
