@@ -169,6 +169,9 @@ dotnet run --project src/AnyaAssistant.Cli -- chat
 | `workspace` | текущая рабочая область для Code-инструментов |
 | `status` | версия, Brain, workspace, число инструментов и режим вывода |
 
+Подробная инструкция по запуску, настройке workspace, вызову `code.write_file`,
+JSON-режиму и подтверждениям: [docs/CLI_USAGE.md](docs/CLI_USAGE.md).
+
 В интерактивном чате доступны `/help`, `/clear`, `/close`, `/tools`, `/config`,
 `/workspace` и `/status`. Без аргументов CLI открывает интерактивный чат.
 One-shot команда `ask` отправляет запрос через Application и показывает вызовы
@@ -197,6 +200,7 @@ dotnet run --project src/AnyaAssistant.Desktop
 
 ## Документация
 
+- [docs/CLI_USAGE.md](docs/CLI_USAGE.md) — как запускать CLI, настраивать workspace и вызывать инструменты
 - [docs/PROJECT_STRUCTURE.md](docs/PROJECT_STRUCTURE.md) — структура решения: что за проект и что класть в каждую папку
 - [docs/anya-assistant_Technical_Specification_v0_5.docx](docs/anya-assistant_Technical_Specification_v0_5.docx) — техническое задание
 - [docs/anya-assistant_SQLite_Data_Model_v0.4.docx](docs/anya-assistant_SQLite_Data_Model_v0.4.docx) — модель данных SQLite
