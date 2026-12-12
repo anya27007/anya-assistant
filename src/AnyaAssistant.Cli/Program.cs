@@ -1,12 +1,36 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-namespace AnyaAssistant.Cli;
+using AnyaAssistant.Cli.Hosting;
+using AnyaAssistant.Cli.Input;
 
-internal static class Program
+using Microsoft.Extensions.DependencyInjection;
+
+CliParseResult parseResult = new CliArgumentParser ().Parse (args);
+
+if (parseResult.Invocation is null)
 {
-    private static int Main(string[] args)
-    {
-        Console.WriteLine("anya-assistant CLI (v0.5)");
-        return 0;
-    }
+    CliOutput.WriteUsageError (
+        parseResult.Error ?? "Некорректные аргументы.",
+        ServiceRegistration.ShouldUseJson (parseResult.Options));
+    return 2;
+}
+
+CliInvocation invocation = parseResult.Invocation;
+
+try
+{
+    await using ServiceProvider provider = ServiceRegistration.Build (invocation.Options);
+
+    return await provider
+        .GetRequiredService<CliApplication> ()
+        .RunAsync (invocation, CancellationToken.None);
+}
+catch (OperationCanceledException)
+{
+    return 130;
+}
+catch (Exception exception)
+{
+    CliOutput.WriteExecutionError ($"Ошибка: {exception.Message}", invocation.Options);
+    return 1;
 }
