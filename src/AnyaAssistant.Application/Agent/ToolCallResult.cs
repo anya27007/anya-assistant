@@ -11,4 +11,10 @@ public sealed class ToolCallResult
     public string Reason { get; init; } = string.Empty;
 
     public Guid? ConfirmationId { get; init; }
+
+    /// <summary>Текст для диалога подтверждения: что именно будет сделано.</summary>
+    public string ConfirmationPrompt { get; init; } = string.Empty;
+
+    /// <summary>Нужно отдельное явное подтверждение (уровень Critical).</summary>
+    public bool RequiresExplicitConfirmation { get; init; }
 }

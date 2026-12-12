@@ -52,19 +52,7 @@ public sealed class CloudOpenAiCompatibleBrain : IBrain
         var payload = new
         {
             model = _model,
-            messages = new[]
-            {
-                new
-                {
-                    role = "system",
-                    content = BrainProtocol.BuildSystemPrompt(request.AvailableTools)
-                },
-                new
-                {
-                    role = "user",
-                    content = request.Message
-                }
-            },
+            messages = BrainProtocol.BuildMessages(request),
             temperature = 0.2
         };
 

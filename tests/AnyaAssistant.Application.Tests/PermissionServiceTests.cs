@@ -11,10 +11,10 @@ public sealed class PermissionServiceTests
         new(new RiskClassifier());
 
     [TestMethod]
-    [DataRow(RiskLevel.Low, PermissionDecision.Allow)]
-    [DataRow(RiskLevel.Medium, PermissionDecision.RequireConfirmation)]
-    [DataRow(RiskLevel.High, PermissionDecision.RequireConfirmation)]
-    [DataRow(RiskLevel.Critical, PermissionDecision.Deny)]
+    [DataRow(RiskLevel.Safe, PermissionDecision.Allow)]
+    [DataRow(RiskLevel.Moderate, PermissionDecision.Allow)]
+    [DataRow(RiskLevel.Dangerous, PermissionDecision.RequireConfirmation)]
+    [DataRow(RiskLevel.Critical, PermissionDecision.RequireExplicitConfirmation)]
     public void CheckPermission_ReturnsExpectedDecision(
         RiskLevel riskLevel,
         PermissionDecision expectedDecision)
@@ -37,7 +37,7 @@ public sealed class PermissionServiceTests
         var request = new PermissionRequest
         {
             ToolName = "",
-            RiskLevel = RiskLevel.Low
+            RiskLevel = RiskLevel.Safe
         };
 
         var result = _permissionService.CheckPermission(request);

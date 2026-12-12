@@ -45,19 +45,7 @@ public sealed class LocalOllamaBrain : IBrain
             model = _model,
             stream = false,
             format = "json",
-            messages = new[]
-            {
-                new
-                {
-                    role = "system",
-                    content = BrainProtocol.BuildSystemPrompt(request.AvailableTools)
-                },
-                new
-                {
-                    role = "user",
-                    content = request.Message
-                }
-            }
+            messages = BrainProtocol.BuildMessages(request)
         };
 
         using var content = new StringContent(

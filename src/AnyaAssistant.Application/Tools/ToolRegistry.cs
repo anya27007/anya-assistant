@@ -1,24 +1,33 @@
-
 using AnyaAssistant.Abstractions.Interfaces;
 
 namespace AnyaAssistant.Application.Tools;
 
-public class ToolRegistry
+public sealed class ToolRegistry
 {
     private readonly Dictionary<string, ITool> _tools = new(StringComparer.Ordinal);
+    private readonly object _syncRoot = new();
 
     public void Register(ITool tool)
     {
         ArgumentNullException.ThrowIfNull(tool);
 
-        if (string.IsNullOrWhiteSpace(tool.Name))
+        var toolName = tool.Name;
+
+        if (string.IsNullOrWhiteSpace(toolName))
         {
             throw new ArgumentException(
                 "Имя инструмента не может быть пустым.",
                 nameof(tool));
         }
 
-        _tools[tool.Name] = tool;
+        lock (_syncRoot)
+        {
+            if (!_tools.TryAdd(toolName, tool))
+            {
+                throw new InvalidOperationException(
+                    $"Инструмент с именем '{toolName}' уже зарегистрирован.");
+            }
+        }
     }
 
     public ITool? Get(string name)
@@ -28,12 +37,18 @@ public class ToolRegistry
             return null;
         }
 
-        _tools.TryGetValue(name, out ITool? tool);
-        return tool;
+        lock (_syncRoot)
+        {
+            _tools.TryGetValue(name, out ITool? tool);
+            return tool;
+        }
     }
 
     public IReadOnlyCollection<ITool> GetAll()
     {
-        return _tools.Values;
+        lock (_syncRoot)
+        {
+            return _tools.Values.ToArray();
+        }
     }
 }

@@ -8,10 +8,10 @@ public sealed class RiskClassifier
     {
         return riskLevel switch
         {
-            RiskLevel.Low => PermissionDecision.Allow,
-            RiskLevel.Medium => PermissionDecision.RequireConfirmation,
-            RiskLevel.High => PermissionDecision.RequireConfirmation,
-            RiskLevel.Critical => PermissionDecision.Deny,
+            RiskLevel.Safe => PermissionDecision.Allow,
+            RiskLevel.Moderate => PermissionDecision.Allow,
+            RiskLevel.Dangerous => PermissionDecision.RequireConfirmation,
+            RiskLevel.Critical => PermissionDecision.RequireExplicitConfirmation,
             _ => PermissionDecision.Deny
         };
     }

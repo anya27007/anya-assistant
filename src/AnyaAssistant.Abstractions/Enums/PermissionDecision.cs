@@ -6,5 +6,8 @@ public enum PermissionDecision
 
     Deny,
 
-    RequireConfirmation
+    RequireConfirmation,
+
+    /// <summary>Отдельное явное подтверждение (уровень Critical).</summary>
+    RequireExplicitConfirmation
 }
