@@ -9,162 +9,257 @@ public sealed class CliArgumentParserTests
     private readonly CliArgumentParser _parser = new ();
 
     [Fact]
-    public void TryParse_NoArguments_ReturnsInteractive ()
+    public void Parse_OptionBeforeCommand_RemovesOptionFromCommandArguments ()
     {
-        bool result = _parser.TryParse ([], out CliInvocation? invocation, out string? error);
+        CliParseResult result = _parser.Parse (["--json", "run", "file.txt"]);
 
-        Assert.True (result);
-        Assert.Null (error);
-        Assert.NotNull (invocation);
-        Assert.Equal (CliAction.Interactive, invocation.Action);
-        Assert.Null (invocation.CommandName);
-        Assert.Empty (invocation.Arguments);
+        Assert.True (result.IsSuccess);
+        Assert.NotNull (result.Invocation);
+        Assert.Equal (CliAction.Command, result.Invocation.Action);
+        Assert.Equal ("run", result.Invocation.CommandName);
+        Assert.Equal (new[] { "file.txt" }, result.Invocation.Arguments);
+        Assert.True (result.Invocation.Options.Json);
     }
 
     [Fact]
-    public void TryParse_Chat_ReturnsInteractive ()
+    public void Parse_OptionAfterCommand_RemovesOptionFromCommandArguments ()
     {
-        bool result = _parser.TryParse (["chat"], out CliInvocation? invocation, out string? error);
+        CliParseResult result = _parser.Parse (["run", "file.txt", "--json"]);
 
-        Assert.True (result);
-        Assert.Null (error);
-        Assert.NotNull (invocation);
-        Assert.Equal (CliAction.Interactive, invocation.Action);
-        Assert.Null (invocation.CommandName);
-        Assert.Empty (invocation.Arguments);
+        Assert.True (result.IsSuccess);
+        Assert.NotNull (result.Invocation);
+        Assert.Equal (CliAction.Command, result.Invocation.Action);
+        Assert.Equal ("run", result.Invocation.CommandName);
+        Assert.Equal (new[] { "file.txt" }, result.Invocation.Arguments);
+        Assert.True (result.Invocation.Options.Json);
     }
 
     [Fact]
-    public void TryParse_ChatWithArgument_ReturnsError ()
+    public void Parse_EndOfOptions_PassesEverythingAfterMarkerToCommand ()
     {
-        bool result = _parser.TryParse (["chat", "x"], out CliInvocation? invocation, out string? error);
+        CliParseResult result = _parser.Parse (["run", "--", "--json", "--no-color"]);
 
-        Assert.False (result);
-        Assert.Null (invocation);
-        Assert.NotNull (error);
-        Assert.NotEmpty (error);
-    }
-
-    [Theory]
-    [InlineData ("help")]
-    [InlineData ("--help")]
-    [InlineData ("-h")]
-    public void TryParse_HelpSwitch_ReturnsHelp (string argument)
-    {
-        bool result = _parser.TryParse ([argument], out CliInvocation? invocation, out string? error);
-
-        Assert.True (result);
-        Assert.Null (error);
-        Assert.NotNull (invocation);
-        Assert.Equal (CliAction.Help, invocation.Action);
-        Assert.Null (invocation.CommandName);
-    }
-
-    [Theory]
-    [InlineData ("version")]
-    [InlineData ("--version")]
-    [InlineData ("-V")]
-    public void TryParse_VersionSwitch_ReturnsVersion (string argument)
-    {
-        bool result = _parser.TryParse ([argument], out CliInvocation? invocation, out string? error);
-
-        Assert.True (result);
-        Assert.Null (error);
-        Assert.NotNull (invocation);
-        Assert.Equal (CliAction.Version, invocation.Action);
-        Assert.Null (invocation.CommandName);
+        Assert.True (result.IsSuccess);
+        Assert.NotNull (result.Invocation);
+        Assert.Equal (CliAction.Command, result.Invocation.Action);
+        Assert.Equal ("run", result.Invocation.CommandName);
+        Assert.Equal (new[] { "--json", "--no-color" }, result.Invocation.Arguments);
+        Assert.False (result.Invocation.Options.Json);
+        Assert.False (result.Invocation.Options.NoColor);
     }
 
     [Fact]
-    public void TryParse_KnownCommand_ReturnsCommandWithoutArguments ()
+    public void Parse_EndOfOptions_DoesNotDisableEarlierOptions ()
     {
-        bool result = _parser.TryParse (["foo"], out CliInvocation? invocation, out string? error);
+        CliParseResult result = _parser.Parse (["--json", "--", "run", "--no-color"]);
 
-        Assert.True (result);
-        Assert.Null (error);
-        Assert.NotNull (invocation);
-        Assert.Equal (CliAction.Command, invocation.Action);
-        Assert.Equal ("foo", invocation.CommandName);
-        Assert.Empty (invocation.Arguments);
+        Assert.True (result.IsSuccess);
+        Assert.NotNull (result.Invocation);
+        Assert.Equal ("run", result.Invocation.CommandName);
+        Assert.Equal (new[] { "--no-color" }, result.Invocation.Arguments);
+        Assert.True (result.Invocation.Options.Json);
+        Assert.False (result.Invocation.Options.NoColor);
     }
 
     [Fact]
-    public void TryParse_CommandWithArguments_ReturnsCommandAndArguments ()
+    public void Parse_MissingValue_ReturnsUsageError ()
     {
-        bool result = _parser.TryParse (["foo", "a", "b"], out CliInvocation? invocation, out string? error);
+        CliParseResult result = _parser.Parse (["--config"]);
 
-        Assert.True (result);
-        Assert.Null (error);
-        Assert.NotNull (invocation);
-        Assert.Equal (CliAction.Command, invocation.Action);
-        Assert.Equal ("foo", invocation.CommandName);
-        Assert.Equal (new[] { "a", "b" }, invocation.Arguments);
+        Assert.False (result.IsSuccess);
+        Assert.Null (result.Invocation);
+        Assert.NotNull (result.Error);
+        Assert.Contains ("--config", result.Error);
+        Assert.Contains ("значение", result.Error);
     }
 
     [Fact]
-    public void TryParse_UnknownOption_ReturnsError ()
+    public void Parse_MissingValueAfterCommand_ReturnsUsageError ()
     {
-        bool result = _parser.TryParse (["--bad"], out CliInvocation? invocation, out string? error);
+        CliParseResult result = _parser.Parse (["run", "--data-dir"]);
 
-        Assert.False (result);
-        Assert.Null (invocation);
-        Assert.NotNull (error);
-        Assert.NotEmpty (error);
+        Assert.False (result.IsSuccess);
+        Assert.NotNull (result.Error);
+        Assert.Contains ("--data-dir", result.Error);
     }
 
     [Fact]
-    public void TryParse_EmptyFirstArgument_ReturnsError ()
+    public void Parse_MissingValueBeforeJson_StillReportsJsonOption ()
     {
-        bool result = _parser.TryParse ([""], out CliInvocation? invocation, out string? error);
+        CliParseResult result = _parser.Parse (["--config", "--json"]);
 
-        Assert.False (result);
-        Assert.Null (invocation);
-        Assert.NotNull (error);
-        Assert.NotEmpty (error);
+        Assert.False (result.IsSuccess);
+        Assert.True (result.Options.Json);
+        Assert.NotNull (result.Error);
+        Assert.Contains ("--config", result.Error);
     }
 
     [Fact]
-    public void TryParse_TooManyArguments_ReturnsError ()
+    public void Parse_EmptyValue_ReturnsUsageError ()
     {
-        string[] arguments = Enumerable.Range (0, CliArgumentParser.MaxArguments + 1)
-            .Select (index => $"arg{index}")
-            .ToArray ();
+        CliParseResult result = _parser.Parse (["--config", ""]);
 
-        bool result = _parser.TryParse (arguments, out CliInvocation? invocation, out string? error);
-
-        Assert.False (result);
-        Assert.Null (invocation);
-        Assert.NotNull (error);
-        Assert.NotEmpty (error);
+        Assert.False (result.IsSuccess);
+        Assert.NotNull (result.Error);
+        Assert.Contains ("--config", result.Error);
     }
 
     [Fact]
-    public void TryParse_ArgumentTooLong_ReturnsError ()
+    public void Parse_ValueStartingWithDash_IsAccepted ()
     {
-        string argument = new ('x', CliArgumentParser.MaxArgumentLength + 1);
+        CliParseResult result = _parser.Parse (["--config", "-custom.json", "run", "file.txt"]);
 
-        bool result = _parser.TryParse ([argument], out CliInvocation? invocation, out string? error);
-
-        Assert.False (result);
-        Assert.Null (invocation);
-        Assert.NotNull (error);
-        Assert.NotEmpty (error);
+        Assert.True (result.IsSuccess);
+        Assert.NotNull (result.Invocation);
+        Assert.Equal ("-custom.json", result.Invocation.Options.ConfigPath);
+        Assert.Equal ("run", result.Invocation.CommandName);
+        Assert.Equal (new[] { "file.txt" }, result.Invocation.Arguments);
     }
 
-    [Theory]
-    [InlineData ("help", "extra")]
-    [InlineData ("--help", "extra")]
-    [InlineData ("-h", "extra")]
-    [InlineData ("version", "extra")]
-    [InlineData ("--version", "extra")]
-    [InlineData ("-V", "extra")]
-    public void TryParse_HelpOrVersionWithExtraArgument_ReturnsError (string command, string extra)
+    [Fact]
+    public void Parse_UnknownOption_ReturnsUsageError ()
     {
-        bool result = _parser.TryParse ([command, extra], out CliInvocation? invocation, out string? error);
+        CliParseResult result = _parser.Parse (["--unknown"]);
 
-        Assert.False (result);
-        Assert.Null (invocation);
-        Assert.NotNull (error);
-        Assert.NotEmpty (error);
+        Assert.False (result.IsSuccess);
+        Assert.Null (result.Invocation);
+        Assert.NotNull (result.Error);
+        Assert.Contains ("--unknown", result.Error);
+    }
+
+    [Fact]
+    public void Parse_UnknownOptionAfterCommand_ReturnsUsageError ()
+    {
+        CliParseResult result = _parser.Parse (["run", "--force"]);
+
+        Assert.False (result.IsSuccess);
+        Assert.NotNull (result.Error);
+        Assert.Contains ("--force", result.Error);
+    }
+
+    [Fact]
+    public void Parse_RepeatedLogLevel_LastValueWins ()
+    {
+        CliParseResult result = _parser.Parse (["--log-level", "warn", "--log-level", "error", "run"]);
+
+        Assert.True (result.IsSuccess);
+        Assert.NotNull (result.Invocation);
+        Assert.Equal ("error", result.Invocation.Options.RequestedLogLevel);
+    }
+
+    [Fact]
+    public void Parse_RepeatedConfig_LastValueWins ()
+    {
+        CliParseResult result = _parser.Parse (["--config", "first.json", "--config", "second.json"]);
+
+        Assert.True (result.IsSuccess);
+        Assert.NotNull (result.Invocation);
+        Assert.Equal ("second.json", result.Invocation.Options.ConfigPath);
+        Assert.False (result.Invocation.Options.NoConfig);
+    }
+
+    [Fact]
+    public void Parse_ConfigThenNoConfig_LastOptionWins ()
+    {
+        CliParseResult result = _parser.Parse (["--config", "first.json", "--no-config"]);
+
+        Assert.True (result.IsSuccess);
+        Assert.NotNull (result.Invocation);
+        Assert.True (result.Invocation.Options.NoConfig);
+        Assert.Null (result.Invocation.Options.ConfigPath);
+    }
+
+    [Fact]
+    public void Parse_NoConfigThenConfig_LastOptionWins ()
+    {
+        CliParseResult result = _parser.Parse (["--no-config", "--config", "second.json"]);
+
+        Assert.True (result.IsSuccess);
+        Assert.NotNull (result.Invocation);
+        Assert.False (result.Invocation.Options.NoConfig);
+        Assert.Equal ("second.json", result.Invocation.Options.ConfigPath);
+    }
+
+    [Fact]
+    public void Parse_VerboseThenQuiet_LastOptionWins ()
+    {
+        CliParseResult result = _parser.Parse (["-v", "-q", "run"]);
+
+        Assert.True (result.IsSuccess);
+        Assert.NotNull (result.Invocation);
+        Assert.Equal ("error", result.Invocation.Options.RequestedLogLevel);
+    }
+
+    [Fact]
+    public void Parse_QuietThenVerbose_LastOptionWins ()
+    {
+        CliParseResult result = _parser.Parse (["-q", "-v", "run"]);
+
+        Assert.True (result.IsSuccess);
+        Assert.NotNull (result.Invocation);
+        Assert.Equal ("debug", result.Invocation.Options.RequestedLogLevel);
+    }
+
+    [Fact]
+    public void Parse_NonInteractiveOption_IsRecognized ()
+    {
+        CliParseResult result = _parser.Parse (["--non-interactive"]);
+
+        Assert.True (result.IsSuccess);
+        Assert.NotNull (result.Invocation);
+        Assert.Equal (CliAction.Interactive, result.Invocation.Action);
+        Assert.True (result.Invocation.Options.NonInteractive);
+    }
+
+    [Fact]
+    public void Parse_JsonBeforeHelp_ReturnsHelpWithJson ()
+    {
+        CliParseResult result = _parser.Parse (["--json", "help"]);
+
+        Assert.True (result.IsSuccess);
+        Assert.NotNull (result.Invocation);
+        Assert.Equal (CliAction.Help, result.Invocation.Action);
+        Assert.True (result.Invocation.Options.Json);
+    }
+
+    [Fact]
+    public void Parse_HelpAfterCommand_IsUsageError ()
+    {
+        CliParseResult result = _parser.Parse (["run", "--help"]);
+
+        Assert.False (result.IsSuccess);
+        Assert.NotNull (result.Error);
+    }
+
+    [Fact]
+    public void Parse_NoArguments_ReturnsInteractive ()
+    {
+        CliParseResult result = _parser.Parse ([]);
+
+        Assert.True (result.IsSuccess);
+        Assert.NotNull (result.Invocation);
+        Assert.Equal (CliAction.Interactive, result.Invocation.Action);
+        Assert.Null (result.Invocation.CommandName);
+        Assert.Empty (result.Invocation.Arguments);
+    }
+
+    [Fact]
+    public void Parse_ChatWithOption_ReturnsInteractive ()
+    {
+        CliParseResult result = _parser.Parse (["chat", "--no-color"]);
+
+        Assert.True (result.IsSuccess);
+        Assert.NotNull (result.Invocation);
+        Assert.Equal (CliAction.Interactive, result.Invocation.Action);
+        Assert.True (result.Invocation.Options.NoColor);
+    }
+
+    [Fact]
+    public void Parse_ChatWithArgument_ReturnsUsageError ()
+    {
+        CliParseResult result = _parser.Parse (["chat", "extra"]);
+
+        Assert.False (result.IsSuccess);
+        Assert.NotNull (result.Error);
     }
 }

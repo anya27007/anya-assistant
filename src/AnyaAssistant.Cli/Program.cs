@@ -1,16 +1,36 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using AnyaAssistant.Cli.Hosting;
+using AnyaAssistant.Cli.Input;
 
 using Microsoft.Extensions.DependencyInjection;
 
-using CancellationTokenSource cts = new ();
+CliParseResult parseResult = new CliArgumentParser ().Parse (args);
 
-Console.CancelKeyPress += (_, eventArgs) =>
+if (parseResult.Invocation is null)
 {
-    eventArgs.Cancel = true;
-    cts.Cancel ();
-};
+    CliOutput.WriteUsageError (
+        parseResult.Error ?? "Некорректные аргументы.",
+        ServiceRegistration.ShouldUseJson (parseResult.Options));
+    return 2;
+}
 
-await using ServiceProvider provider = ServiceRegistration.Build (args);
-return await provider.GetRequiredService<CliApplication> ().RunAsync (args, cts.Token);
+CliInvocation invocation = parseResult.Invocation;
+
+try
+{
+    await using ServiceProvider provider = ServiceRegistration.Build (invocation.Options);
+
+    return await provider
+        .GetRequiredService<CliApplication> ()
+        .RunAsync (invocation, CancellationToken.None);
+}
+catch (OperationCanceledException)
+{
+    return 130;
+}
+catch (Exception exception)
+{
+    CliOutput.WriteExecutionError ($"Ошибка: {exception.Message}", invocation.Options);
+    return 1;
+}

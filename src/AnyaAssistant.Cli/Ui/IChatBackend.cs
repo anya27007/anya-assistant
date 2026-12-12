@@ -4,6 +4,8 @@ namespace AnyaAssistant.Cli.Ui;
 
 /// <summary>
 /// Источник ответов для интерактивного чата.
+/// Контракт не зависит от TUI-библиотеки и может использоваться
+/// с SharpConsoleUI или другим пользовательским интерфейсом.
 /// </summary>
 internal interface IChatBackend
 {
@@ -12,7 +14,9 @@ internal interface IChatBackend
     /// </summary>
     /// <param name="message">Текст сообщения.</param>
     /// <param name="cancellationToken">Токен отмены.</param>
-    ValueTask<string> SendAsync (string message, CancellationToken cancellationToken);
+    ValueTask<string> SendAsync(
+        string message,
+        CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -22,12 +26,15 @@ internal interface IChatBackend
 internal sealed class UnavailableChatBackend : IChatBackend
 {
     /// <summary>Текст, который получает пользователь.</summary>
-    public const string Message = "Диалоговое ядро ещё не подключено: проект Application пока не реализован.";
+    public const string Message =
+        "Диалоговое ядро ещё не подключено: проект Application пока не реализован.";
 
     /// <inheritdoc />
-    public ValueTask<string> SendAsync (string message, CancellationToken cancellationToken)
+    public ValueTask<string> SendAsync(
+        string message,
+        CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested ();
-        return ValueTask.FromResult (Message);
+        cancellationToken.ThrowIfCancellationRequested();
+        return ValueTask.FromResult(Message);
     }
 }

@@ -26,7 +26,9 @@ internal enum CliAction
 /// <param name="Action">Действие CLI-хоста.</param>
 /// <param name="CommandName">Имя команды для <see cref="CliAction.Command"/>.</param>
 /// <param name="Arguments">Аргументы команды без её имени.</param>
+/// <param name="Options">Распознанные глобальные опции.</param>
 internal sealed record CliInvocation (
     CliAction Action,
     string? CommandName,
-    IReadOnlyList<string> Arguments);
+    IReadOnlyList<string> Arguments,
+    CliOptions Options);

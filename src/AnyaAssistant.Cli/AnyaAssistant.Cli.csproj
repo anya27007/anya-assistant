@@ -17,14 +17,13 @@
     <ProjectReference Include="..\AnyaAssistant.Plugins.Web\AnyaAssistant.Plugins.Web.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Terminal.Gui" Version="2.6.0" />
-    <PackageReference Include="Terminal.Gui.Editor" Version="2.5.7" />
     <PackageReference Include="Microsoft.Extensions.Configuration" Version="11.0.0" />
     <PackageReference Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="11.0.0" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="11.0.0" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0" />
     <PackageReference Include="Microsoft.Extensions.Logging" Version="11.0.0" />
     <PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="11.0.0" />
+    <PackageReference Include="SharpConsoleUI" Version="2.11.1" />
     <!-- Прямая ссылка перекрывает уязвимую транзитивную версию из Configuration.Json. -->
     <PackageReference Include="System.Text.Json" Version="11.0.1" />
   </ItemGroup>

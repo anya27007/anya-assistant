@@ -15,12 +15,6 @@ internal sealed class CloseCommand : IChatCommand
         ArgumentNullException.ThrowIfNull (context);
         cancellationToken.ThrowIfCancellationRequested ();
 
-        if (!string.IsNullOrWhiteSpace (context.Arguments))
-        {
-            context.Host.WriteSystemMessage ($"Команда {Name} не принимает аргументы.");
-            return ValueTask.CompletedTask;
-        }
-
         context.Host.Close ();
         return ValueTask.CompletedTask;
     }

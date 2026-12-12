@@ -7,11 +7,9 @@ namespace AnyaAssistant.Cli.Commands;
 /// </summary>
 /// <param name="Host">Действия окна чата.</param>
 /// <param name="Commands">Все зарегистрированные команды чата.</param>
-/// <param name="Arguments">Аргументы команды без её имени.</param>
 internal sealed record ChatCommandContext (
     IChatCommandHost Host,
-    IReadOnlyList<IChatCommand> Commands,
-    string Arguments);
+    IReadOnlyList<IChatCommand> Commands);
 
 /// <summary>
 /// Команда чата, которая вводится в поле ввода с префиксом <c>/</c>.

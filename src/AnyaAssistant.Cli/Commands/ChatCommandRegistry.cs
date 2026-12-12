@@ -68,86 +68,31 @@ internal sealed class ChatCommandRegistry
     }
 
     /// <summary>
-    /// Находит в свободном тексте все известные слэш-команды в порядке появления.
-    /// Текст по краям и между командами отбрасывается; повторные команды сохраняются.
+    /// Возвращает команду, только если ввод начинается с неё. Команды внутри
+    /// обычного текста не выполняются, чтобы вставленный текст не менял чат.
     /// </summary>
-    /// <param name="input">Текст, в котором могут быть команды, например <c>привет /help привет</c>.</param>
+    /// <param name="input">Ввод пользователя, например <c>/help</c>.</param>
     public IReadOnlyList<IChatCommand> ExtractCommands (string input)
     {
         ArgumentNullException.ThrowIfNull (input);
 
-        List<IChatCommand> found = [];
+        string trimmed = input.TrimStart ();
 
-        int index = 0;
-
-        while (index < input.Length)
+        if (trimmed.Length == 0 || trimmed[0] != '/')
         {
-            while (index < input.Length && char.IsWhiteSpace (input[index]))
-            {
-                index++;
-            }
-
-            int start = index;
-
-            while (index < input.Length && !char.IsWhiteSpace (input[index]))
-            {
-                index++;
-            }
-
-            if (start == index)
-            {
-                break;
-            }
-
-            string token = input[start..index];
-
-            if (!token.StartsWith ('/'))
-            {
-                continue;
-            }
-
-            IChatCommand? command = Find (token);
-
-            if (command is not null)
-            {
-                found.Add (command);
-            }
+            return [];
         }
 
-        return found;
-    }
+        int end = 0;
 
-    /// <summary>
-    /// Разбирает ввод на имя команды и аргументы по первому пробелу.
-    /// Неизвестная команда или пустой ввод дают <see langword="false"/> и пустые аргументы.
-    /// </summary>
-    /// <param name="input">Ввод пользователя.</param>
-    /// <param name="command">Найденная команда или <see langword="null"/>.</param>
-    /// <param name="arguments">Аргументы команды без её имени.</param>
-    public bool TryParse (string input, out IChatCommand? command, out string arguments)
-    {
-        command = null;
-        arguments = string.Empty;
-
-        if (string.IsNullOrWhiteSpace (input))
+        while (end < trimmed.Length && !char.IsWhiteSpace (trimmed[end]))
         {
-            return false;
+            end++;
         }
 
-        string trimmed = input.Trim ();
-        int separator = trimmed.IndexOf (' ');
-        string name = separator < 0 ? trimmed : trimmed[..separator];
-        string rest = separator < 0 ? string.Empty : trimmed[(separator + 1)..].Trim ();
+        IChatCommand? command = Find (trimmed[..end]);
 
-        command = Find (name);
-
-        if (command is null)
-        {
-            return false;
-        }
-
-        arguments = rest;
-        return true;
+        return command is null ? [] : [command];
     }
 
     private static string Normalize (string name)

@@ -15,12 +15,6 @@ internal sealed class ClearCommand : IChatCommand
         ArgumentNullException.ThrowIfNull (context);
         cancellationToken.ThrowIfCancellationRequested ();
 
-        if (!string.IsNullOrWhiteSpace (context.Arguments))
-        {
-            context.Host.WriteSystemMessage ($"Команда {Name} не принимает аргументы.");
-            return ValueTask.CompletedTask;
-        }
-
         context.Host.ClearHistory ();
         return ValueTask.CompletedTask;
     }

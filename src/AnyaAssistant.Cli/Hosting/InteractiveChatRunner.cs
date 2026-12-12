@@ -5,12 +5,14 @@ using AnyaAssistant.Cli.Ui;
 
 using Microsoft.Extensions.Logging;
 
-using Terminal.Gui.App;
+using SharpConsoleUI;
+using SharpConsoleUI.Configuration;
+using SharpConsoleUI.Drivers;
 
 namespace AnyaAssistant.Cli.Hosting;
 
 /// <summary>
-/// Запуск интерактивного чата в Terminal.Gui.
+/// Запуск интерактивного чата в SharpConsoleUI.
 /// </summary>
 internal sealed class InteractiveChatRunner
 {
@@ -18,41 +20,100 @@ internal sealed class InteractiveChatRunner
         "Интерактивный режим недоступен: stdin/stdout перенаправлены. Используйте --help или одну из команд.";
 
     private readonly ChatCommandRegistry _commands;
+    private readonly CliSettings _settings;
+    private readonly IChatBackend _backend;
     private readonly ILogger<InteractiveChatRunner> _logger;
 
     /// <summary>
     /// Создаёт запускатор интерактивного режима.
     /// </summary>
     /// <param name="commands">Команды чата.</param>
+    /// <param name="settings">Настройки CLI.</param>
+    /// <param name="backend">Источник ответов диалогового ядра.</param>
     /// <param name="logger">Логгер.</param>
-    public InteractiveChatRunner (ChatCommandRegistry commands, ILogger<InteractiveChatRunner> logger)
+    public InteractiveChatRunner(
+        ChatCommandRegistry commands,
+        CliSettings settings,
+        IChatBackend backend,
+        ILogger<InteractiveChatRunner> logger)
     {
+        ArgumentNullException.ThrowIfNull(commands);
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(backend);
+        ArgumentNullException.ThrowIfNull(logger);
+
         _commands = commands;
+        _settings = settings;
+        _backend = backend;
         _logger = logger;
     }
 
     /// <summary>
-    /// Открывает TUI чата и возвращает код завершения.
+    /// Открывает SCUI чата и возвращает код завершения.
     /// </summary>
     /// <param name="cancellationToken">Токен отмены.</param>
-    public int Run (CancellationToken cancellationToken)
+    public int Run(CancellationToken cancellationToken)
     {
         if (Console.IsInputRedirected || Console.IsOutputRedirected)
         {
-            Console.Error.WriteLine (RedirectedMessage);
+            CliOutput.WriteExecutionError(RedirectedMessage, _settings.Json);
             return 1;
         }
 
-        cancellationToken.ThrowIfCancellationRequested ();
+        cancellationToken.ThrowIfCancellationRequested();
 
-        _logger.LogInformation ("Запуск интерактивного режима чата.");
+        _logger.LogInformation("Запуск интерактивного режима чата.");
 
-        using IApplication app = Application.Create ();
-        app.Init ();
+        var driverOptions = new NetConsoleDriverOptions
+        {
+            RenderMode = RenderMode.Buffer
+        };
 
-        using ChatWindow window = new (app, _commands);
-        app.Run (window);
+        var driver = new NetConsoleDriver(driverOptions);
 
-        return 0;
+        var windowSystem = new ConsoleWindowSystem(
+            driver,
+            options: new ConsoleWindowSystemOptions(
+                ShowTopPanel: false,
+                ShowBottomPanel: false));
+
+        var window = new ChatWindow(windowSystem, _commands, _backend, useColor: _settings.UseColor);
+
+        ConsoleCancelEventHandler cancelHandler = (_, eventArgs) =>
+        {
+            // Ctrl+C отменяет текущую отправку и не закрывает чат.
+            eventArgs.Cancel = true;
+            window.CancelCurrentRequest();
+        };
+
+        Console.CancelKeyPress += cancelHandler;
+
+        using var registration = cancellationToken.Register(
+            () => windowSystem.Shutdown(0));
+
+        try
+        {
+            window.Show();
+
+            // SharpConsoleUI управляет собственным циклом событий.
+            windowSystem.Run();
+
+            return 0;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogInformation("Интерактивный режим остановлен по запросу отмены.");
+            return 0;
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(exception, "Ошибка интерактивного режима чата.");
+            return 1;
+        }
+        finally
+        {
+            Console.CancelKeyPress -= cancelHandler;
+            window.Close();
+        }
     }
 }

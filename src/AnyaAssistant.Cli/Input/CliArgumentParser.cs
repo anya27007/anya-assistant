@@ -4,116 +4,192 @@ namespace AnyaAssistant.Cli.Input;
 
 /// <summary>
 /// Разбирает аргументы командной строки в <see cref="CliInvocation"/>.
+/// Глобальные опции распознаются в любом месте строки и удаляются из
+/// аргументов команды; всё после <c>--</c> передаётся без изменений.
 /// </summary>
 internal sealed class CliArgumentParser
 {
     /// <summary>Максимальное количество аргументов командной строки.</summary>
-    public const int MaxArguments = 32;
+    public const int MaxArguments = 1024;
 
     /// <summary>Максимальная длина одного аргумента в символах.</summary>
-    public const int MaxArgumentLength = 4096;
+    public const int MaxArgumentLength = 25000;
 
     private static readonly string[] EmptyArguments = [];
 
     /// <summary>
-    /// Пытается разобрать аргументы командной строки.
+    /// Разбирает аргументы командной строки.
     /// </summary>
     /// <param name="args">Аргументы без имени исполняемого файла.</param>
-    /// <param name="invocation">Результат разбора при успехе.</param>
-    /// <param name="error">Короткое сообщение об ошибке при неудаче.</param>
-    /// <returns><see langword="true"/>, если аргументы корректны.</returns>
-    public bool TryParse (IReadOnlyList<string> args, out CliInvocation? invocation, out string? error)
+    /// <returns>Результат разбора и распознанные глобальные опции.</returns>
+    public CliParseResult Parse (IReadOnlyList<string> args)
     {
-        invocation = null;
-        error = null;
+        CliOptions options = new ();
 
         if (args is null)
         {
-            error = "Аргументы не заданы.";
-            return false;
+            return Fail ("Аргументы не заданы.", options);
         }
 
         if (args.Count > MaxArguments)
         {
-            error = $"Слишком много аргументов: максимум {MaxArguments}.";
-            return false;
+            return Fail ($"Слишком много аргументов: максимум {MaxArguments}.", options);
         }
 
         foreach (string argument in args)
         {
             if (argument is null)
             {
-                error = "Аргумент не может быть пустым.";
-                return false;
+                return Fail ("Аргумент не может быть пустым.", options);
             }
 
             if (argument.Length > MaxArgumentLength)
             {
-                error = $"Аргумент длиннее {MaxArgumentLength} символов.";
-                return false;
+                return Fail ($"Аргумент длиннее {MaxArgumentLength} символов.", options);
             }
         }
 
-        if (args.Count == 0)
+        List<string> positional = [];
+        string? firstError = null;
+        bool endOfOptions = false;
+
+        for (int index = 0; index < args.Count; index++)
         {
-            invocation = new (CliAction.Interactive, null, EmptyArguments);
-            return true;
+            string token = args[index];
+
+            if (endOfOptions)
+            {
+                positional.Add (token);
+                continue;
+            }
+
+            if (token == CliOptionCatalog.EndOfOptionsName)
+            {
+                endOfOptions = true;
+                continue;
+            }
+
+            if (token.StartsWith ('-'))
+            {
+                CliOptionDescriptor? descriptor = CliOptionCatalog.Find (token);
+
+                if (descriptor is null)
+                {
+                    firstError ??= $"Неизвестная опция: {token}. См. --help.";
+                    continue;
+                }
+
+                string? value = null;
+
+                if (descriptor.AllowsArguments)
+                {
+                    string? next = index + 1 < args.Count ? args[index + 1] : null;
+
+                    if (next is null
+                        || string.IsNullOrWhiteSpace (next)
+                        || next == CliOptionCatalog.EndOfOptionsName
+                        || CliOptionCatalog.Find (next) is not null)
+                    {
+                        firstError ??= $"Опция {token} требует значение.";
+                        continue;
+                    }
+
+                    value = next;
+                    index++;
+                }
+
+                string? actionError = descriptor.Action (options, value);
+
+                if (actionError is not null)
+                {
+                    firstError ??= actionError;
+                }
+
+                continue;
+            }
+
+            positional.Add (token);
         }
 
-        string first = args[0];
+        if (firstError is not null)
+        {
+            return Fail (firstError, options);
+        }
+
+        if (options.RequestedAction is not null)
+        {
+            if (positional.Count > 0)
+            {
+                return Fail ("Опции --help и --version не принимают аргументов.", options);
+            }
+
+            return new CliParseResult (
+                new CliInvocation (options.RequestedAction.Value, null, EmptyArguments, options),
+                null,
+                options);
+        }
+
+        if (positional.Count == 0)
+        {
+            return new CliParseResult (
+                new CliInvocation (CliAction.Interactive, null, EmptyArguments, options),
+                null,
+                options);
+        }
+
+        string first = positional[0];
 
         if (string.IsNullOrWhiteSpace (first))
         {
-            error = "Первый аргумент пустой.";
-            return false;
+            return Fail ("Первый аргумент пустой.", options);
         }
 
-        IReadOnlyList<string> rest = args.Count > 1 ? args.Skip (1).ToArray () : EmptyArguments;
+        IReadOnlyList<string> rest = positional.Count > 1
+            ? positional.Skip (1).ToArray ()
+            : EmptyArguments;
 
         switch (first)
         {
             case "chat":
                 if (rest.Count > 0)
                 {
-                    error = "Команда chat не принимает аргументов.";
-                    return false;
+                    return Fail ("Команда chat не принимает аргументов.", options);
                 }
 
-                invocation = new (CliAction.Interactive, null, EmptyArguments);
-                return true;
+                return new CliParseResult (
+                    new CliInvocation (CliAction.Interactive, null, EmptyArguments, options),
+                    null,
+                    options);
 
             case "help":
-            case "--help":
-            case "-h":
                 if (rest.Count > 0)
                 {
-                    error = $"Команда {first} не принимает аргументов.";
-                    return false;
+                    return Fail ("Команда help не принимает аргументов.", options);
                 }
 
-                invocation = new (CliAction.Help, null, EmptyArguments);
-                return true;
+                return new CliParseResult (
+                    new CliInvocation (CliAction.Help, null, EmptyArguments, options),
+                    null,
+                    options);
 
             case "version":
-            case "--version":
-            case "-V":
                 if (rest.Count > 0)
                 {
-                    error = $"Команда {first} не принимает аргументов.";
-                    return false;
+                    return Fail ("Команда version не принимает аргументов.", options);
                 }
 
-                invocation = new (CliAction.Version, null, EmptyArguments);
-                return true;
+                return new CliParseResult (
+                    new CliInvocation (CliAction.Version, null, EmptyArguments, options),
+                    null,
+                    options);
         }
 
-        if (first.StartsWith ('-'))
-        {
-            error = $"Неизвестный параметр: {first}. См. --help.";
-            return false;
-        }
-
-        invocation = new (CliAction.Command, first, rest);
-        return true;
+        return new CliParseResult (
+            new CliInvocation (CliAction.Command, first, rest, options),
+            null,
+            options);
     }
+
+    private static CliParseResult Fail (string error, CliOptions options)
+        => new (null, error, options);
 }
