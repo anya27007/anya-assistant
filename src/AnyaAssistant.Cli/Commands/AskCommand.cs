@@ -88,6 +88,15 @@ internal sealed class AskCommand : ICliCommand, ICliCommandJsonResult
             return 1;
         }
 
+        bool actionFailed = reply.ToolActivities.Any(activity =>
+            activity.Status is "Denied" or "Failed" or "NotFound");
+
+        if (actionFailed)
+        {
+            context.Error.WriteLine("Не все запрошенные действия выполнены.");
+            return 1;
+        }
+
         if (reply.ToolActivities.Any(activity => activity.Status == "PendingConfirmation"))
         {
             context.Error.WriteLine("Есть неподтверждённые действия. Они не выполнены.");
