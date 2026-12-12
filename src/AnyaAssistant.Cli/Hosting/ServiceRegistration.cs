@@ -56,9 +56,19 @@ internal static class ServiceRegistration
         services.AddSingleton<IChatBackend, ApplicationChatBackend> ();
 
         services.AddSingleton<ICliCommand, AskCommand> ();
+        services.AddSingleton<ICliCommand, ToolsCommand> ();
+        services.AddSingleton<ICliCommand, ToolCommand> ();
+        services.AddSingleton<ICliCommand, ConfigCommand> ();
+        services.AddSingleton<ICliCommand, WorkspaceCommand> ();
+        services.AddSingleton<ICliCommand, StatusCommand> ();
+
         services.AddSingleton<IChatCommand, ClearCommand> ();
         services.AddSingleton<IChatCommand, CloseCommand> ();
         services.AddSingleton<IChatCommand, HelpCommand> ();
+        services.AddSingleton<IChatCommand, ToolsChatCommand> ();
+        services.AddSingleton<IChatCommand, ConfigChatCommand> ();
+        services.AddSingleton<IChatCommand, WorkspaceChatCommand> ();
+        services.AddSingleton<IChatCommand, StatusChatCommand> ();
         services.AddSingleton (provider => new ChatCommandRegistry (
             provider.GetServices<IChatCommand> ()));
 
@@ -95,8 +105,7 @@ internal static class ServiceRegistration
         services.AddSingleton<ITool, WebFetchTool> ();
 
         WorkspaceManager workspaceManager = new ();
-        string workspaceRoot = workspaceManager.OpenExisting (
-            configuration["Workspace:Root"] ?? Environment.CurrentDirectory);
+        string workspaceRoot = WorkspaceResolver.Resolve (configuration, workspaceManager);
 
         services.AddSingleton (workspaceManager);
         services.AddSingleton<ITool> (_ => new ListFilesTool (workspaceRoot));

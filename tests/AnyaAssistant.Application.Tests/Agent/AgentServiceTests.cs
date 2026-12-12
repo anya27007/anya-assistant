@@ -371,6 +371,71 @@ public class AgentServiceTests
         Assert.IsNull(response.ToolCalls[0].ConfirmationId);
     }
 
+    [TestMethod]
+    public void GetTools_ReturnsRegisteredTools()
+    {
+        var tool = new TestTool(RiskLevel.Safe);
+        var agent = CreateAgent(tool);
+
+        var tools = agent.GetTools();
+
+        Assert.AreEqual(1, tools.Count);
+        Assert.AreEqual(tool.Name, tools[0].Name);
+        Assert.AreEqual("Test tool", tools[0].Description);
+        Assert.AreEqual(RiskLevel.Safe, tools[0].RiskLevel);
+    }
+
+    [TestMethod]
+    public async Task ExecuteToolAsync_SafeTool_ExecutesDirectly()
+    {
+        var tool = new TestTool(RiskLevel.Safe);
+        var agent = CreateAgent(tool);
+
+        var result = await agent.ExecuteToolAsync(
+            tool.Name,
+            "{}",
+            confirmationHandler: null);
+
+        Assert.AreEqual(ToolCallStatus.Executed, result.Status);
+        Assert.AreEqual("Tool executed", result.Result);
+        Assert.AreEqual(1, tool.ExecutionCount);
+    }
+
+    [TestMethod]
+    public async Task ExecuteToolAsync_DangerousTool_UsesConfirmationHandler()
+    {
+        var tool = new TestTool(RiskLevel.Dangerous);
+        var agent = CreateAgent(tool);
+        var confirmations = 0;
+
+        var result = await agent.ExecuteToolAsync(
+            tool.Name,
+            "{}",
+            (pending, _) =>
+            {
+                confirmations++;
+                Assert.AreEqual(ToolCallStatus.PendingConfirmation, pending.Status);
+                return ValueTask.FromResult(new AgentConfirmation(true));
+            });
+
+        Assert.AreEqual(1, confirmations);
+        Assert.AreEqual(ToolCallStatus.Executed, result.Status);
+        Assert.AreEqual(1, tool.ExecutionCount);
+    }
+
+    [TestMethod]
+    public async Task ExecuteToolAsync_UnknownTool_ReturnsNotFound()
+    {
+        var agent = CreateAgent();
+
+        var result = await agent.ExecuteToolAsync(
+            "UnknownTool",
+            "{}",
+            confirmationHandler: null);
+
+        Assert.AreEqual(ToolCallStatus.NotFound, result.Status);
+    }
+
     private static BrainResponse ToolCallResponse(string toolName) => new()
     {
         ToolCalls = new[] { new ToolCallRequest { ToolName = toolName, Arguments = "{}" } }

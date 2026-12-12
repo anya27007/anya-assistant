@@ -188,6 +188,60 @@ public sealed class AgentService
     }
 
     /// <summary>
+    /// Возвращает зарегистрированные инструменты для отображения в хосте.
+    /// </summary>
+    public IReadOnlyList<ToolSummary> GetTools () =>
+        _toolRegistry.GetAll ()
+            .Select (tool => new ToolSummary (
+                tool.Name,
+                tool.Description,
+                tool.RiskLevel))
+            .OrderBy (tool => tool.Name, StringComparer.OrdinalIgnoreCase)
+            .ToArray ();
+
+    /// <summary>
+    /// Выполняет конкретный инструмент без Brain, сохраняя проверку разрешений
+    /// и подтверждение Dangerous/Critical. Используется one-shot командой <c>tool</c>.
+    /// </summary>
+    public async Task<ToolCallResult> ExecuteToolAsync (
+        string toolName,
+        string arguments,
+        AgentConfirmationHandler? confirmationHandler,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull (toolName);
+        ArgumentNullException.ThrowIfNull (arguments);
+
+        ToolCallResult result = await ProcessToolCallAsync (
+            new ToolCallRequest
+            {
+                ToolName = toolName,
+                Arguments = arguments
+            },
+            cancellationToken);
+
+        if (result.Status != ToolCallStatus.PendingConfirmation
+            || confirmationHandler is null)
+        {
+            return result;
+        }
+
+        Guid confirmationId = result.ConfirmationId
+            ?? throw new InvalidOperationException (
+                "Отложенный вызов не содержит идентификатор подтверждения.");
+
+        AgentConfirmation decision = await confirmationHandler (
+            result,
+            cancellationToken);
+
+        return await ConfirmAsync (
+            confirmationId,
+            decision.Confirmed,
+            decision.Explicit,
+            cancellationToken);
+    }
+
+    /// <summary>
     /// Принимает решение пользователя. Для Critical нужен explicitConfirmation = true.
     /// При вызове через ProcessAsync с обработчиком результат подтверждённого
     /// вызова возвращается в Brain на следующей итерации.

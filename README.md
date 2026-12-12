@@ -26,7 +26,7 @@
 
 | Что | Сейчас |
 | --- | --- |
-| CLI | Разбор глобальных опций, `--help`/`-h`, `--version`/`-V`, one-shot `ask` и интерактивный `chat` на SharpConsoleUI. Slash-команды (`/help`, `/clear`, `/close`) выполняются в начале сообщения; подсказки появляются для набираемого слова. При `--json` one-shot результат и ошибки выводятся структурированным JSON в stdout, логи — в stderr |
+| CLI | Разбор глобальных опций, `--help`/`-h`, `--version`/`-V`, one-shot команды и интерактивный `chat` на SharpConsoleUI. One-shot: `ask`, `tools`, `tool`, `config`, `workspace`, `status`. Slash-команды: `/help`, `/clear`, `/close`, `/tools`, `/config`, `/workspace`, `/status`; выполняются в начале сообщения. При `--json` one-shot результат и ошибки выводятся структурированным JSON в stdout, логи — в stderr |
 | Ядро | `AnyaAssistant.Application` подключён к CLI через `ApplicationChatBackend`: цикл агента, `PermissionService`, `ToolRegistry`, CommandOnly/облачный/локальный Brain и инструменты System, Code и Web. Dangerous-действия требуют подтверждения, Critical — явного подтверждения; результат решения возвращается в Brain |
 | Web UI | Photino Desktop Host и UI Bridge — заготовки; окно ещё не создаётся |
 
@@ -154,13 +154,26 @@ dotnet run --project src/AnyaAssistant.Cli -- --help
 dotnet run --project src/AnyaAssistant.Cli -- --version
 dotnet run --project src/AnyaAssistant.Cli -- ask "помощь"
 dotnet run --project src/AnyaAssistant.Cli -- --json ask "помощь"
+dotnet run --project src/AnyaAssistant.Cli -- tools
+dotnet run --project src/AnyaAssistant.Cli -- tool system.get_datetime
+dotnet run --project src/AnyaAssistant.Cli -- status
 dotnet run --project src/AnyaAssistant.Cli -- chat
 ```
 
-Без аргументов CLI открывает интерактивный чат. One-shot команда `ask`
-отправляет запрос через Application и показывает вызовы инструментов и их
-статусы. Опасные действия требуют подтверждения в терминале; при
-`--non-interactive` или недоступном вводе они отклоняются.
+| Команда | Что делает |
+| --- | --- |
+| `ask <текст>` | один запрос через Application: ответ Brain, вызовы инструментов и подтверждения |
+| `tools` | список зарегистрированных инструментов и уровней риска |
+| `tool <имя> [json]` | прямой вызов инструмента через `AgentService` с проверкой разрешений |
+| `config` | несекретные настройки Brain, WebSearch, workspace и CLI |
+| `workspace` | текущая рабочая область для Code-инструментов |
+| `status` | версия, Brain, workspace, число инструментов и режим вывода |
+
+В интерактивном чате доступны `/help`, `/clear`, `/close`, `/tools`, `/config`,
+`/workspace` и `/status`. Без аргументов CLI открывает интерактивный чат.
+One-shot команда `ask` отправляет запрос через Application и показывает вызовы
+инструментов и их статусы. Опасные действия требуют подтверждения в терминале;
+при `--non-interactive` или недоступном вводе они отклоняются.
 
 > TUI-чат требует настоящего терминала. При перенаправлении stdin/stdout
 > (`|`, файл, CI) интерактивный режим завершится ошибкой использования и

@@ -8,7 +8,7 @@ namespace AnyaAssistant.Cli.Commands;
 internal sealed class ChatCommandRegistry
 {
     /// <summary>Сколько команд максимум показывать в выпадающем меню.</summary>
-    public const int MaxSuggestions = 5;
+    public const int MaxSuggestions = 8;
 
     private readonly IReadOnlyList<IChatCommand> _commands;
 
