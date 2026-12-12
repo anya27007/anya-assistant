@@ -77,6 +77,8 @@ internal sealed class ChatWindow : IChatCommandHost
     private readonly List<IChatCommand> _suggestions = [];
 
     private CancellationTokenSource? _sendCts;
+    private TaskCompletionSource<ChatConfirmationDecision>? _confirmation;
+    private ChatConfirmationRequest? _confirmationRequest;
     private int _selectedSuggestion;
     private bool _isSending;
     private bool _isWelcome = true;
@@ -286,6 +288,12 @@ internal sealed class ChatWindow : IChatCommandHost
         if (text.Length == 0)
             return;
 
+        if (_confirmation is not null)
+        {
+            HandleConfirmationInput(text);
+            return;
+        }
+
         if (_suggestions.Count > 0)
         {
             IChatCommand selected = _suggestions[_selectedSuggestion];
@@ -356,13 +364,26 @@ internal sealed class ChatWindow : IChatCommandHost
 
         try
         {
-            string reply = await _backend.SendAsync(text, cts.Token).ConfigureAwait(false);
+            ChatReply reply = await _backend
+                .SendAsync(text, RequestConfirmationAsync, cts.Token)
+                .ConfigureAwait(false);
+
             await OnUiAsync(() =>
             {
-                if (string.IsNullOrWhiteSpace(reply))
+                foreach (ChatToolActivity activity in reply.ToolActivities)
+                    AppendToolActivity(activity);
+
+                if (string.IsNullOrWhiteSpace(reply.Text))
                     AppendMessage(ChatRole.System, "Диалоговое ядро вернуло пустой ответ.");
                 else
-                    AppendMessage(ChatRole.Assistant, reply);
+                    AppendMessage(ChatRole.Assistant, reply.Text);
+
+                if (reply.IterationLimitReached)
+                {
+                    AppendMessage(
+                        ChatRole.System,
+                        "Достигнут лимит итераций агента. Запрос остановлен.");
+                }
             }).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
@@ -381,6 +402,131 @@ internal sealed class ChatWindow : IChatCommandHost
             _isSending = false;
             await OnUiAsync(() => SetHint(BaseHint)).ConfigureAwait(false);
         }
+    }
+
+    private void AppendToolActivity(ChatToolActivity activity)
+    {
+        string status = activity.Status switch
+        {
+            "Executed" => "выполнено",
+            "Denied" => "запрещено",
+            "Failed" => "ошибка",
+            "NotFound" => "инструмент не найден",
+            "PendingConfirmation" => "ожидает подтверждения",
+            _ => activity.Status
+        };
+
+        string message = $"Инструмент «{activity.ToolName}»: {status}.";
+        string detail = activity.Detail?.Trim() ?? string.Empty;
+
+        if (detail.Length > 0)
+        {
+            if (detail.Length > 2000)
+                detail = string.Concat(detail.AsSpan(0, 2000), "…");
+
+            message = string.Concat(message, Environment.NewLine, detail);
+        }
+
+        AppendMessage(ChatRole.System, message);
+    }
+
+    private async ValueTask<ChatConfirmationDecision> RequestConfirmationAsync(
+        ChatConfirmationRequest request,
+        CancellationToken cancellationToken)
+    {
+        TaskCompletionSource<ChatConfirmationDecision> completion =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await OnUiAsync(() =>
+        {
+            if (_disposed)
+            {
+                completion.TrySetCanceled(cancellationToken);
+                return;
+            }
+
+            _confirmation = completion;
+            _confirmationRequest = request;
+
+            AppendMessage(
+                ChatRole.System,
+                string.IsNullOrWhiteSpace(request.Prompt)
+                    ? $"Инструмент «{request.ToolName}» запрашивает подтверждение."
+                    : request.Prompt);
+
+            AppendMessage(
+                ChatRole.System,
+                request.RequiresExplicitConfirmation
+                    ? "Для подтверждения введите yes, для отмены — no."
+                    : "Подтвердить действие? y — да, n — нет.");
+
+            SetHint(request.RequiresExplicitConfirmation
+                ? "подтверждение: введите yes или no"
+                : "подтверждение: y или n");
+        }).ConfigureAwait(false);
+
+        using CancellationTokenRegistration registration = cancellationToken.Register(
+            () => completion.TrySetCanceled(cancellationToken));
+
+        try
+        {
+            return await completion.Task.ConfigureAwait(false);
+        }
+        finally
+        {
+            await OnUiAsync(() =>
+            {
+                if (ReferenceEquals(_confirmation, completion))
+                {
+                    _confirmation = null;
+                    _confirmationRequest = null;
+                    SetHint(_isSending ? SendingHint : BaseHint);
+                }
+            }).ConfigureAwait(false);
+        }
+    }
+
+    private void HandleConfirmationInput(string text)
+    {
+        bool confirmed = text.Equals("y", StringComparison.OrdinalIgnoreCase)
+            || text.Equals("yes", StringComparison.OrdinalIgnoreCase)
+            || text.Equals("д", StringComparison.OrdinalIgnoreCase)
+            || text.Equals("да", StringComparison.OrdinalIgnoreCase);
+
+        bool denied = text.Equals("n", StringComparison.OrdinalIgnoreCase)
+            || text.Equals("no", StringComparison.OrdinalIgnoreCase)
+            || text.Equals("н", StringComparison.OrdinalIgnoreCase)
+            || text.Equals("нет", StringComparison.OrdinalIgnoreCase);
+
+        bool requiresExplicit = _confirmationRequest?.RequiresExplicitConfirmation == true;
+        bool explicitlyConfirmed = text.Equals("yes", StringComparison.OrdinalIgnoreCase);
+
+        if (requiresExplicit && confirmed && !explicitlyConfirmed)
+        {
+            WriteSystemMessage("Для этого действия требуется явное подтверждение: введите yes.");
+            _input.SetInput(string.Empty);
+            return;
+        }
+
+        if (!confirmed && !denied)
+        {
+            WriteSystemMessage(requiresExplicit
+                ? "Непонятный ответ. Введите yes для подтверждения или no для отмены."
+                : "Непонятный ответ. Введите y для подтверждения или n для отмены.");
+            _input.SetInput(string.Empty);
+            return;
+        }
+
+        TaskCompletionSource<ChatConfirmationDecision>? completion = _confirmation;
+        _confirmation = null;
+        _confirmationRequest = null;
+        _input.SetInput(string.Empty);
+        HideSuggestions();
+        SetHint(SendingHint);
+
+        completion?.TrySetResult(new ChatConfirmationDecision(
+            Confirmed: confirmed,
+            Explicit: explicitlyConfirmed));
     }
 
     private async Task RunCommandAsync(IChatCommand command)

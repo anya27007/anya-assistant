@@ -161,6 +161,77 @@ public class AgentServiceTests
     }
 
     [TestMethod]
+    public async Task ProcessAsync_ConfirmationHandler_ExecutesToolAndFeedsResultBackToBrain()
+    {
+        var tool = new TestTool(RiskLevel.Dangerous);
+        var brain = new TestBrain(
+            ToolCallResponse(tool.Name),
+            new BrainResponse { Text = "Final" });
+
+        var response = await CreateAgent(tool, brain).ProcessAsync(
+            "Test request",
+            (_, _) => ValueTask.FromResult(new AgentConfirmation(true)));
+
+        Assert.AreEqual(2, response.Iterations);
+        Assert.AreEqual(1, response.ToolCalls.Count);
+        Assert.AreEqual(ToolCallStatus.Executed, response.ToolCalls[0].Status);
+        Assert.AreEqual(1, tool.ExecutionCount);
+        Assert.AreEqual(2, brain.Requests.Count);
+        Assert.AreEqual("Executed", brain.Requests[1].ToolResults[0].Status);
+        Assert.AreEqual("Tool executed", brain.Requests[1].ToolResults[0].Content);
+        Assert.AreEqual("Final", response.BrainText);
+    }
+
+    [TestMethod]
+    public async Task ProcessAsync_ConfirmationHandler_DeclineIsReportedToBrain()
+    {
+        var tool = new TestTool(RiskLevel.Dangerous);
+        var brain = new TestBrain(
+            ToolCallResponse(tool.Name),
+            new BrainResponse { Text = "Cancelled" });
+
+        var response = await CreateAgent(tool, brain).ProcessAsync(
+            "Test request",
+            (_, _) => ValueTask.FromResult(new AgentConfirmation(false)));
+
+        Assert.AreEqual(ToolCallStatus.Denied, response.ToolCalls[0].Status);
+        Assert.AreEqual(0, tool.ExecutionCount);
+        Assert.AreEqual("Denied", brain.Requests[1].ToolResults[0].Status);
+        Assert.AreEqual("Cancelled", response.BrainText);
+    }
+
+    [TestMethod]
+    public async Task ProcessAsync_ConfirmationHandler_CriticalRequiresExplicitFlag()
+    {
+        var tool = new TestTool(RiskLevel.Critical);
+        var brain = new TestBrain(
+            ToolCallResponse(tool.Name),
+            new BrainResponse { Text = "Final" });
+
+        var response = await CreateAgent(tool, brain).ProcessAsync(
+            "Test request",
+            (_, _) => ValueTask.FromResult(new AgentConfirmation(true, Explicit: true)));
+
+        Assert.AreEqual(ToolCallStatus.Executed, response.ToolCalls[0].Status);
+        Assert.AreEqual(1, tool.ExecutionCount);
+    }
+
+    [TestMethod]
+    public async Task ProcessAsync_ConfirmationHandler_PlainYesForCriticalLeavesPending()
+    {
+        var tool = new TestTool(RiskLevel.Critical);
+        var brain = new TestBrain(ToolCallResponse(tool.Name));
+
+        var response = await CreateAgent(tool, brain).ProcessAsync(
+            "Test request",
+            (_, _) => ValueTask.FromResult(new AgentConfirmation(true)));
+
+        Assert.AreEqual(ToolCallStatus.PendingConfirmation, response.ToolCalls[0].Status);
+        Assert.AreEqual(0, tool.ExecutionCount);
+        Assert.AreEqual(1, brain.Requests.Count);
+    }
+
+    [TestMethod]
     public async Task ProcessAsync_ToolThrowsException_ReturnsFailed()
     {
         var tool = new TestTool(RiskLevel.Safe)

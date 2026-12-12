@@ -143,13 +143,17 @@ internal sealed class CliApplication
             .RunAsync (invocation.CommandName!, invocation.Arguments, jsonContext, cancellationToken)
             .ConfigureAwait (false);
 
+        ICliCommand? command = _router.Find (invocation.CommandName!);
+        object? data = (command as ICliCommandJsonResult)?.JsonResult;
+
         CliOutput.WriteJson (new
         {
             ok = exitCode == 0,
             command = invocation.CommandName,
             exitCode,
             output = output.ToString ().TrimEnd (),
-            error = error.ToString ().TrimEnd ()
+            error = error.ToString ().TrimEnd (),
+            data
         });
 
         return exitCode;

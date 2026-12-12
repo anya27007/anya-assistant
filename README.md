@@ -11,7 +11,7 @@
 
 > **Статус: интеграция CLI и Application (v0.5).** CLI-хост использует
 > прикладное ядро `Application`: цикл агента, разрешения, реестр инструментов,
-> CommandOnly-мозг и инструменты System, Code и Web. Интерактивный TUI на
+> CommandOnly, облачный или локальный Brain и инструменты System, Code и Web. Интерактивный TUI на
 > SharpConsoleUI показывает ответы, вызовы инструментов, статусы и запросы
 > подтверждения. Web UI (Photino Desktop Host, UI Bridge) остаётся каркасом.
 
@@ -19,15 +19,15 @@
 
 | Интерфейс | Проект | Как работает |
 | --- | --- | --- |
-| CLI | `AnyaAssistant.Cli` | Terminal.Gui TUI-чат-прототип: аргументы, `--help`/`--version`, one-shot и `chat`. Ядро пока не подключено. Не зависит от Photino.NET |
+| CLI | `AnyaAssistant.Cli` | TUI-чат на SharpConsoleUI и one-shot команды (`ask`); глобальные опции `--json`, `--non-interactive`, `--no-color`, `--config` и другие. Работает через Application, не зависит от Photino.NET |
 | Web UI | `AnyaAssistant.Desktop` | Окно Photino.NET, HTML/CSS/JS из встроенных ресурсов, обмен JSON через UI Bridge |
 
 ## Текущее состояние
 
 | Что | Сейчас |
 | --- | --- |
-| CLI | Разбор аргументов, `--help`/`-h`, `--version`/`-V`, one-shot запуск команды и интерактивный `chat` на Terminal.Gui. Поле ввода — `Editor` из Terminal.Gui.Editor в однострочном режиме. Slash-команды (`/help`, `/clear`, `/close`) выполняются даже внутри сообщения, по порядку; текст вокруг команд отбрасывается, а подсказки появляются для набираемого слова в любом месте ввода. Реестр one-shot команд пока пуст, TUI работает как прототип интерфейса |
-| Ядро | `AnyaAssistant.Application` и `AnyaAssistant.Abstractions` пусты. Диалог, сессии, режимы, разрешения и инструменты не подключены; чат сообщает, что ядро не подключено |
+| CLI | Разбор глобальных опций, `--help`/`-h`, `--version`/`-V`, one-shot `ask` и интерактивный `chat` на SharpConsoleUI. Slash-команды (`/help`, `/clear`, `/close`) выполняются в начале сообщения; подсказки появляются для набираемого слова. При `--json` one-shot результат и ошибки выводятся структурированным JSON в stdout, логи — в stderr |
+| Ядро | `AnyaAssistant.Application` подключён к CLI через `ApplicationChatBackend`: цикл агента, `PermissionService`, `ToolRegistry`, CommandOnly/облачный/локальный Brain и инструменты System, Code и Web. Dangerous-действия требуют подтверждения, Critical — явного подтверждения; результат решения возвращается в Brain |
 | Web UI | Photino Desktop Host и UI Bridge — заготовки; окно ещё не создаётся |
 
 Ниже описана целевая модель. Возможности из раздела «Возможности целевой
@@ -112,7 +112,7 @@ Web UI считается недоверенным: каждое сообщен�
 | `AnyaAssistant.Plugins.System` | Инструменты ПК: приложения, файлы, URL, поиск |
 | `AnyaAssistant.Plugins.Code` | Инструменты кода: чтение, поиск, правка, Git, терминал, сборка и тесты |
 | `AnyaAssistant.Plugins.Web` | `web_search`, `web_fetch`, очистка HTML и защита от локальной сети |
-| `AnyaAssistant.Cli` | CLI Host: аргументы, справка и версия, one-shot режим и TUI-чат на Terminal.Gui. Прикладное ядро пока не подключено |
+| `AnyaAssistant.Cli` | CLI Host: глобальные аргументы, справка и версия, one-shot `ask` и TUI-чат на SharpConsoleUI. Работает через `Application` |
 | `AnyaAssistant.UiBridge` | Проверка сообщений Web UI, вызов прикладных сервисов, события обратно в JavaScript |
 | `AnyaAssistant.Desktop` | Photino Desktop Host: окно, встроенный Web UI, подключение моста |
 
@@ -152,16 +152,19 @@ dotnet test AnyaAssistant.slnx
 ```bash
 dotnet run --project src/AnyaAssistant.Cli -- --help
 dotnet run --project src/AnyaAssistant.Cli -- --version
+dotnet run --project src/AnyaAssistant.Cli -- ask "помощь"
+dotnet run --project src/AnyaAssistant.Cli -- --json ask "помощь"
 dotnet run --project src/AnyaAssistant.Cli -- chat
 ```
 
-Без аргументов CLI тоже открывает интерактивный чат. One-shot режим уже
-маршрутизирует команды через `CliCommandRouter`, но набор команд пока пуст:
-любое имя команды вернёт ошибку и код 2.
+Без аргументов CLI открывает интерактивный чат. One-shot команда `ask`
+отправляет запрос через Application и показывает вызовы инструментов и их
+статусы. Опасные действия требуют подтверждения в терминале; при
+`--non-interactive` или недоступном вводе они отклоняются.
 
 > TUI-чат требует настоящего терминала. При перенаправлении stdin/stdout
-> (`|`, файл, CI) интерактивный режим завершится с кодом 1 и предложит
-> `--help` или одну из команд.
+> (`|`, файл, CI) интерактивный режим завершится ошибкой использования и
+> предложит `--help` или `ask`.
 
 Коды завершения: 0 — успех, 1 — ошибка выполнения или недоступный интерактивный
 режим, 2 — некорректные аргументы или неизвестная команда, 130 — отмена по
@@ -173,11 +176,11 @@ Ctrl+C.
 dotnet run --project src/AnyaAssistant.Desktop
 ```
 
-Сейчас CLI — работающий прототип интерфейса: он разбирает аргументы, показывает
-справку и версию, запускает TUI-чат, но не ведёт диалог с моделью, потому что
-ядро не подключено. Окно Photino.NET ещё не создаётся. Это ожидаемое состояние
-каркаса, а не ошибка сборки. Сессии, режимы, разрешения и инструменты — план, а
-не текущие возможности.
+Сейчас CLI работает через прикладное ядро: ведёт диалог выбранным Brain,
+выполняет инструменты через `ToolRegistry` и `PermissionService`, показывает
+результаты и запрашивает подтверждения. Сессии и режимы остаются следующими
+этапами. Окно Photino.NET ещё не создаётся. Это ожидаемое состояние каркаса,
+а не ошибка сборки.
 
 ## Документация
 

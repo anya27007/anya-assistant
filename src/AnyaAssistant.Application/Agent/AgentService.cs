@@ -43,8 +43,19 @@ public sealed class AgentService
         }
     }
 
+    public Task<AgentResponse> ProcessAsync(
+        string message,
+        CancellationToken cancellationToken = default)
+        => ProcessAsync(message, confirmationHandler: null, cancellationToken);
+
+    /// <summary>
+    /// Выполняет полный цикл агента. Если Brain запрашивает опасный инструмент,
+    /// <paramref name="confirmationHandler"/> спрашивает пользователя, а результат
+    /// подтверждённого или отклонённого вызова возвращается в Brain.
+    /// </summary>
     public async Task<AgentResponse> ProcessAsync(
         string message,
+        AgentConfirmationHandler? confirmationHandler,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(message);
@@ -117,10 +128,53 @@ public sealed class AgentService
                 }
             }
 
-            // Пользователь должен решить. Дальше цикл идёт после подтверждения.
+            // Пользователь должен решить. Без обработчика запрос остаётся открытым,
+            // и цикл останавливается. С обработчиком результат решения возвращается
+            // в Brain на следующей итерации.
             if (waitingForUser)
             {
-                break;
+                if (confirmationHandler is null)
+                {
+                    break;
+                }
+
+                var stillPending = false;
+
+                for (var index = 0; index < results.Count; index++)
+                {
+                    if (results[index].Status != ToolCallStatus.PendingConfirmation)
+                    {
+                        continue;
+                    }
+
+                    var pending = results[index];
+                    var decision = await confirmationHandler(
+                        pending,
+                        cancellationToken);
+
+                    var confirmationId = pending.ConfirmationId
+                        ?? throw new InvalidOperationException(
+                            "Отложенный вызов не содержит идентификатор подтверждения.");
+
+                    var resolved = await ConfirmAsync(
+                        confirmationId,
+                        decision.Confirmed,
+                        decision.Explicit,
+                        cancellationToken);
+
+                    results[index] = resolved;
+                    toolResults[index] = ToResultInfo(resolved);
+
+                    if (resolved.Status == ToolCallStatus.PendingConfirmation)
+                    {
+                        stillPending = true;
+                    }
+                }
+
+                if (stillPending)
+                {
+                    break;
+                }
             }
         }
 
@@ -135,7 +189,8 @@ public sealed class AgentService
 
     /// <summary>
     /// Принимает решение пользователя. Для Critical нужен explicitConfirmation = true.
-    /// Результат подтверждённого вызова в Brain не возвращается (следующий этап).
+    /// При вызове через ProcessAsync с обработчиком результат подтверждённого
+    /// вызова возвращается в Brain на следующей итерации.
     /// </summary>
     public async Task<ToolCallResult> ConfirmAsync(
         Guid confirmationId,
