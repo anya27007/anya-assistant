@@ -89,15 +89,16 @@ internal sealed class ChatWindow : IChatCommandHost
     public ChatWindow(
         ConsoleWindowSystem windowSystem,
         ChatCommandRegistry commands,
-        IChatBackend? backend = null,
+        IChatBackend backend,
         bool useColor = true)
     {
         ArgumentNullException.ThrowIfNull(windowSystem);
         ArgumentNullException.ThrowIfNull(commands);
+        ArgumentNullException.ThrowIfNull(backend);
 
         _windowSystem = windowSystem;
         _commands = commands;
-        _backend = backend ?? new UnavailableChatBackend();
+        _backend = backend;
         _useColor = useColor;
 
         Color background = useColor ? Background : Color.Default;
