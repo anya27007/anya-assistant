@@ -239,6 +239,40 @@ $env:ANYA_Brain__Cloud__ApiKey = "..."
 Приоритет: аргумент командной строки → переменная окружения → `appsettings.json`
 → значение по умолчанию. Секреты не выводятся командой `config`.
 
+## Плагины
+
+Внешние плагины лежат в `plugins/<id>/` и описываются файлом `plugin.json`.
+CLI загружает их при старте, поэтому инструменты плагина видны в
+`anya-assistant tools` и доступны команде `anya-assistant tool <имя>`.
+
+```json
+{
+  "id": "sample.hello",
+  "name": "Sample Hello Plugin",
+  "version": "1.0.0",
+  "assembly": "AnyaAssistant.Plugins.Sample.dll",
+  "entryType": "AnyaAssistant.Plugins.Sample.SamplePlugin",
+  "enabled": true
+}
+```
+
+Каталог и включение плагинов задаются настройками:
+
+```json
+{
+  "Plugins": {
+    "Directory": "plugins",
+    "Enabled": true
+  }
+}
+```
+
+Переменные окружения: `ANYA_Plugins__Directory`, `ANYA_Plugins__Enabled`.
+Если `Plugins:Directory` не задан, используется `./plugins`, когда он
+существует, иначе каталог `plugins` рядом с исполняемым файлом. Ошибки
+манифеста или загрузки одного плагина пишутся в лог и не мешают остальным.
+Подробнее — в [README.md](../README.md#плагины).
+
 ## Коды завершения
 
 | Код | Значение |

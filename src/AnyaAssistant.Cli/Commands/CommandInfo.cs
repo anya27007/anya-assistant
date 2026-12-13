@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Text;
 
 using AnyaAssistant.Application.Agent;
+using AnyaAssistant.Application.Plugins;
 using AnyaAssistant.Application.Workspaces;
 using AnyaAssistant.Cli.Hosting;
 
@@ -47,6 +48,13 @@ internal static class CommandInfo
             ["Cli:LogLevel"] = settings.LogLevel.ToString (),
             ["Cli:NonInteractive"] = settings.NonInteractive.ToString (),
             ["Cli:UseColor"] = settings.UseColor.ToString (),
+            ["Plugins:Directory"] = Value (
+                configuration["Plugins:Directory"]
+                ?? PluginLoader.GetDefaultDirectory ()),
+            ["Plugins:Enabled"] = string.IsNullOrWhiteSpace (
+                configuration["Plugins:Enabled"])
+                ? "true"
+                : configuration["Plugins:Enabled"]!,
             ["WebSearch:Endpoint"] = Value (configuration["WebSearch:Endpoint"]),
             ["Workspace:Root"] = Value (
                 configuration["Workspace:Root"] ?? Environment.CurrentDirectory)

@@ -3,6 +3,7 @@
 using AnyaAssistant.Abstractions.Interfaces;
 using AnyaAssistant.Application.Agent;
 using AnyaAssistant.Application.Permissions;
+using AnyaAssistant.Application.Plugins;
 using AnyaAssistant.Application.Tools;
 using AnyaAssistant.Application.Workspaces;
 using AnyaAssistant.Brains.Cloud;
@@ -78,11 +79,17 @@ internal static class ServiceRegistration
         services.AddSingleton<InteractiveChatRunner> ();
         services.AddSingleton<CliApplication> ();
 
-        return services.BuildServiceProvider (new ServiceProviderOptions
+        ServiceProvider provider = services.BuildServiceProvider (new ServiceProviderOptions
         {
             ValidateOnBuild = true,
             ValidateScopes = true
         });
+
+        // Загружаем плагины сразу при старте: ошибки манифестов попадают в лог,
+        // а не откладываются до первого обращения к инструментам.
+        provider.GetRequiredService<ToolRegistry> ();
+
+        return provider;
     }
 
     private static void AddApplicationServices (
@@ -137,6 +144,9 @@ internal static class ServiceRegistration
         services.AddSingleton<IBrain> (provider => CreateBrain (provider, configuration));
         services.AddSingleton<RiskClassifier> ();
         services.AddSingleton<IPermissionService, PermissionService> ();
+        services.AddSingleton (_ => new PluginLoader (
+            ResolvePluginsDirectory (configuration),
+            PluginsEnabled (configuration)));
 
         services.AddSingleton (provider =>
         {
@@ -147,12 +157,43 @@ internal static class ServiceRegistration
                 registry.Register (tool);
             }
 
+            PluginLoader pluginLoader = provider.GetRequiredService<PluginLoader> ();
+            PluginLoadReport report = pluginLoader.LoadInto (registry);
+
+            if (report.HasFailures)
+            {
+                ILogger logger = provider
+                    .GetRequiredService<ILoggerFactory> ()
+                    .CreateLogger ("AnyaAssistant.Plugins");
+
+                foreach (PluginLoadFailure failure in report.Failures)
+                {
+                    logger.LogWarning (
+                        "Плагин не загружен из {Directory}: {Message}",
+                        failure.Directory,
+                        failure.Message);
+                }
+            }
+
             return registry;
         });
 
         // Один интерактивный пользователь и один Agent на процесс. Отложенные
         // подтверждения хранятся в потокобезопасном словаре внутри AgentService.
         services.AddSingleton<AgentService> ();
+    }
+
+    private static bool PluginsEnabled (IConfiguration configuration) =>
+        !bool.TryParse (configuration["Plugins:Enabled"], out bool enabled)
+        || enabled;
+
+    private static string ResolvePluginsDirectory (IConfiguration configuration)
+    {
+        string? configuredDirectory = configuration["Plugins:Directory"];
+
+        return string.IsNullOrWhiteSpace (configuredDirectory)
+            ? PluginLoader.GetDefaultDirectory ()
+            : Path.GetFullPath (configuredDirectory);
     }
 
     private static IBrain CreateBrain (

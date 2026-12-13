@@ -49,6 +49,8 @@ anya-assistant/
 
 - `AnyaAssistant.Abstractions` не зависит ни от чего и публикуется как SDK.
 - Проект плагина ссылается только на `AnyaAssistant.Abstractions`.
+- Внешние плагины загружаются `PluginLoader` из `plugins/<id>/plugin.json` в
+  отдельный `AssemblyLoadContext`; ошибка одного плагина не останавливает хост.
 - `Application` не знает о конкретных мозгах, инструментах, Windows и UI:
   получает их через интерфейсы и DI.
 - `CLI` и `Desktop` — хосты. Бизнес-логики в них нет: разобрать ввод, вызвать
@@ -86,7 +88,7 @@ anya-assistant/
 | --- | --- |
 | `Models/` | Сущности и DTO: `Session`, `Message`, `ToolInvocation`, `AuditEntry`, `BrainProfile`, `Workspace`, `PluginRecord`, `SessionArtifact` |
 | `Enums/` | `BrainKind`, `SessionMode`, `MessageRole`, `RiskLevel`, `PermissionDecision`, `ToolInvocationStatus`, `AuditDecision`, `ArtifactKind` |
-| `Interfaces/` | `IBrain`, `ITool`, `IToolRegistry`, `IPermissionService`, `ISecretStore`, `ISessionService`, `IWorkspaceManager`, `ICodeContextProvider`, репозитории |
+| `Interfaces/` | `IBrain`, `ITool`, `IAnyaPlugin`, `IToolRegistry`, `IPermissionService`, `ISecretStore`, `ISessionService`, `IWorkspaceManager`, `ICodeContextProvider`, репозитории |
 | `Tools/` | `ToolDescriptor`, `ToolCall`, `ToolResult` — общие структуры вызова инструмента |
 
 Внешних NuGet-зависимостей быть не должно: этот проект — SDK для авторов
@@ -99,6 +101,7 @@ anya-assistant/
 | `Agent/` | `AgentService` (Agent Orchestrator): цикл brain → tool call → permission → tool result → brain, лимит итераций (`AgentOptions.MaxIterations`, по умолчанию 5), отмена. Обработчик подтверждений возвращает решение в Brain на следующей итерации; `ConfirmAsync` остаётся для отложенного режима |
 | `Modes/` | `ModeCoordinator`: выбор `IBrain`, ручной режим «Код», fallback неизвестной команды на резервный профиль |
 | `Permissions/` | `PermissionService`, `RiskClassifier`: уровни Safe / Moderate / Dangerous / Critical. Safe и Moderate — авто, Dangerous — подтверждение, Critical — отдельное явное подтверждение |
+| `Plugins/` | `PluginLoader`, `PluginManifest`, `PluginLoadReport`: чтение `plugin.json`, проверка путей и коллизий имён, загрузка сборки в отдельный `AssemblyLoadContext`, регистрация инструментов |
 | `Sessions/` | `SessionService`: создание, открытие, история и жизненный цикл chat/code-сессий |
 | `Tools/` | `ToolRegistry`: регистрация инструментов, поиск по имени, описания для модели |
 | `Workspaces/` | `WorkspaceManager`: выбор, проверка, нормализация и создание рабочей области. Инструменты папки не создают |
@@ -188,9 +191,9 @@ anya-assistant/
 
 | Путь | Содержимое |
 | --- | --- |
-| `tests/AnyaAssistant.Application.Tests` | Тесты агента, разрешений, сессий, режимов |
+| `tests/AnyaAssistant.Application.Tests` | Тесты агента, разрешений, сессий, режимов и загрузчика плагинов |
 | `tests/AnyaAssistant.Plugins.Tests` | Тесты System, Code и Web инструментов |
-| `samples/AnyaAssistant.Plugins.Sample` | Пример внешнего плагина, ссылается только на Abstractions |
+| `samples/AnyaAssistant.Plugins.Sample` | Рабочий пример внешнего плагина: `IAnyaPlugin`, `plugin.json`, инструмент `sample.hello`; ссылается только на Abstractions |
 | `plugins/` | Пользовательские плагины `plugins/<id>/plugin.json` |
 
 ## 5. Поток сообщений Web UI
@@ -228,6 +231,7 @@ SendWebMessage(JSON: id, type, payload) ──► Web UI
 | Новая CLI-команда | `Cli/Commands`, реализовать `ICliCommand` и зарегистрировать в DI (`CliCommandRouter` собирается из `IEnumerable<ICliCommand>`) |
 | Новая slash-команда TUI | `Cli/Commands`, реализовать `IChatCommand` и зарегистрировать в DI (`ChatCommandRegistry` собирается из `IEnumerable<IChatCommand>`) |
 | Новый инструмент | Класс `ITool` в `Plugins.<Набор>/Tools` и регистрация в DI |
+| Внешний плагин | Сборка с `IAnyaPlugin` и `plugin.json` в `plugins/<id>/`; ссылаться можно только на `Abstractions` |
 | Новый мозг или провайдер | `Brains/<Kind>`, реализация `IBrain` |
 | Новая сущность БД | `Abstractions/Models`, конфигурация и миграция в `Infrastructure/Persistence` |
 | Новый системный вызов Windows | Интерфейс в `Abstractions`, реализация в `Platform` |

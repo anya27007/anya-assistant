@@ -28,6 +28,7 @@
 | --- | --- |
 | CLI | Разбор глобальных опций, `--help`/`-h`, `--version`/`-V`, one-shot команды и интерактивный `chat` на SharpConsoleUI. One-shot: `ask`, `tools`, `tool`, `config`, `workspace`, `status`. Slash-команды: `/help`, `/clear`, `/close`, `/tools`, `/config`, `/workspace`, `/status`; выполняются в начале сообщения. При `--json` one-shot результат и ошибки выводятся структурированным JSON в stdout, логи — в stderr |
 | Ядро | `AnyaAssistant.Application` подключён к CLI через `ApplicationChatBackend`: цикл агента, `PermissionService`, `ToolRegistry`, CommandOnly/облачный/локальный Brain и инструменты System, Code и Web. Dangerous-действия требуют подтверждения, Critical — явного подтверждения; результат решения возвращается в Brain |
+| Плагины | Внешние сборки из `plugins/<id>/plugin.json` загружаются в отдельный `AssemblyLoadContext` и регистрируют свои `ITool`. Ошибка одного плагина не останавливает хост и остальные плагины |
 | Web UI | Photino Desktop Host и UI Bridge — заготовки; окно ещё не создаётся |
 
 Ниже описана целевая модель. Возможности из раздела «Возможности целевой
@@ -212,8 +213,75 @@ dotnet run --project src/AnyaAssistant.Desktop
 Плагин — отдельная сборка с манифестом `plugin.json`, которая лежит в
 `plugins/<id>/` и загружается в собственный `AssemblyLoadContext`. Проект
 плагина может ссылаться только на `AnyaAssistant.Abstractions`; это правило
-проверяется тестом архитектуры. Пример — в
+проверяется тестом архитектуры.
+
+Структура каталога:
+
+```text
+plugins/
+  sample.hello/
+    plugin.json
+    AnyaAssistant.Plugins.Sample.dll
+```
+
+Пример манифеста:
+
+```json
+{
+  "id": "sample.hello",
+  "name": "Sample Hello Plugin",
+  "version": "1.0.0",
+  "description": "Пример внешнего плагина.",
+  "assembly": "AnyaAssistant.Plugins.Sample.dll",
+  "entryType": "AnyaAssistant.Plugins.Sample.SamplePlugin",
+  "enabled": true
+}
+```
+
+Поля:
+
+| Поле | Обязательно | Назначение |
+| --- | --- | --- |
+| `id` | да | Уникальный идентификатор: латиница, цифры, `.`, `_`, `-` |
+| `name` | да | Отображаемое имя |
+| `version` | да | Версия плагина |
+| `assembly` | да | Относительный путь к `.dll` внутри каталога плагина |
+| `entryType` | да | Полное имя типа, реализующего `IAnyaPlugin` |
+| `description` | нет | Описание для человека |
+| `enabled` | нет | `false` пропускает плагин без загрузки, по умолчанию `true` |
+
+Точка входа реализует `IAnyaPlugin` и возвращает инструменты `ITool`:
+
+```csharp
+public sealed class SamplePlugin : IAnyaPlugin
+{
+    public IReadOnlyCollection<ITool> CreateTools() => [new HelloTool()];
+}
+```
+
+Готовый пример — в
 [samples/AnyaAssistant.Plugins.Sample](samples/AnyaAssistant.Plugins.Sample).
+Соберите его, скопируйте DLL и `plugin.json` в `plugins/sample.hello/` и
+запустите `anya-assistant tools`: в списке появится `sample.hello`.
+
+Каталог и включение плагинов настраиваются в `appsettings.json`, переменными
+окружения `ANYA_Plugins__Directory` / `ANYA_Plugins__Enabled` или через
+`--config`:
+
+```json
+{
+  "Plugins": {
+    "Directory": "plugins",
+    "Enabled": true
+  }
+}
+```
+
+По умолчанию используется `./plugins`, если он существует, иначе каталог
+`plugins` рядом с исполняемым файлом. Ошибки манифеста или загрузки сборки
+логируются, но не мешают загрузить остальные плагины. Сборка
+`AnyaAssistant.Abstractions` общая для хоста и плагинов, поэтому их `ITool`
+совместимы.
 
 Плагин выполняется с правами текущего пользователя Windows. Песочницы нет,
 поэтому подключать стоит только доверенный код.
