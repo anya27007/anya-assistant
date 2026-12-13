@@ -8,6 +8,10 @@ public static class ApplicationNames
     private static readonly IReadOnlyDictionary<string, string> Aliases =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
+            ["чаджбд"] = "chatgpt",
+            ["чатгпт"] = "chatgpt",
+            ["чат гпт"] = "chatgpt",
+            ["чат джипити"] = "chatgpt",
             ["дискорд"] = "discord",
             ["калькулятор"] = "calculator",
             ["блокнот"] = "notepad",

@@ -11,11 +11,6 @@ namespace AnyaAssistant.Brains.CommandOnly;
 /// </summary>
 public sealed class CommandOnlyBrain : IBrain
 {
-    private const int MaxApplicationNameLength = 64;
-
-    private static readonly string[] OpenPrefixes =
-        ["открой ", "запусти ", "open ", "launch "];
-
     public Task<BrainResponse> ProcessAsync(
         BrainRequest request,
         CancellationToken cancellationToken = default)
@@ -23,12 +18,14 @@ public sealed class CommandOnlyBrain : IBrain
         ArgumentNullException.ThrowIfNull(request);
         cancellationToken.ThrowIfCancellationRequested();
 
-        // Второй шаг цикла: инструмент уже отработал. Новых вызовов нет, иначе цикл повторял бы команду.
-        if (request.ToolResults.Count > 0)
+        // Агент прерывает пакет на первом подтверждении. Продолжаем только после успеха.
+        var completed = request.ToolResults.Count;
+        var summary = string.Join(Environment.NewLine, request.ToolResults.Select(DescribeToolResult));
+        if (completed > 0 && request.ToolResults[^1].Status != "Executed")
         {
             return Task.FromResult(new BrainResponse
             {
-                Text = DescribeToolResult(request.ToolResults[^1])
+                Text = summary
             });
         }
 
@@ -48,64 +45,64 @@ public sealed class CommandOnlyBrain : IBrain
         {
             return Task.FromResult(new BrainResponse
             {
-                Text = "Пока доступны команды: «Открой <название приложения>» или «Запусти <название приложения>». Например: «Открой Discord», «Открой калькулятор»."
+                Text = "Доступны команды «Открой <приложение>», «Запусти <приложение>», «Сколько времени?». Например, «Открой мне ChatGPT и ещё калькулятор»."
             });
         }
 
-        var application = TryGetApplicationName(normalized);
-
-        if (application is null)
+        var commands = TextCommandParser.Parse(normalized);
+        if (commands.Count == 0)
         {
             return Task.FromResult(new BrainResponse
             {
-                Text = "Я пока не распознаю эту команду. Напиши «помощь», чтобы увидеть доступные команды."
+                Text = "Уточни команду. Укажи до четырёх действий, например «Открой ChatGPT и блокнот»."
             });
         }
 
-        var arguments = JsonSerializer.Serialize(new { application });
+        if (completed >= commands.Count)
+        {
+            return Task.FromResult(new BrainResponse { Text = summary });
+        }
 
+        var next = commands[completed];
         return Task.FromResult(new BrainResponse
         {
-            Text = $"Подготовлен запрос на открытие приложения: {application}. Выполнение ещё не произведено.",
-            ToolCalls =
-            [
-                new ToolCallRequest
-                {
-                    ToolName = ToolNames.OpenApp,
-                    Arguments = arguments
-                }
-            ]
+            Text = $"Действие {completed + 1} из {commands.Count}: {next.Description}",
+            ToolCalls = [next.Call]
         });
     }
 
     private static string DescribeToolResult(ToolResultInfo result)
     {
+        if (result is { Status: "Executed", ToolName: ToolNames.GetDateTime })
+        {
+            try
+            {
+                using var json = JsonDocument.Parse(result.Content);
+                var root = json.RootElement;
+                if (root.ValueKind == JsonValueKind.Object &&
+                    root.TryGetProperty("local", out var local) &&
+                    local.ValueKind == JsonValueKind.String &&
+                    local.TryGetDateTimeOffset(out var date))
+                {
+                    return $"Местное время {date:HH:mm}, {date:dd.MM.yyyy}.";
+                }
+            }
+            catch (JsonException)
+            {
+                // Инструмент вернул ответ в неизвестном формате.
+            }
+
+            return "Не удалось прочитать местное время.";
+        }
+
         return result.Status switch
         {
+            "Denied" => "Команда отменена.",
             "Executed" => "Готово.",
             "PendingConfirmation" => "Жду подтверждения.",
             _ => string.IsNullOrWhiteSpace(result.Content)
                 ? "Не удалось выполнить команду."
                 : $"Не удалось выполнить команду: {result.Content}"
         };
-    }
-
-    private static string? TryGetApplicationName(string message)
-    {
-        foreach (var prefix in OpenPrefixes)
-        {
-            if (!message.StartsWith(prefix, StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            var name = message[prefix.Length..].Trim().Trim('"', '\'', '«', '»').Trim();
-
-            return name.Length is > 0 and <= MaxApplicationNameLength
-                ? name
-                : null;
-        }
-
-        return null;
     }
 }

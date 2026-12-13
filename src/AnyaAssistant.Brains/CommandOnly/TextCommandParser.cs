@@ -1,0 +1,91 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using AnyaAssistant.Abstractions.Models;
+using AnyaAssistant.Abstractions.Tools;
+
+namespace AnyaAssistant.Brains.CommandOnly;
+
+internal static class TextCommandParser
+{
+    // При стандартном лимите в пять итераций последняя нужна для ответа.
+    private const int MaxCommands = 4;
+    private static readonly string[] OpenPrefixes = ["открой ", "запусти ", "open ", "launch "];
+
+    internal sealed record Command(string Description, ToolCallRequest Call);
+
+    public static IReadOnlyList<Command> Parse(string message)
+    {
+        if (message.Length > 512)
+            return [];
+
+        var text = Regex.Replace(message, @"\s+", " ").TrimEnd('.', '!', '?');
+        var commands = new List<Command>();
+        var canOmitVerb = false;
+        foreach (var part in Split(text))
+        {
+            if (commands.Count == MaxCommands || part.Length == 0)
+                return [];
+
+            if (part is "сколько времени" or "который час" or "покажи время" or "время")
+            {
+                commands.Add(new("Показать время", new ToolCallRequest { ToolName = ToolNames.GetDateTime }));
+                canOmitVerb = false;
+                continue;
+            }
+
+            var prefix = OpenPrefixes.FirstOrDefault(p => part.StartsWith(p, StringComparison.Ordinal));
+            if (prefix is null && !canOmitVerb)
+                return [];
+
+            var name = part[(prefix?.Length ?? 0)..];
+            if (name.StartsWith("мне ", StringComparison.Ordinal))
+                name = name[4..];
+
+            if (name is "мне" or "открой" or "запусти" or "open" or "launch" or "ещё" or "еще" or "что-то" or "что то" or "чё то" or "чё-то" or "че то" or "че-то")
+                return [];
+
+            if (name.Length >= 2 && (name[0], name[^1]) is ('"', '"') or ('«', '»') or ('\'', '\''))
+                name = name[1..^1].Trim();
+
+            if (name.Length is 0 or > 64 || !name.Any(char.IsLetterOrDigit))
+                return [];
+
+            commands.Add(new($"Открыть «{name}»", new ToolCallRequest
+            {
+                ToolName = ToolNames.OpenApp,
+                Arguments = JsonSerializer.Serialize(new { application = name })
+            }));
+            canOmitVerb = true;
+        }
+
+        return commands;
+    }
+
+    private static IEnumerable<string> Split(string text)
+    {
+        // Внутри кавычек союзы и запятые входят в название приложения.
+        var start = 0;
+        const string tokens = """
+            (?<quoted> "[^"]*" | «[^»]*» | (?<!\w)'[^']*' )
+            | (?<unclosed> ["«»] | (?<!\w)' )
+            | [,;]\s*(?:и\b\s*)?(?:ещ[её]\b\s*)?
+            | \b(?:и|and)\b(?:\s+ещ[её]\b)?
+            """;
+        foreach (Match token in Regex.Matches(text, tokens, RegexOptions.IgnorePatternWhitespace))
+        {
+            if (token.Groups["unclosed"].Success)
+            {
+                yield return string.Empty;
+                yield break;
+            }
+
+            if (token.Groups["quoted"].Success)
+                continue;
+
+            yield return text[start..token.Index].Trim();
+            start = token.Index + token.Length;
+        }
+
+        yield return text[start..].Trim();
+    }
+}
