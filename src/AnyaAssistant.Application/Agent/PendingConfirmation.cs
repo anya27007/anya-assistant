@@ -11,4 +11,6 @@ internal sealed class PendingConfirmation
     public string Prompt { get; init; } = string.Empty;
 
     public bool RequiresExplicit { get; init; }
+
+    public PreparedConfirmationAction? PreparedAction { get; init; }
 }

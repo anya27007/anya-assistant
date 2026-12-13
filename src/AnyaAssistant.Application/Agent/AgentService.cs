@@ -124,7 +124,9 @@ public sealed class AgentService
 
                 if (result.Status == ToolCallStatus.PendingConfirmation)
                 {
+                    // Ничего после запроса подтверждения не выполняется до ответа пользователя.
                     waitingForUser = true;
+                    break;
                 }
             }
 
@@ -317,6 +319,33 @@ public sealed class AgentService
             };
         }
 
+        if (pending.PreparedAction is not null)
+        {
+            try
+            {
+                var result = await pending.PreparedAction.ExecuteAsync(cancellationToken);
+                return new ToolCallResult
+                {
+                    ToolName = pending.Tool.Name,
+                    Status = ToolCallStatus.Executed,
+                    Result = result ?? string.Empty
+                };
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception exception)
+            {
+                return new ToolCallResult
+                {
+                    ToolName = pending.Tool.Name,
+                    Status = ToolCallStatus.Failed,
+                    Reason = exception.Message
+                };
+            }
+        }
+
         return await ExecuteToolAsync(
             pending.Tool,
             pending.Arguments,
@@ -411,9 +440,21 @@ public sealed class AgentService
         // Если инструмент не может описать действие (например, приложение не найдено),
         // исключение уходит наверх и вызов завершается как Failed. Пользователя
         // не просят подтверждать то, что выполнить нельзя.
-        var prompt = tool is IConfirmationDescriber describer
-            ? describer.DescribeAction(arguments)
-            : $"Выполнить инструмент «{tool.Name}»?";
+        PreparedConfirmationAction? preparedAction = null;
+        string prompt;
+        if (tool is IPreparedConfirmation prepared)
+        {
+            preparedAction = prepared.PrepareAction(arguments);
+            prompt = preparedAction.Prompt;
+        }
+        else if (tool is IConfirmationDescriber describer)
+        {
+            prompt = describer.DescribeAction(arguments);
+        }
+        else
+        {
+            prompt = $"Выполнить инструмент «{tool.Name}»?";
+        }
 
         var requiresExplicit =
             permissionResult.Decision == PermissionDecision.RequireExplicitConfirmation;
@@ -427,7 +468,8 @@ public sealed class AgentService
                 Tool = tool,
                 Arguments = arguments,
                 Prompt = prompt,
-                RequiresExplicit = requiresExplicit
+                RequiresExplicit = requiresExplicit,
+                PreparedAction = preparedAction
             });
 
         return new ToolCallResult

@@ -44,14 +44,22 @@ public sealed class SystemToolsTests
     public async Task OpenApp_LaunchesApplicationFoundInCatalog()
     {
         var launcher = new FakeApplicationLauncher();
-        var path = Path.GetFullPath("editor.exe");
-        var tool = new OpenAppTool(new FakeCatalog(new InstalledApplication("Editor", path, "Test")), launcher);
+        var path = CreateFakeExecutable();
 
-        var result = await tool.ExecuteAsync("""{"application":"EDITOR"}""");
+        try
+        {
+            var tool = new OpenAppTool(new FakeCatalog(new InstalledApplication("Editor", path, "Test")), launcher);
 
-        Assert.AreEqual(path, launcher.LaunchedPath);
-        using var json = JsonDocument.Parse(result);
-        Assert.IsTrue(json.RootElement.GetProperty("opened").GetBoolean());
+            var result = await tool.ExecuteAsync("""{"application":"EDITOR"}""");
+
+            Assert.AreEqual(path, launcher.LaunchedPath);
+            using var json = JsonDocument.Parse(result);
+            Assert.IsTrue(json.RootElement.GetProperty("opened").GetBoolean());
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     [TestMethod]
@@ -115,14 +123,23 @@ public sealed class SystemToolsTests
     public async Task OpenApp_RejectsExtraArguments()
     {
         var launcher = new FakeApplicationLauncher();
-        var tool = new OpenAppTool(
-            new FakeCatalog(new InstalledApplication("Editor", Path.GetFullPath("editor.exe"), "Test")),
-            launcher);
+        var expectedPath = CreateFakeExecutable();
 
-        // Схема не принимает параметров, кроме application; путь из аргументов не используется.
-        await tool.ExecuteAsync("""{"application":"editor","path":"C:\\evil.exe"}""");
+        try
+        {
+            var tool = new OpenAppTool(
+                new FakeCatalog(new InstalledApplication("Editor", expectedPath, "Test")),
+                launcher);
 
-        Assert.AreEqual(Path.GetFullPath("editor.exe"), launcher.LaunchedPath);
+            // Схема не принимает параметров, кроме application; путь из аргументов не используется.
+            await tool.ExecuteAsync("""{"application":"editor","path":"C:\\evil.exe"}""");
+
+            Assert.AreEqual(expectedPath, launcher.LaunchedPath);
+        }
+        finally
+        {
+            File.Delete(expectedPath);
+        }
     }
 
     [TestMethod]
@@ -138,14 +155,55 @@ public sealed class SystemToolsTests
     public void OpenApp_DescribeAction_ShowsNameAndPath_WithoutLaunching()
     {
         var launcher = new FakeApplicationLauncher();
-        var path = Path.GetFullPath("editor.exe");
-        var tool = new OpenAppTool(new FakeCatalog(new InstalledApplication("Editor", path, "Test")), launcher);
+        var path = CreateFakeExecutable();
 
-        var text = tool.DescribeAction("""{"application":"editor"}""");
+        try
+        {
+            var tool = new OpenAppTool(new FakeCatalog(new InstalledApplication("Editor", path, "Test")), launcher);
 
-        Assert.IsTrue(text.Contains("Editor", StringComparison.Ordinal));
-        Assert.IsTrue(text.Contains(path, StringComparison.Ordinal));
-        Assert.IsNull(launcher.LaunchedPath);
+            var text = tool.DescribeAction("""{"application":"editor"}""");
+
+            Assert.IsTrue(text.Contains("Editor", StringComparison.Ordinal));
+            Assert.IsTrue(text.Contains(path, StringComparison.Ordinal));
+            Assert.IsNull(launcher.LaunchedPath);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [TestMethod]
+    public async Task OpenApp_PreparedConfirmationRejectsChangedExecutable()
+    {
+        var launcher = new FakeApplicationLauncher();
+        var path = CreateFakeExecutable();
+
+        try
+        {
+            var tool = new OpenAppTool(
+                new FakeCatalog(new InstalledApplication("Editor", path, "Test")),
+                launcher);
+            var prepared = tool.PrepareAction("""{"application":"editor"}""");
+
+            File.WriteAllText(path, "changed executable contents with a different size");
+
+            try
+            {
+                await prepared.ExecuteAsync(CancellationToken.None);
+                Assert.Fail("Expected an InvalidOperationException.");
+            }
+            catch (InvalidOperationException)
+            {
+                // Ожидаемо: подготовленное подтверждение не должно запускать изменённый файл.
+            }
+
+            Assert.IsNull(launcher.LaunchedPath);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     [TestMethod]
@@ -157,6 +215,13 @@ public sealed class SystemToolsTests
             Assert.Fail("Expected an ArgumentException.");
         }
         catch (ArgumentException) { }
+    }
+
+    private static string CreateFakeExecutable()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"anya-test-{Guid.NewGuid():N}.exe");
+        File.WriteAllText(path, "test executable placeholder");
+        return path;
     }
 
     private sealed class FakeCatalog(params InstalledApplication[] applications) : IApplicationCatalog

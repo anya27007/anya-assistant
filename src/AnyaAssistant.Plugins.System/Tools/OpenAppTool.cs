@@ -10,7 +10,7 @@ namespace AnyaAssistant.Plugins.System.Tools;
 /// Модель передаёт только название. Путь берётся из каталога, аргументы не принимаются.
 /// Уровень Dangerous: перед запуском всегда нужно подтверждение пользователя.
 /// </summary>
-public sealed class OpenAppTool : SystemToolBase, IConfirmationDescriber
+public sealed class OpenAppTool : SystemToolBase, IPreparedConfirmation
 {
     private const int MaxAliasLength = 64;
     private const int MaxCandidates = 5;
@@ -32,22 +32,45 @@ public sealed class OpenAppTool : SystemToolBase, IConfirmationDescriber
     public override string ParametersJsonSchema => """{"type":"object","properties":{"application":{"type":"string","minLength":1,"maxLength":64}},"required":["application"],"additionalProperties":false}""";
 
     /// <summary>Текст для диалога подтверждения. Приложение не запускается.</summary>
-    public string DescribeAction(string arguments)
+    public string DescribeAction(string arguments) => PrepareAction(arguments).Prompt;
+
+    public PreparedConfirmationAction PrepareAction(string arguments)
     {
         var app = Resolve(arguments);
-        return $"Открыть приложение «{app.Name}»?\nПуть: {app.Path}";
+        var fullPath = Path.GetFullPath(app.Path);
+        var file = new FileInfo(fullPath);
+        if (!file.Exists)
+            throw new FileNotFoundException("The application file no longer exists.", fullPath);
+
+        var expectedLength = file.Length;
+        var expectedLastWriteUtc = file.LastWriteTimeUtc;
+        var appName = app.Name;
+
+        return new PreparedConfirmationAction(
+            $"Открыть приложение «{appName}»?\nПуть: {fullPath}",
+            cancellationToken =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                var current = new FileInfo(fullPath);
+                if (!current.Exists ||
+                    current.Length != expectedLength ||
+                    current.LastWriteTimeUtc != expectedLastWriteUtc)
+                {
+                    throw new InvalidOperationException(
+                        "Файл приложения изменился после запроса подтверждения. " +
+                        "Повторите поиск и подтвердите запуск заново.");
+                }
+
+                _launcher.Launch(fullPath);
+                return Task.FromResult(Serialize(new { opened = true, application = appName, path = fullPath }));
+            });
     }
 
     public override Task<string> ExecuteAsync(string arguments, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-
-        var app = Resolve(arguments);
-
-        cancellationToken.ThrowIfCancellationRequested();
-        _launcher.Launch(app.Path);
-
-        return Task.FromResult(Serialize(new { opened = true, application = app.Name }));
+        return PrepareAction(arguments).ExecuteAsync(cancellationToken);
     }
 
     private InstalledApplication Resolve(string arguments)

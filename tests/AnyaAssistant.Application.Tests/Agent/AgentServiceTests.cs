@@ -125,6 +125,47 @@ public class AgentServiceTests
     }
 
     [TestMethod]
+    public async Task ConfirmAsync_UsesPreparedActionCapturedBeforeConfirmation()
+    {
+        var tool = new PreparedTestTool();
+        var agent = CreateAgent(tool, new TestBrain(ToolCallResponse(tool.Name)));
+
+        var response = await agent.ProcessAsync("Open the selected application");
+        var confirmationId = response.ToolCalls[0].ConfirmationId;
+
+        Assert.IsNotNull(confirmationId);
+        Assert.AreEqual(1, tool.PrepareCount);
+        Assert.AreEqual(0, tool.PreparedExecutionCount);
+        Assert.AreEqual(0, tool.ExecuteCount);
+
+        var result = await agent.ConfirmAsync(confirmationId.Value, true);
+
+        Assert.AreEqual(ToolCallStatus.Executed, result.Status);
+        Assert.AreEqual("prepared target executed", result.Result);
+        Assert.AreEqual(1, tool.PreparedExecutionCount);
+        Assert.AreEqual(0, tool.ExecuteCount);
+        Assert.AreEqual(1, tool.PrepareCount);
+    }
+
+    [TestMethod]
+    public async Task ConfirmAsync_DeclinedPreparedAction_DoesNotExecute()
+    {
+        var tool = new PreparedTestTool();
+        var agent = CreateAgent(tool, new TestBrain(ToolCallResponse(tool.Name)));
+
+        var response = await agent.ProcessAsync("Open the selected application");
+        var confirmationId = response.ToolCalls[0].ConfirmationId;
+
+        Assert.IsNotNull(confirmationId);
+
+        var result = await agent.ConfirmAsync(confirmationId.Value, false);
+
+        Assert.AreEqual(ToolCallStatus.Denied, result.Status);
+        Assert.AreEqual(0, tool.PreparedExecutionCount);
+        Assert.AreEqual(0, tool.ExecuteCount);
+    }
+
+    [TestMethod]
     public async Task ConfirmAsync_DeclinedRequest_DoesNotExecuteTool()
     {
         var tool = new TestTool(RiskLevel.Dangerous);
@@ -326,6 +367,35 @@ public class AgentServiceTests
     }
 
     [TestMethod]
+    public async Task ProcessAsync_StopsRemainingToolCallsWhenFirstNeedsConfirmation()
+    {
+        var dangerous = new NamedTestTool("DangerousTool", RiskLevel.Dangerous);
+        var safe = new NamedTestTool("SafeTool", RiskLevel.Safe);
+        var brain = new TestBrain(new BrainResponse
+        {
+            ToolCalls = new[]
+            {
+                new ToolCallRequest { ToolName = dangerous.Name, Arguments = "{}" },
+                new ToolCallRequest { ToolName = safe.Name, Arguments = "{}" }
+            }
+        });
+        var registry = new ToolRegistry();
+        registry.Register(dangerous);
+        registry.Register(safe);
+        var agent = new AgentService(
+            brain,
+            registry,
+            new PermissionService(new RiskClassifier()));
+
+        var response = await agent.ProcessAsync("Test request");
+
+        Assert.AreEqual(1, response.ToolCalls.Count);
+        Assert.AreEqual(ToolCallStatus.PendingConfirmation, response.ToolCalls[0].Status);
+        Assert.AreEqual(0, dangerous.ExecutionCount);
+        Assert.AreEqual(0, safe.ExecutionCount);
+    }
+
+    [TestMethod]
     public async Task ProcessAsync_UnknownToolIsReportedBackToBrain()
     {
         var brain = new TestBrain(
@@ -498,6 +568,58 @@ public class AgentServiceTests
             }
 
             return Task.FromResult(_last ?? new BrainResponse());
+        }
+    }
+
+    private sealed class PreparedTestTool : ITool, IPreparedConfirmation
+    {
+        public string Name => "PreparedTestTool";
+        public string Description => "Prepared confirmation test tool";
+        public RiskLevel RiskLevel => RiskLevel.Dangerous;
+        public string ParametersJsonSchema => "{}";
+        public int PrepareCount { get; private set; }
+        public int PreparedExecutionCount { get; private set; }
+        public int ExecuteCount { get; private set; }
+
+        public PreparedConfirmationAction PrepareAction(string arguments)
+        {
+            PrepareCount++;
+            return new PreparedConfirmationAction(
+                "Confirm the exact prepared target?",
+                _ =>
+                {
+                    PreparedExecutionCount++;
+                    return Task.FromResult("prepared target executed");
+                });
+        }
+
+        public string DescribeAction(string arguments) => PrepareAction(arguments).Prompt;
+
+        public Task<string> ExecuteAsync(string arguments, CancellationToken cancellationToken = default)
+        {
+            ExecuteCount++;
+            return Task.FromResult("fallback execution");
+        }
+    }
+
+    private sealed class NamedTestTool : ITool
+    {
+        public string Name { get; }
+        public string Description => "Test tool";
+        public RiskLevel RiskLevel { get; }
+        public string ParametersJsonSchema => "{}";
+        public int ExecutionCount { get; private set; }
+
+        public NamedTestTool(string name, RiskLevel riskLevel)
+        {
+            Name = name;
+            RiskLevel = riskLevel;
+        }
+
+        public Task<string> ExecuteAsync(string arguments, CancellationToken cancellationToken = default)
+        {
+            ExecutionCount++;
+            return Task.FromResult("executed");
         }
     }
 
