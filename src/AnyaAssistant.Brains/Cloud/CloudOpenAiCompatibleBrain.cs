@@ -1,5 +1,3 @@
-using System.Net.Http.Headers;
-using System.Text;
 using System.Text.Json;
 using AnyaAssistant.Abstractions.Interfaces;
 using AnyaAssistant.Abstractions.Models;
@@ -56,27 +54,7 @@ public sealed class CloudOpenAiCompatibleBrain : IBrain
             temperature = 0.2
         };
 
-        using var message = new HttpRequestMessage(HttpMethod.Post, _chatCompletionsEndpoint);
-        message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _apiKey);
-        message.Content = new StringContent(
-            JsonSerializer.Serialize(payload),
-            Encoding.UTF8,
-            "application/json");
-
-        using var response = await _httpClient.SendAsync(message, cancellationToken);
-        response.EnsureSuccessStatusCode();
-
-        await using var responseStream = await response.Content.ReadAsStreamAsync(cancellationToken);
-        using var document = await JsonDocument.ParseAsync(
-            responseStream,
-            cancellationToken: cancellationToken);
-
-        var modelContent = document.RootElement
-            .GetProperty("choices")[0]
-            .GetProperty("message")
-            .GetProperty("content")
-            .GetString();
-
-        return BrainProtocol.ParseResponse(modelContent);
+        return await BrainProtocol.SendAsync(_httpClient, _chatCompletionsEndpoint,
+            JsonSerializer.Serialize(payload), _apiKey, cancellationToken);
     }
 }

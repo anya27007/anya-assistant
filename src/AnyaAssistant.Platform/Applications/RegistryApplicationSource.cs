@@ -166,7 +166,11 @@ public sealed class RegistryApplicationSource : IApplicationSource
         if (path.StartsWith('"'))
         {
             var end = path.IndexOf('"', 1);
-            path = end > 0 ? path[1..end] : path.Trim('"');
+            if (end <= 1) return null;
+            var suffix = path[(end + 1)..].Trim();
+            if (suffix.Length > 0 && (!suffix.StartsWith(',') || !int.TryParse(suffix[1..], out _)))
+                return null;
+            path = path[1..end];
         }
         else
         {

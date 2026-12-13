@@ -13,7 +13,7 @@ public sealed class GetEnvironmentTool : SystemToolBase
         "DOTNET_RUNNING_IN_CONTAINER"
     };
 
-    public override string Name => "system.get_environment";
+    public override string Name => AnyaAssistant.Abstractions.Tools.ToolNames.GetEnvironment;
     public override string Description => "Returns a fixed allowlist of non-secret environment values.";
     public override RiskLevel RiskLevel => RiskLevel.Safe;
     public override string ParametersJsonSchema => """{"type":"object","properties":{},"additionalProperties":false}""";
@@ -26,7 +26,7 @@ public sealed class GetEnvironmentTool : SystemToolBase
 
         if (document.RootElement.EnumerateObject().Any())
         {
-            throw new ArgumentException("This tool does not accept any parameters.");
+            throw new ArgumentException("Этот инструмент не принимает параметры.");
         }
 
         var values = AllowedNames

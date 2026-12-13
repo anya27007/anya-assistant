@@ -5,7 +5,7 @@ namespace AnyaAssistant.Plugins.System.Tools;
 
 public sealed class GetSystemInfoTool : SystemToolBase
 {
-    public override string Name => "system.get_system_info";
+    public override string Name => AnyaAssistant.Abstractions.Tools.ToolNames.GetSystemInfo;
     public override string Description => "Returns basic operating system and runtime information.";
     public override RiskLevel RiskLevel => RiskLevel.Safe;
     public override string ParametersJsonSchema => """{"type":"object","properties":{},"additionalProperties":false}""";

@@ -8,7 +8,7 @@ public sealed class ReadFileTool : CodeToolBase
 
     public ReadFileTool(string workspaceRoot) : base(workspaceRoot) { }
 
-    public override string Name => "code.read_file";
+    public override string Name => AnyaAssistant.Abstractions.Tools.ToolNames.ReadFile;
     public override string Description => "Reads a UTF-8 text file from the configured project workspace.";
     public override RiskLevel RiskLevel => RiskLevel.Safe;
     public override string ParametersJsonSchema =>
@@ -20,13 +20,15 @@ public sealed class ReadFileTool : CodeToolBase
         var path = ResolvePath(GetString(document.RootElement, "path"));
 
         if (!File.Exists(path))
-            throw new FileNotFoundException("The requested file does not exist.");
+            throw new FileNotFoundException("Файл не найден.");
 
-        var info = new FileInfo(path);
+        using var lease = PinDirectory(Path.GetDirectoryName(path)!);
+        using var info = OpenVerified(path);
         if (info.Length > MaxFileBytes)
-            throw new InvalidOperationException("The file is larger than the 1 MiB reading limit.");
+            throw new InvalidOperationException("Файл превышает ограничение в 1 МиБ.");
 
-        var content = await File.ReadAllTextAsync(path, cancellationToken);
+        using var reader = new StreamReader(info);
+        var content = await reader.ReadToEndAsync(cancellationToken);
         return ToJson(new { path = Path.GetFileName(path), content });
     }
 }

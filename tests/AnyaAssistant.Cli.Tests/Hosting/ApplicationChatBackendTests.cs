@@ -11,9 +11,10 @@ using AnyaAssistant.Cli.Ui;
 
 namespace AnyaAssistant.Cli.Tests.Hosting;
 
+[TestClass]
 public sealed class ApplicationChatBackendTests
 {
-    [Fact]
+    [TestMethod]
     public async Task SendAsync_MapsToolActivitiesAndConfirmation ()
     {
         FakeTool tool = new ();
@@ -43,19 +44,19 @@ public sealed class ApplicationChatBackendTests
             (request, _) =>
             {
                 confirmations++;
-                Assert.Equal (tool.Name, request.ToolName);
-                Assert.False (request.RequiresExplicitConfirmation);
+                Assert.AreEqual (tool.Name, request.ToolName);
+                Assert.IsFalse (request.RequiresExplicitConfirmation);
                 return ValueTask.FromResult (
                     new ChatConfirmationDecision (Confirmed: true, Explicit: false));
             },
             CancellationToken.None);
 
-        Assert.Equal (1, confirmations);
-        Assert.Equal ("Готово", reply.Text);
-        Assert.Single (reply.ToolActivities);
-        Assert.Equal ("Executed", reply.ToolActivities[0].Status);
-        Assert.Equal ("opened", reply.ToolActivities[0].Detail);
-        Assert.False (reply.IterationLimitReached);
+        Assert.AreEqual (1, confirmations);
+        Assert.AreEqual ("Готово", reply.Text);
+        Assert.HasCount (1, reply.ToolActivities);
+        Assert.AreEqual ("Executed", reply.ToolActivities[0].Status);
+        Assert.AreEqual ("opened", reply.ToolActivities[0].Detail);
+        Assert.IsFalse (reply.IterationLimitReached);
     }
 
     private sealed class FakeBrain : IBrain

@@ -1,5 +1,4 @@
 using System.Net.Http;
-using System.Text;
 using System.Text.Json;
 using AnyaAssistant.Abstractions.Interfaces;
 using AnyaAssistant.Abstractions.Models;
@@ -48,28 +47,7 @@ public sealed class LocalOllamaBrain : IBrain
             messages = BrainProtocol.BuildMessages(request)
         };
 
-        using var content = new StringContent(
-            JsonSerializer.Serialize(payload),
-            Encoding.UTF8,
-            "application/json");
-
-        using var response = await _httpClient.PostAsync(
-            new Uri(_endpoint, "api/chat"),
-            content,
-            cancellationToken);
-
-        response.EnsureSuccessStatusCode();
-
-        await using var responseStream = await response.Content.ReadAsStreamAsync(cancellationToken);
-        using var document = await JsonDocument.ParseAsync(
-            responseStream,
-            cancellationToken: cancellationToken);
-
-        var modelContent = document.RootElement
-            .GetProperty("message")
-            .GetProperty("content")
-            .GetString();
-
-        return BrainProtocol.ParseResponse(modelContent);
+        return await BrainProtocol.SendAsync(_httpClient, new Uri(_endpoint, "api/chat"),
+            JsonSerializer.Serialize(payload), null, cancellationToken);
     }
 }

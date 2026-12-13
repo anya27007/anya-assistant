@@ -40,8 +40,9 @@ public sealed class OpenAppTool : SystemToolBase, IPreparedConfirmation
         var fullPath = Path.GetFullPath(app.Path);
         var file = new FileInfo(fullPath);
         if (!file.Exists)
-            throw new FileNotFoundException("The application file no longer exists.", fullPath);
+            throw new FileNotFoundException("Файл приложения больше не существует.", fullPath);
 
+        var expectedHash = HashFile(fullPath);
         var expectedLength = file.Length;
         var expectedLastWriteUtc = file.LastWriteTimeUtc;
         var appName = app.Name;
@@ -55,7 +56,8 @@ public sealed class OpenAppTool : SystemToolBase, IPreparedConfirmation
                 var current = new FileInfo(fullPath);
                 if (!current.Exists ||
                     current.Length != expectedLength ||
-                    current.LastWriteTimeUtc != expectedLastWriteUtc)
+                    current.LastWriteTimeUtc != expectedLastWriteUtc ||
+                    !HashFile(fullPath).SequenceEqual(expectedHash))
                 {
                     throw new InvalidOperationException(
                         "Файл приложения изменился после запроса подтверждения. " +
@@ -73,29 +75,35 @@ public sealed class OpenAppTool : SystemToolBase, IPreparedConfirmation
         return PrepareAction(arguments).ExecuteAsync(cancellationToken);
     }
 
+    private static byte[] HashFile(string path)
+    {
+        using var input = File.OpenRead(path);
+        return global::System.Security.Cryptography.SHA256.HashData(input);
+    }
+
     private InstalledApplication Resolve(string arguments)
     {
         using var document = ParseArguments(arguments);
 
         if (!document.RootElement.TryGetProperty("application", out var element) ||
             element.ValueKind != global::System.Text.Json.JsonValueKind.String)
-            throw new ArgumentException("A valid application name is required.", nameof(arguments));
+            throw new ArgumentException("Укажите название приложения.", nameof(arguments));
 
         var query = element.GetString();
         if (string.IsNullOrWhiteSpace(query) || query.Length > MaxAliasLength)
-            throw new ArgumentException("Application name must contain 1 to 64 characters.", nameof(arguments));
+            throw new ArgumentException("Название приложения должно содержать от 1 до 64 символов.", nameof(arguments));
 
         var matches = _catalog.Find(query.Trim(), MaxCandidates);
 
         if (matches.Count == 0)
-            throw new ArgumentException($"Application '{query.Trim()}' was not found.", nameof(arguments));
+            throw new ArgumentException($"Приложение «{query.Trim()}» не найдено.", nameof(arguments));
 
         var app = SelectMatch(query.Trim(), matches);
 
         if (string.IsNullOrWhiteSpace(app.Path) ||
             !Path.IsPathFullyQualified(app.Path) ||
             !AllowedExtensions.Contains(Path.GetExtension(app.Path), StringComparer.OrdinalIgnoreCase))
-            throw new ArgumentException("The application entry is not a valid launch target.", nameof(arguments));
+            throw new ArgumentException("Запись приложения не подходит для запуска.", nameof(arguments));
 
         return app;
     }
@@ -111,6 +119,6 @@ public sealed class OpenAppTool : SystemToolBase, IPreparedConfirmation
             return exact[0];
 
         var names = string.Join(", ", matches.Select(m => $"'{m.Name}'"));
-        throw new ArgumentException($"Several applications match '{query}': {names}. Specify the full name.");
+        throw new ArgumentException($"Найдено несколько приложений по запросу «{query}» ({names}). Уточните полное имя.");
     }
 }

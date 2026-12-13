@@ -6,4 +6,7 @@
   <ItemGroup>
     <ProjectReference Include="..\AnyaAssistant.Abstractions\AnyaAssistant.Abstractions.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="AngleSharp" Version="1.9.1" />
+  </ItemGroup>
 </Project>

@@ -23,12 +23,12 @@ public abstract class WebToolBase : ITool
         string arguments,
         CancellationToken cancellationToken = default);
 
-    protected static JsonDocument ParseArguments(string arguments)
+    protected JsonDocument ParseArguments(string arguments)
     {
         if (string.IsNullOrWhiteSpace(arguments))
-            throw new ArgumentException("Tool arguments cannot be empty.", nameof(arguments));
+            throw new ArgumentException("Укажите аргументы инструмента.", nameof(arguments));
 
-        return JsonDocument.Parse(arguments);
+        return AnyaAssistant.Abstractions.Tools.ToolArguments.Parse(arguments, ParametersJsonSchema);
     }
 
     protected static string GetRequiredString(JsonElement root, string name, int maxLength)

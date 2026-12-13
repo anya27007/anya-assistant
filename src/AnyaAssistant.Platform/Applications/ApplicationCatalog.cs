@@ -27,13 +27,20 @@ public sealed class ApplicationCatalog : IApplicationCatalog
         ArgumentNullException.ThrowIfNull(sources);
 
         _sources = sources.ToArray();
-        _cacheLifetime = cacheLifetime ?? TimeSpan.FromMinutes(10);
+        _cacheLifetime = cacheLifetime ?? TimeSpan.FromMinutes(1);
         _clock = clock ?? (() => DateTimeOffset.UtcNow);
     }
 
     /// <summary>Каталог для Windows: Program Files, ProgramData, «Пуск», реестр, системные программы.</summary>
     public static ApplicationCatalog CreateForWindows() =>
-        new(WindowsApplicationSources.CreateDefault());
+        CreateWarm();
+
+    private static ApplicationCatalog CreateWarm()
+    {
+        var catalog = new ApplicationCatalog(WindowsApplicationSources.CreateDefault());
+        _ = Task.Run(catalog.GetEntries);
+        return catalog;
+    }
 
     public IReadOnlyList<InstalledApplication> Find(string query, int maxResults = 5)
     {

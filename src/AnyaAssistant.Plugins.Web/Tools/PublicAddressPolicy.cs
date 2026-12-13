@@ -35,6 +35,7 @@ internal static class PublicAddressPolicy
                    !(a == 100 && b is >= 64 and <= 127) &&
                    !(a == 169 && b == 254) &&
                    !(a == 172 && b is >= 16 and <= 31) &&
+                   !(a == 192 && b == 88 && bytes[2] == 99) &&
                    !(a == 192 && b == 168) &&
                    !(a == 192 && b == 0) &&
                    !(a == 192 && b == 2) &&
@@ -45,7 +46,9 @@ internal static class PublicAddressPolicy
 
         if (address.AddressFamily == AddressFamily.InterNetworkV6)
         {
-            return (bytes[0] & 0xFE) != 0xFC &&
+            return (bytes[0] & 0xE0) == 0x20 &&
+                   !(bytes[0] == 0x20 && bytes[1] == 2) &&
+                   !(bytes[0] == 0x20 && bytes[1] == 1 && bytes[2] < 2) &&
                    !(bytes[0] == 0x20 && bytes[1] == 0x01 && bytes[2] == 0x0D && bytes[3] == 0xB8);
         }
 

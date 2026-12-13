@@ -25,11 +25,13 @@
     <PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="11.0.0" />
     <PackageReference Include="SharpConsoleUI" Version="2.11.1" />
     <!-- Прямая ссылка перекрывает уязвимую транзитивную версию из Configuration.Json. -->
-    <PackageReference Include="System.Text.Json" Version="11.0.1" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="AnyaAssistant.Cli.Tests" />
     <!-- Нужен NSubstitute/Castle для создания прокси internal-интерфейсов в тестах. -->
     <InternalsVisibleTo Include="DynamicProxyGenAssembly2" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="System.Text.Json" Version="11.0.1" />
   </ItemGroup>
 </Project>

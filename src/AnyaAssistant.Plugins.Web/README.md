@@ -5,7 +5,7 @@ Initial web tools:
 - `web.search` searches through a configured SearXNG-compatible JSON endpoint.
 - `web.fetch` retrieves public HTTPS text pages (1 MiB maximum).
 
-Both tools use `RiskLevel.Dangerous`, so the Agent permission flow requests confirmation before execution.
+Both tools use `RiskLevel.Moderate` and send requests automatically. Queries and addresses can leave the device. Network requests cannot be undone.
 
 ## Registration
 

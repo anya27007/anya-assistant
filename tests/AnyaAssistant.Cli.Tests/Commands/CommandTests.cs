@@ -15,9 +15,10 @@ using Microsoft.Extensions.Logging;
 
 namespace AnyaAssistant.Cli.Tests.Commands;
 
+[TestClass]
 public sealed class CommandTests
 {
-    [Fact]
+    [TestMethod]
     public async Task ToolsCommand_ListsRegisteredTools ()
     {
         AgentService agent = CreateAgent (new FakeTool ("test.tool", "Test tool"));
@@ -29,13 +30,13 @@ public sealed class CommandTests
             Context (output, error),
             CancellationToken.None);
 
-        Assert.Equal (0, code);
+        Assert.AreEqual (0, code);
         Assert.Contains ("test.tool", output.ToString ());
-        Assert.Equal (string.Empty, error.ToString ());
-        Assert.NotNull (command.JsonResult);
+        Assert.AreEqual (string.Empty, error.ToString ());
+        Assert.IsNotNull (command.JsonResult);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ToolCommand_SafeTool_ExecutesAndPrintsResult ()
     {
         AgentService agent = CreateAgent (new FakeTool ("test.tool", "Test tool"));
@@ -47,12 +48,12 @@ public sealed class CommandTests
             Context (output, error, "test.tool"),
             CancellationToken.None);
 
-        Assert.Equal (0, code);
+        Assert.AreEqual (0, code);
         Assert.Contains ("tool result", output.ToString ());
-        Assert.Equal (string.Empty, error.ToString ());
+        Assert.AreEqual (string.Empty, error.ToString ());
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ToolCommand_UnknownTool_ReturnsExecutionError ()
     {
         AgentService agent = CreateAgent ();
@@ -64,11 +65,11 @@ public sealed class CommandTests
             Context (output, error, "missing.tool"),
             CancellationToken.None);
 
-        Assert.Equal (1, code);
-        Assert.Contains ("not registered", error.ToString (), StringComparison.OrdinalIgnoreCase);
+        Assert.AreEqual (1, code);
+        Assert.Contains ("не зарегистрирован", error.ToString (), StringComparison.OrdinalIgnoreCase);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ConfigCommand_HidesSecrets ()
     {
         IConfiguration configuration = new ConfigurationBuilder ()
@@ -86,12 +87,12 @@ public sealed class CommandTests
             Context (output, new StringWriter ()),
             CancellationToken.None);
 
-        Assert.Equal (0, code);
+        Assert.AreEqual (0, code);
         Assert.Contains ("Brain:Provider = cloud", output.ToString ());
         Assert.DoesNotContain ("secret", output.ToString ());
     }
 
-    [Fact]
+    [TestMethod]
     public async Task WorkspaceCommand_PrintsConfiguredRoot ()
     {
         string root = Path.Combine (
@@ -116,8 +117,8 @@ public sealed class CommandTests
                 Context (output, new StringWriter ()),
                 CancellationToken.None);
 
-            Assert.Equal (0, code);
-            Assert.Equal (root, output.ToString ().Trim ());
+            Assert.AreEqual (0, code);
+            Assert.AreEqual (root, output.ToString ().Trim ());
         }
         finally
         {
@@ -125,7 +126,7 @@ public sealed class CommandTests
         }
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ToolCommand_DangerousTool_NonInteractive_IsDenied ()
     {
         FakeTool tool = new ("test.dangerous", "Dangerous tool", RiskLevel.Dangerous);
@@ -138,9 +139,9 @@ public sealed class CommandTests
             Context (output, error, "test.dangerous"),
             CancellationToken.None);
 
-        Assert.Equal (1, code);
-        Assert.Equal (0, tool.ExecutionCount);
-        Assert.Contains ("declined", error.ToString (), StringComparison.OrdinalIgnoreCase);
+        Assert.AreEqual (1, code);
+        Assert.AreEqual (0, tool.ExecutionCount);
+        Assert.Contains ("отклонил", error.ToString (), StringComparison.OrdinalIgnoreCase);
     }
 
     private static CliCommandContext Context (

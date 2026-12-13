@@ -8,7 +8,7 @@ public sealed class WriteFileTool : CodeToolBase
 
     public WriteFileTool(string workspaceRoot) : base(workspaceRoot) { }
 
-    public override string Name => "code.write_file";
+    public override string Name => AnyaAssistant.Abstractions.Tools.ToolNames.WriteFile;
     public override string Description => "Creates or updates a UTF-8 text file inside the configured project workspace.";
     public override RiskLevel RiskLevel => RiskLevel.Dangerous;
     public override string ParametersJsonSchema =>
@@ -22,16 +22,34 @@ public sealed class WriteFileTool : CodeToolBase
         var overwrite = GetBoolean(document.RootElement, "overwrite");
 
         if (content.Length > MaxContentCharacters)
-            throw new ArgumentException("Content exceeds the 1,000,000 character limit.");
+            throw new ArgumentException("Превышен предел в миллион символов.");
 
         if (File.Exists(path) && !overwrite)
-            throw new IOException("The file already exists. Set overwrite=true to replace it.");
+            throw new IOException("Файл уже существует. Для замены задайте overwrite=true.");
 
         var parent = Path.GetDirectoryName(path)
-            ?? throw new InvalidOperationException("Unable to determine the destination directory.");
-        Directory.CreateDirectory(parent);
+            ?? throw new InvalidOperationException("Не удалось определить каталог назначения.");
+        using var lease = PinDirectory(parent, create: true);
 
-        await File.WriteAllTextAsync(path, content, cancellationToken);
+        EnsureNoReparsePoint(parent);
+        var temporary = Path.Combine(parent, Path.GetRandomFileName());
+        var created = false;
+        try
+        {
+            await using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                created = true;
+                await output.WriteAsync(System.Text.Encoding.UTF8.GetBytes(content), cancellationToken);
+            }
+            cancellationToken.ThrowIfCancellationRequested();
+            EnsureNoReparsePoint(path);
+            File.Move(temporary, path, overwrite);
+        }
+        finally
+        {
+            EnsureNoReparsePoint(parent);
+            if (created) File.Delete(temporary);
+        }
         return ToJson(new
         {
             success = true,

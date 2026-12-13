@@ -13,6 +13,18 @@ namespace AnyaAssistant.Application.Agent;
 /// </summary>
 public sealed class AgentService
 {
+    private readonly IConversationStore? _store;
+    private readonly TimeProvider _clock;
+    private readonly object _pendingLock = new();
+
+    private void ExpirePending()
+    {
+        var now = _clock.GetUtcNow();
+        foreach (var pair in _pendingConfirmations)
+            if (pair.Value.Expires <= now)
+                _pendingConfirmations.TryRemove(pair.Key, out _);
+    }
+
     private readonly IBrain _brain;
     private readonly ToolRegistry _toolRegistry;
     private readonly IPermissionService _permissionService;
@@ -25,8 +37,10 @@ public sealed class AgentService
         IBrain brain,
         ToolRegistry toolRegistry,
         IPermissionService permissionService,
-        AgentOptions? options = null)
+        AgentOptions? options = null, IConversationStore? store = null, TimeProvider? clock = null)
     {
+        _store = store;
+        _clock = clock ?? TimeProvider.System;
         _brain = brain ?? throw new ArgumentNullException(nameof(brain));
         _toolRegistry = toolRegistry
             ?? throw new ArgumentNullException(nameof(toolRegistry));
@@ -72,14 +86,17 @@ public sealed class AgentService
             .ToArray();
 
         var results = new List<ToolCallResult>();
+        var approvals = new HashSet<(string, string)>();
         var previousCalls = new List<ToolCallRequest>();
         var toolResults = new List<ToolResultInfo>();
 
         var lastText = string.Empty;
+        var history = _store?.Recent() ?? [];
         var iterations = 0;
         var limitReached = false;
 
-        while (true)
+        var stop = false;
+        while (!stop)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -94,6 +111,7 @@ public sealed class AgentService
             var brainResponse = await _brain.ProcessAsync(
                 new BrainRequest
                 {
+                    History = history,
                     Message = message,
                     AvailableTools = availableTools,
                     PreviousToolCalls = previousCalls.ToArray(),
@@ -114,6 +132,13 @@ public sealed class AgentService
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
+                if (_toolRegistry.Get(toolCall.ToolName)?.RiskLevel is RiskLevel.Dangerous or RiskLevel.Critical
+                    && !approvals.Add((toolCall.ToolName, toolCall.Arguments)))
+                {
+                    lastText = "Повторный запрос того же действия остановлен.";
+                    stop = true;
+                    break;
+                }
                 var result = await ProcessToolCallAsync(
                     toolCall,
                     cancellationToken);
@@ -180,6 +205,11 @@ public sealed class AgentService
             }
         }
 
+        foreach (var call in results)
+            _store?.Audit(call.ToolName, call.Status.ToString());
+        if (!limitReached && results.All(r => r.Status != ToolCallStatus.PendingConfirmation))
+            _store?.Save(message, lastText);
+
         return new AgentResponse
         {
             BrainText = lastText,
@@ -225,6 +255,7 @@ public sealed class AgentService
         if (result.Status != ToolCallStatus.PendingConfirmation
             || confirmationHandler is null)
         {
+            _store?.Audit(result.ToolName, result.Status.ToString());
             return result;
         }
 
@@ -236,11 +267,13 @@ public sealed class AgentService
             result,
             cancellationToken);
 
-        return await ConfirmAsync (
+        var final = await ConfirmAsync (
             confirmationId,
             decision.Confirmed,
             decision.Explicit,
             cancellationToken);
+        _store?.Audit(final.ToolName, final.Status.ToString());
+        return final;
     }
 
     /// <summary>
@@ -256,6 +289,7 @@ public sealed class AgentService
     {
         cancellationToken.ThrowIfCancellationRequested();
 
+        ExpirePending();
         if (!_pendingConfirmations.TryGetValue(confirmationId, out var peeked))
         {
             return NotFoundConfirmation();
@@ -286,7 +320,7 @@ public sealed class AgentService
             {
                 ToolName = pending.Tool.Name,
                 Status = ToolCallStatus.Denied,
-                Reason = "The user declined the action."
+                Reason = "Пользователь отклонил действие."
             };
         }
 
@@ -298,7 +332,7 @@ public sealed class AgentService
             {
                 ToolName = pending.Tool.Name,
                 Status = ToolCallStatus.Denied,
-                Reason = "The registered tool has changed."
+                Reason = "Зарегистрированный инструмент изменился."
             };
         }
 
@@ -355,7 +389,7 @@ public sealed class AgentService
     private static ToolCallResult NotFoundConfirmation() => new()
     {
         Status = ToolCallStatus.NotFound,
-        Reason = "Confirmation request was not found or was already used."
+        Reason = "Подтверждение не найдено, уже использовано или просрочено."
     };
 
     private static ToolResultInfo ToResultInfo(ToolCallResult result) => new()
@@ -379,7 +413,7 @@ public sealed class AgentService
             {
                 ToolName = toolCall.ToolName,
                 Status = ToolCallStatus.NotFound,
-                Reason = "The requested tool is not registered."
+                Reason = "Инструмент не зарегистрирован."
             };
         }
 
@@ -461,16 +495,23 @@ public sealed class AgentService
 
         var confirmationId = Guid.NewGuid();
 
-        _pendingConfirmations.TryAdd(
-            confirmationId,
-            new PendingConfirmation
-            {
-                Tool = tool,
-                Arguments = arguments,
-                Prompt = prompt,
-                RequiresExplicit = requiresExplicit,
-                PreparedAction = preparedAction
-            });
+        lock (_pendingLock)
+        {
+            ExpirePending();
+            if (_pendingConfirmations.Count >= 128)
+                throw new InvalidOperationException("Слишком много ожидающих подтверждений.");
+            _pendingConfirmations.TryAdd(
+                confirmationId,
+                new PendingConfirmation
+                {
+                    Expires = _clock.GetUtcNow().AddMinutes(5),
+                    Tool = tool,
+                    Arguments = arguments,
+                    Prompt = prompt,
+                    RequiresExplicit = requiresExplicit,
+                    PreparedAction = preparedAction
+                });
+        }
 
         return new ToolCallResult
         {

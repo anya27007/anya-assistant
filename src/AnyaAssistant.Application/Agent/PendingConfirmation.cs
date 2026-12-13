@@ -4,6 +4,7 @@ namespace AnyaAssistant.Application.Agent;
 
 internal sealed class PendingConfirmation
 {
+    public required DateTimeOffset Expires { get; init; }
     public required ITool Tool { get; init; }
 
     public required string Arguments { get; init; }

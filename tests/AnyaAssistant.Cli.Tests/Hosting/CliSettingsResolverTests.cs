@@ -8,9 +8,10 @@ using Microsoft.Extensions.Logging;
 
 namespace AnyaAssistant.Cli.Tests.Hosting;
 
+[TestClass]
 public sealed class CliSettingsResolverTests
 {
-    [Fact]
+    [TestMethod]
     public void Resolve_ArgumentOverridesConfiguration ()
     {
         CliOptions options = new () { DataDirectory = "from-argument" };
@@ -20,10 +21,10 @@ public sealed class CliSettingsResolverTests
             BuildConfiguration (("DataDirectory", "from-config")),
             outputRedirected: false);
 
-        Assert.Equal ("from-argument", settings.DataDirectory);
+        Assert.AreEqual ("from-argument", settings.DataDirectory);
     }
 
-    [Fact]
+    [TestMethod]
     public void Resolve_EnvironmentOverridesAppSettings ()
     {
         string? previous = Environment.GetEnvironmentVariable ("ANYA_DataDirectory");
@@ -45,7 +46,7 @@ public sealed class CliSettingsResolverTests
                 configuration,
                 outputRedirected: false);
 
-            Assert.Equal ("from-environment", settings.DataDirectory);
+            Assert.AreEqual ("from-environment", settings.DataDirectory);
         }
         finally
         {
@@ -53,7 +54,7 @@ public sealed class CliSettingsResolverTests
         }
     }
 
-    [Fact]
+    [TestMethod]
     public void Resolve_ConfigurationOverridesDefault ()
     {
         CliSettings settings = CliSettingsResolver.Resolve (
@@ -61,10 +62,10 @@ public sealed class CliSettingsResolverTests
             BuildConfiguration (("DataDirectory", "from-config")),
             outputRedirected: false);
 
-        Assert.Equal ("from-config", settings.DataDirectory);
+        Assert.AreEqual ("from-config", settings.DataDirectory);
     }
 
-    [Fact]
+    [TestMethod]
     public void Resolve_DefaultUsedWhenNothingConfigured ()
     {
         CliSettings settings = CliSettingsResolver.Resolve (
@@ -75,7 +76,7 @@ public sealed class CliSettingsResolverTests
         Assert.Contains ("AnyaAssistant", settings.DataDirectory);
     }
 
-    [Fact]
+    [TestMethod]
     public void Resolve_LogLevelArgumentOverridesConfiguration ()
     {
         CliOptions options = new () { RequestedLogLevel = "warn" };
@@ -85,15 +86,15 @@ public sealed class CliSettingsResolverTests
             BuildConfiguration (("LogLevel", "error")),
             outputRedirected: false);
 
-        Assert.Equal (LogLevel.Warning, settings.LogLevel);
+        Assert.AreEqual (LogLevel.Warning, settings.LogLevel);
     }
 
-    [Theory]
-    [InlineData ("trace", LogLevel.Trace)]
-    [InlineData ("debug", LogLevel.Debug)]
-    [InlineData ("info", LogLevel.Information)]
-    [InlineData ("warn", LogLevel.Warning)]
-    [InlineData ("error", LogLevel.Error)]
+    [TestMethod]
+    [DataRow ("trace", LogLevel.Trace)]
+    [DataRow ("debug", LogLevel.Debug)]
+    [DataRow ("info", LogLevel.Information)]
+    [DataRow ("warn", LogLevel.Warning)]
+    [DataRow ("error", LogLevel.Error)]
     public void Resolve_LogLevelNamesAreMapped (string value, LogLevel expected)
     {
         CliSettings settings = CliSettingsResolver.Resolve (
@@ -101,10 +102,10 @@ public sealed class CliSettingsResolverTests
             BuildConfiguration (("LogLevel", value)),
             outputRedirected: false);
 
-        Assert.Equal (expected, settings.LogLevel);
+        Assert.AreEqual (expected, settings.LogLevel);
     }
 
-    [Fact]
+    [TestMethod]
     public void Resolve_RedirectedOutputDisablesColor ()
     {
         CliSettings settings = CliSettingsResolver.Resolve (
@@ -112,10 +113,10 @@ public sealed class CliSettingsResolverTests
             BuildConfiguration (),
             outputRedirected: true);
 
-        Assert.False (settings.UseColor);
+        Assert.IsFalse (settings.UseColor);
     }
 
-    [Fact]
+    [TestMethod]
     public void Resolve_NoColorOptionDisablesColor ()
     {
         CliOptions options = new () { NoColor = true };
@@ -125,10 +126,10 @@ public sealed class CliSettingsResolverTests
             BuildConfiguration (),
             outputRedirected: false);
 
-        Assert.False (settings.UseColor);
+        Assert.IsFalse (settings.UseColor);
     }
 
-    [Fact]
+    [TestMethod]
     public void Resolve_NoColorEnvironmentDisablesColor ()
     {
         string? previous = Environment.GetEnvironmentVariable ("NO_COLOR");
@@ -142,7 +143,7 @@ public sealed class CliSettingsResolverTests
                 BuildConfiguration (),
                 outputRedirected: false);
 
-            Assert.False (settings.UseColor);
+            Assert.IsFalse (settings.UseColor);
         }
         finally
         {
@@ -150,7 +151,7 @@ public sealed class CliSettingsResolverTests
         }
     }
 
-    [Fact]
+    [TestMethod]
     public void Resolve_ColorEnabledByDefault ()
     {
         string? previous = Environment.GetEnvironmentVariable ("NO_COLOR");
@@ -164,7 +165,7 @@ public sealed class CliSettingsResolverTests
                 BuildConfiguration (),
                 outputRedirected: false);
 
-            Assert.True (settings.UseColor);
+            Assert.IsTrue (settings.UseColor);
         }
         finally
         {
@@ -172,7 +173,7 @@ public sealed class CliSettingsResolverTests
         }
     }
 
-    [Fact]
+    [TestMethod]
     public void Resolve_ConfigurationJsonEnablesJson ()
     {
         CliSettings settings = CliSettingsResolver.Resolve (
@@ -180,10 +181,10 @@ public sealed class CliSettingsResolverTests
             BuildConfiguration (("Json", "true")),
             outputRedirected: false);
 
-        Assert.True (settings.Json);
+        Assert.IsTrue (settings.Json);
     }
 
-    [Fact]
+    [TestMethod]
     public void Resolve_InvalidConfiguredLogLevelThrows ()
     {
         InvalidOperationException exception = Assert.Throws<InvalidOperationException> (

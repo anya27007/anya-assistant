@@ -17,4 +17,10 @@
   <ItemGroup>
     <PackageReference Include="Photino.NET" Version="4.0.16" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\AnyaAssistant.Brains\AnyaAssistant.Brains.csproj" />
+    <ProjectReference Include="..\AnyaAssistant.Infrastructure\AnyaAssistant.Infrastructure.csproj" />
+    <ProjectReference Include="..\AnyaAssistant.Platform\AnyaAssistant.Platform.csproj" />
+    <ProjectReference Include="..\AnyaAssistant.Plugins.System\AnyaAssistant.Plugins.System.csproj" />
+  </ItemGroup>
 </Project>

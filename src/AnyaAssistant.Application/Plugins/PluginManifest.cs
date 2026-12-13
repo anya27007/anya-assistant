@@ -11,6 +11,8 @@ public sealed class PluginManifest
     /// <summary>Отображаемое имя плагина.</summary>
     public string Name { get; init; } = string.Empty;
 
+    public int ApiVersion { get; init; } = 1;
+
     /// <summary>Версия плагина в свободной форме.</summary>
     public string Version { get; init; } = string.Empty;
 

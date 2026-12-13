@@ -1,3 +1,4 @@
+using AngleSharp.Dom;
 using System.Net;
 using System.Net.Sockets;
 using AnyaAssistant.Abstractions.Enums;
@@ -22,9 +23,9 @@ public sealed class WebFetchTool : WebToolBase
     /// </summary>
     public WebFetchTool(HttpClient httpClient)
         : base(
-            "web.fetch",
+            AnyaAssistant.Abstractions.Tools.ToolNames.WebFetch,
             "Fetch a public HTTPS page and return its text content (maximum 1 MiB).",
-            RiskLevel.Dangerous,
+            RiskLevel.Moderate,
             """{"type":"object","properties":{"url":{"type":"string","maxLength":2048}},"required":["url"],"additionalProperties":false}""")
     {
         _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
@@ -42,10 +43,10 @@ public sealed class WebFetchTool : WebToolBase
             !string.IsNullOrEmpty(uri.UserInfo) ||
             uri.Port != 443)
         {
-            throw new ArgumentException("Only public HTTPS URLs on the standard port are allowed.");
+            throw new ArgumentException("Разрешены только общедоступные HTTPS-адреса со стандартным портом.");
         }
 
-        await EnsurePublicHostAsync(uri.Host, cancellationToken);
+        await EnsurePublicHostAsync(uri.IdnHost, cancellationToken);
 
         using var request = new HttpRequestMessage(HttpMethod.Get, uri);
         using var response = await _httpClient.SendAsync(
@@ -54,12 +55,12 @@ public sealed class WebFetchTool : WebToolBase
             cancellationToken);
 
         if ((int)response.StatusCode is >= 300 and < 400)
-            throw new HttpRequestException("Redirect responses are not followed by this tool.");
+            throw new HttpRequestException("Инструмент не переходит по перенаправлениям.");
 
         // Клиент мог пройти редирект сам. Тогда адрес ответа не совпадает с запрошенным.
         var finalUri = response.RequestMessage?.RequestUri;
         if (finalUri is not null && finalUri != uri)
-            throw new HttpRequestException("The HttpClient followed a redirect. Automatic redirects must be disabled.");
+            throw new HttpRequestException("Клиент HTTP перешёл по перенаправлению. Отключите автоматические перенаправления.");
 
         response.EnsureSuccessStatusCode();
 
@@ -70,11 +71,11 @@ public sealed class WebFetchTool : WebToolBase
             mediaType != "application/xml" &&
             mediaType != "application/xhtml+xml")
         {
-            throw new InvalidDataException("The response is not a supported text content type.");
+            throw new InvalidDataException("Текстовый формат ответа не поддерживается.");
         }
 
         if (response.Content.Headers.ContentLength is > MaxResponseBytes)
-            throw new InvalidDataException("The response exceeds the 1 MiB limit.");
+            throw new InvalidDataException("Размер ответа превышает 1 МиБ.");
 
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
         using var buffer = new MemoryStream();
@@ -87,14 +88,24 @@ public sealed class WebFetchTool : WebToolBase
                 break;
 
             if (buffer.Length + read > MaxResponseBytes)
-                throw new InvalidDataException("The response exceeds the 1 MiB limit.");
+                throw new InvalidDataException("Размер ответа превышает 1 МиБ.");
 
             await buffer.WriteAsync(chunk.AsMemory(0, read), cancellationToken);
         }
 
         var charset = response.Content.Headers.ContentType?.CharSet;
+        System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
         var encoding = TryGetEncoding(charset);
-        return encoding.GetString(buffer.ToArray());
+        var body = encoding.GetString(buffer.ToArray());
+        if (mediaType?.ToLowerInvariant() is not ("text/html" or "application/xhtml+xml"))
+            return body;
+
+        using var page = new AngleSharp.Html.Parser.HtmlParser().ParseDocument(body);
+        foreach (var node in page.QuerySelectorAll("script,style,noscript,template,iframe,svg,[hidden]"))
+            node.Remove();
+        foreach (var node in page.QuerySelectorAll("p,br,li,div,h1,h2,h3,tr"))
+            node.After(page.CreateTextNode(" "));
+        return System.Text.RegularExpressions.Regex.Replace(page.Body?.TextContent ?? "", @"\s+", " ").Trim();
     }
 
     private static async Task EnsurePublicHostAsync(string host, CancellationToken cancellationToken)
@@ -104,13 +115,13 @@ public sealed class WebFetchTool : WebToolBase
             host.EndsWith(".local", StringComparison.OrdinalIgnoreCase) ||
             host.EndsWith(".internal", StringComparison.OrdinalIgnoreCase))
         {
-            throw new ArgumentException("Local and internal hostnames are not allowed.");
+            throw new ArgumentException("Локальные и внутренние имена узлов запрещены.");
         }
 
         if (IPAddress.TryParse(host, out var literal))
         {
             if (!PublicAddressPolicy.IsPublic(literal))
-                throw new ArgumentException("Private or reserved IP addresses are not allowed.");
+                throw new ArgumentException("Частные и зарезервированные адреса запрещены.");
             return;
         }
 
@@ -121,11 +132,11 @@ public sealed class WebFetchTool : WebToolBase
         }
         catch (SocketException exception)
         {
-            throw new HttpRequestException("The host could not be resolved.", exception);
+            throw new HttpRequestException("Не удалось определить адрес узла.", exception);
         }
 
         if (addresses.Length == 0 || addresses.Any(address => !PublicAddressPolicy.IsPublic(address)))
-            throw new ArgumentException("The host resolves to a private or reserved IP address.");
+            throw new ArgumentException("Имя узла указывает на частный или зарезервированный адрес.");
     }
 
     private static System.Text.Encoding TryGetEncoding(string? charset)

@@ -6,10 +6,10 @@ using AnyaAssistant.Application.Tools;
 using AnyaAssistant.Brains.CommandOnly;
 using AnyaAssistant.Platform.Applications;
 using AnyaAssistant.Plugins.System.Tools;
-using Xunit;
 
 namespace AnyaAssistant.Cli.Tests;
 
+[TestClass]
 public sealed class TextCommandTests : IDisposable
 {
     private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory();
@@ -33,7 +33,7 @@ public sealed class TextCommandTests : IDisposable
         _agent = new AgentService(new CommandOnlyBrain(), registry, new PermissionService(new RiskClassifier()));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task EachLaunchRequiresItsOwnDecision()
     {
         var prompts = new List<string>();
@@ -41,63 +41,63 @@ public sealed class TextCommandTests : IDisposable
             "Открой мне чаджбд и ещё калькулятор, запусти «Фото и видео» и покажи время!",
             (pending, _) =>
             {
-                Assert.Equal(prompts.Count, _launcher.Paths.Count);
+                Assert.AreEqual(prompts.Count, _launcher.Paths.Count);
                 prompts.Add(pending.ConfirmationPrompt);
                 return ValueTask.FromResult(new AgentConfirmation(true));
             });
 
-        Assert.False(result.IterationLimitReached);
-        Assert.Equal(4, result.ToolCalls.Count);
-        Assert.All(result.ToolCalls, call => Assert.Equal(ToolCallStatus.Executed, call.Status));
-        Assert.Equal(3, prompts.Count);
+        Assert.IsFalse(result.IterationLimitReached);
+        Assert.AreEqual(4, result.ToolCalls.Count);
+        Assert.IsTrue(result.ToolCalls.All(call => call.Status == ToolCallStatus.Executed));
+        Assert.AreEqual(3, prompts.Count);
         Assert.Contains("ChatGPT", prompts[0]);
         Assert.Contains("Calculator", prompts[1]);
         Assert.Contains("Фото и видео", prompts[2]);
-        Assert.Equal(new[] { "ChatGPT.exe", "Calculator.exe", "Фото и видео.exe" },
-            _launcher.Paths.Select(path => Path.GetFileName(path)));
+        CollectionAssert.AreEqual(new[] { "ChatGPT.exe", "Calculator.exe", "Фото и видео.exe" },
+            _launcher.Paths.Select(path => Path.GetFileName(path)).ToArray());
         Assert.Contains("Местное время", result.BrainText);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task DenialStopsRemainingCommands()
     {
         var result = await _agent.ProcessAsync("запусти чат гпт и калькулятор и покажи время",
             (_, _) => ValueTask.FromResult(new AgentConfirmation(_launcher.Paths.Count == 0)));
 
-        Assert.Single(_launcher.Paths);
-        Assert.Equal(2, result.ToolCalls.Count);
-        Assert.Equal(ToolCallStatus.Denied, result.ToolCalls[1].Status);
+        Assert.HasCount(1, _launcher.Paths);
+        Assert.AreEqual(2, result.ToolCalls.Count);
+        Assert.AreEqual(ToolCallStatus.Denied, result.ToolCalls[1].Status);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task MissingApplicationStopsBeforeNextLaunch()
     {
         var result = await _agent.ProcessAsync("открой неизвестное и калькулятор");
-        Assert.Equal(ToolCallStatus.Failed, Assert.Single(result.ToolCalls).Status);
-        Assert.Empty(_launcher.Paths);
+        Assert.AreEqual(ToolCallStatus.Failed, result.ToolCalls.Single().Status);
+        Assert.IsEmpty(_launcher.Paths);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task WithoutHandlerOnlyFirstConfirmationIsRequested()
     {
         var result = await _agent.ProcessAsync("Launch ChatGPT and Calculator");
-        Assert.Equal(ToolCallStatus.PendingConfirmation, Assert.Single(result.ToolCalls).Status);
-        Assert.Empty(_launcher.Paths);
+        Assert.AreEqual(ToolCallStatus.PendingConfirmation, result.ToolCalls.Single().Status);
+        Assert.IsEmpty(_launcher.Paths);
     }
 
-    [Theory]
-    [InlineData("открой мне чаджбд и ещё чё то")]
-    [InlineData("открой чатгпт и")]
-    [InlineData("открой чатгпт, и ещё")]
-    [InlineData("открой чатгпт и еще че то")]
-    [InlineData("открой чатгпт и запусти")]
-    [InlineData("открой «Фото и видео")]
-    [InlineData("открой a, b, c, d, e")]
-    [InlineData("открой чатгпт и покажи время и калькулятор")]
+    [TestMethod]
+    [DataRow("открой мне чаджбд и ещё чё то")]
+    [DataRow("открой чатгпт и")]
+    [DataRow("открой чатгпт, и ещё")]
+    [DataRow("открой чатгпт и еще че то")]
+    [DataRow("открой чатгпт и запусти")]
+    [DataRow("открой «Фото и видео")]
+    [DataRow("открой a, b, c, d, e")]
+    [DataRow("открой чатгпт и покажи время и калькулятор")]
     public async Task IncompleteOrExcessiveCommandsRequestClarification(string message)
     {
         var response = await new CommandOnlyBrain().ProcessAsync(new BrainRequest { Message = message });
-        Assert.Empty(response.ToolCalls);
+        Assert.IsEmpty(response.ToolCalls);
         Assert.Contains("Уточни", response.Text);
     }
 

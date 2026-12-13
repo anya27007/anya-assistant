@@ -7,7 +7,7 @@ public sealed class ListProcessesTool : SystemToolBase
 {
     private const int MaximumProcesses = 100;
 
-    public override string Name => "system.list_processes";
+    public override string Name => AnyaAssistant.Abstractions.Tools.ToolNames.ListProcesses;
     public override string Description => "Returns names and process identifiers for a limited number of running processes.";
     public override RiskLevel RiskLevel => RiskLevel.Safe;
     public override string ParametersJsonSchema => """{"type":"object","properties":{"maxResults":{"type":"integer","minimum":1,"maximum":100,"default":50}},"additionalProperties":false}""";
@@ -23,7 +23,7 @@ public sealed class ListProcessesTool : SystemToolBase
             if (value.ValueKind != global::System.Text.Json.JsonValueKind.Number ||
                 !value.TryGetInt32(out maxResults) ||
                 maxResults is < 1 or > MaximumProcesses)
-                throw new ArgumentException("maxResults must be an integer from 1 to 100.", nameof(arguments));
+                throw new ArgumentException("Укажите целое число maxResults от 1 до 100.", nameof(arguments));
         }
 
         var processes = new List<object>();

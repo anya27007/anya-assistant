@@ -15,7 +15,7 @@ public sealed class SearchFilesTool : CodeToolBase
 
     public SearchFilesTool(string workspaceRoot) : base(workspaceRoot) { }
 
-    public override string Name => "code.search_files";
+    public override string Name => AnyaAssistant.Abstractions.Tools.ToolNames.SearchFiles;
     public override string Description => "Searches text files in the configured project workspace.";
     public override RiskLevel RiskLevel => RiskLevel.Safe;
     public override string ParametersJsonSchema =>
@@ -26,44 +26,45 @@ public sealed class SearchFilesTool : CodeToolBase
         using var document = ParseArguments(arguments);
         var query = GetString(document.RootElement, "query");
         if (string.IsNullOrWhiteSpace(query))
-            throw new ArgumentException("Search query cannot be empty.");
+            throw new ArgumentException("Введите поисковый запрос.");
 
         var relativeDirectory = GetString(document.RootElement, "path", string.Empty);
         var directory = ResolvePath(relativeDirectory, allowWorkspaceRoot: true);
         if (!Directory.Exists(directory))
-            throw new DirectoryNotFoundException("The requested directory does not exist.");
+            throw new DirectoryNotFoundException("Каталог не найден.");
 
         var pattern = GetString(document.RootElement, "filePattern", "*");
+        if (pattern.IndexOfAny(['/', '\\', ':']) >= 0)
+            throw new ArgumentException("Маска должна содержать только имя файла.");
         var maxResults = Math.Clamp(GetInt32(document.RootElement, "maxResults", 50), 1, MaxResults);
         var matches = new List<object>();
 
-        foreach (var file in Directory.EnumerateFiles(directory, pattern, SearchOption.AllDirectories))
+        foreach (var file in Walk(directory, true, cancellationToken))
         {
             cancellationToken.ThrowIfCancellationRequested();
 
             var relative = Path.GetRelativePath(directory, file);
-            if (relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-                .Any(part => part is ".git" or "bin" or "obj"))
+            if (!System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(pattern, Path.GetFileName(file))
+                || Directory.Exists(file) || !TextExtensions.Contains(Path.GetExtension(file)))
                 continue;
 
-            if (!TextExtensions.Contains(Path.GetExtension(file)))
+            using var stream = OpenVerified(file);
+            if (stream.Length > MaxFileBytes)
                 continue;
 
-            var info = new FileInfo(file);
-            if (info.Length > MaxFileBytes)
-                continue;
-
-            var lines = await File.ReadAllLinesAsync(file, cancellationToken);
-            for (var index = 0; index < lines.Length; index++)
+            using var reader = new StreamReader(stream);
+            var index = 0;
+            while (await reader.ReadLineAsync(cancellationToken) is { } line)
             {
-                if (!lines[index].Contains(query, StringComparison.OrdinalIgnoreCase))
+                index++;
+                if (!line.Contains(query, StringComparison.OrdinalIgnoreCase))
                     continue;
 
                 matches.Add(new
                 {
                     path = relative.Replace('\\', '/'),
-                    line = index + 1,
-                    text = lines[index].Length > 500 ? lines[index][..500] : lines[index]
+                    line = index,
+                    text = line.Length > 500 ? line[..500] : line
                 });
 
                 if (matches.Count >= maxResults)

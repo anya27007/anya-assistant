@@ -1,3 +1,5 @@
+using AnyaAssistant.Infrastructure.Persistence;
+using AnyaAssistant.Infrastructure.Security;
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using AnyaAssistant.Abstractions.Interfaces;
@@ -46,6 +48,9 @@ internal static class ServiceRegistration
 
         services.AddSingleton<IConfiguration> (configuration);
         services.AddSingleton (settings);
+        services.AddSingleton<ISecretStore, WindowsSecretStore> ();
+        services.AddSingleton<IConversationStore> (new ConversationStore (
+            settings.DataDirectory, configuration["Session:Name"]));
 
         services.AddLogging (builder => builder
             .AddProvider (new StderrLoggerProvider ())
@@ -56,12 +61,12 @@ internal static class ServiceRegistration
 
         services.AddSingleton<IChatBackend, ApplicationChatBackend> ();
 
-        services.AddSingleton<ICliCommand, AskCommand> ();
-        services.AddSingleton<ICliCommand, ToolsCommand> ();
-        services.AddSingleton<ICliCommand, ToolCommand> ();
-        services.AddSingleton<ICliCommand, ConfigCommand> ();
-        services.AddSingleton<ICliCommand, WorkspaceCommand> ();
-        services.AddSingleton<ICliCommand, StatusCommand> ();
+        services.AddTransient<ICliCommand, AskCommand> ();
+        services.AddTransient<ICliCommand, ToolsCommand> ();
+        services.AddTransient<ICliCommand, ToolCommand> ();
+        services.AddTransient<ICliCommand, ConfigCommand> ();
+        services.AddTransient<ICliCommand, WorkspaceCommand> ();
+        services.AddTransient<ICliCommand, StatusCommand> ();
 
         services.AddSingleton<IChatCommand, ClearCommand> ();
         services.AddSingleton<IChatCommand, CloseCommand> ();
@@ -73,11 +78,11 @@ internal static class ServiceRegistration
         services.AddSingleton (provider => new ChatCommandRegistry (
             provider.GetServices<IChatCommand> ()));
 
-        services.AddSingleton (provider => new CliCommandRouter (
+        services.AddTransient (provider => new CliCommandRouter (
             provider.GetServices<ICliCommand> ()));
 
         services.AddSingleton<InteractiveChatRunner> ();
-        services.AddSingleton<CliApplication> ();
+        services.AddTransient<CliApplication> ();
 
         ServiceProvider provider = services.BuildServiceProvider (new ServiceProviderOptions
         {
@@ -96,7 +101,7 @@ internal static class ServiceRegistration
         ServiceCollection services,
         IConfiguration configuration)
     {
-        services.AddSingleton (_ => new HttpClient
+        services.AddSingleton (_ => new HttpClient (new HttpClientHandler { AllowAutoRedirect = false })
         {
             Timeout = TimeSpan.FromSeconds (100)
         });
@@ -109,7 +114,7 @@ internal static class ServiceRegistration
         services.AddSingleton<ITool, GetSystemInfoTool> ();
         services.AddSingleton<ITool, ListProcessesTool> ();
         services.AddSingleton<ITool, OpenAppTool> ();
-        services.AddSingleton<ITool, WebFetchTool> ();
+        services.AddSingleton<ITool> (_ => new WebFetchTool ());
 
         WorkspaceManager workspaceManager = new ();
         string workspaceRoot = WorkspaceResolver.Resolve (configuration, workspaceManager);
@@ -223,13 +228,18 @@ internal static class ServiceRegistration
         if (mode.Equals ("cloud", StringComparison.OrdinalIgnoreCase))
         {
             string model = RequireSetting (configuration, "Brain:Cloud:Model");
-            string apiKey = RequireSetting (configuration, "Brain:Cloud:ApiKey");
+
 
             Uri endpoint = ParseEndpoint (
                 configuration["Brain:Cloud:Endpoint"] ?? "https://api.openai.com/v1/chat/completions",
                 "Brain:Cloud:Endpoint")
                 ?? throw new InvalidOperationException ("Brain:Cloud:Endpoint не задан.");
 
+            if (endpoint.Scheme != Uri.UriSchemeHttps || !string.IsNullOrEmpty(endpoint.UserInfo))
+                throw new InvalidOperationException ("Для облачной модели нужен HTTPS.");
+            string apiKey = provider.GetRequiredService<ISecretStore> ().Read ("AnyaAssistant/" + endpoint.Authority)
+                ?? Environment.GetEnvironmentVariable ("ANYA_Brain__Cloud__ApiKey")
+                ?? throw new InvalidOperationException ("Добавьте ключ в диспетчер учётных данных Windows.");
             return new CloudOpenAiCompatibleBrain (httpClient, endpoint, model, apiKey);
         }
 
@@ -307,7 +317,7 @@ internal static class ServiceRegistration
             bool optional = string.IsNullOrWhiteSpace (configPath);
 
             builder.AddJsonFile (
-                optional ? "appsettings.json" : configPath!,
+                optional ? "appsettings.json" : Path.GetFullPath (configPath!),
                 optional: optional,
                 reloadOnChange: false);
         }

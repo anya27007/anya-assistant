@@ -41,7 +41,7 @@ public static class SafeHttpClientFactory
 
         if (addresses.Length == 0 || addresses.Any(address => !PublicAddressPolicy.IsPublic(address)))
         {
-            throw new HttpRequestException("The host resolves to a private or reserved IP address.");
+            throw new HttpRequestException("Имя узла указывает на частный или зарезервированный адрес.");
         }
 
         var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };

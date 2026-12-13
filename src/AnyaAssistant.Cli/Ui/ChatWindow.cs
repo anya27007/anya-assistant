@@ -283,11 +283,20 @@ internal sealed class ChatWindow : IChatCommandHost
         _windowSystem.Shutdown(0);
     }
 
+    internal static bool KeepDraft(bool sending, bool confirming) => sending && !confirming;
+
     private void HandleEntered(string rawText)
     {
         string text = rawText.Trim();
         if (text.Length == 0)
             return;
+
+        if (KeepDraft(_isSending, _confirmation is not null))
+        {
+            _input.SetInput(rawText);
+            SetHint("Дождитесь ответа. Введённый текст сохранён.");
+            return;
+        }
 
         if (_confirmation is not null)
         {
@@ -365,8 +374,8 @@ internal sealed class ChatWindow : IChatCommandHost
 
         try
         {
-            ChatReply reply = await _backend
-                .SendAsync(text, RequestConfirmationAsync, cts.Token)
+            ChatReply reply = await Task.Run(async () =>
+                await _backend.SendAsync(text, RequestConfirmationAsync, cts.Token), cts.Token)
                 .ConfigureAwait(false);
 
             await OnUiAsync(() =>
@@ -694,6 +703,8 @@ internal sealed class ChatWindow : IChatCommandHost
         // Пользовательский текст не должен интерпретироваться как markup.
         string content = MarkupParser.Escape(text);
 
+        if (_history.MessageIds.Count() >= MaxEntries)
+            _history.RemoveMessage(_history.MessageIds.First());
         _history.AddMessage(role, content);
     }
 

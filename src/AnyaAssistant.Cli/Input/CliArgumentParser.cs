@@ -75,6 +75,11 @@ internal sealed class CliArgumentParser
 
                 if (descriptor is null)
                 {
+                    if (positional.Count > 0 && positional[0] == "ask" && !token.StartsWith ("--"))
+                    {
+                        positional.Add (token);
+                        continue;
+                    }
                     firstError ??= $"Неизвестная опция: {token}. См. --help.";
                     continue;
                 }

@@ -131,10 +131,9 @@ public sealed class SystemToolsTests
                 new FakeCatalog(new InstalledApplication("Editor", expectedPath, "Test")),
                 launcher);
 
-            // Схема не принимает параметров, кроме application; путь из аргументов не используется.
-            await tool.ExecuteAsync("""{"application":"editor","path":"C:\\evil.exe"}""");
-
-            Assert.AreEqual(expectedPath, launcher.LaunchedPath);
+            await Assert.ThrowsAsync<ArgumentException>(() =>
+                tool.ExecuteAsync("""{"application":"editor","path":"C:\\evil.exe"}"""));
+            Assert.IsNull(launcher.LaunchedPath);
         }
         finally
         {

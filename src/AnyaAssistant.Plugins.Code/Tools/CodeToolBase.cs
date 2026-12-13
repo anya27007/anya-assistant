@@ -15,12 +15,12 @@ public abstract class CodeToolBase : ITool
     protected CodeToolBase(string workspaceRoot)
     {
         if (string.IsNullOrWhiteSpace(workspaceRoot))
-            throw new ArgumentException("Workspace root cannot be empty.", nameof(workspaceRoot));
+            throw new ArgumentException("Укажите корень рабочей области.", nameof(workspaceRoot));
 
         _workspaceRoot = Path.GetFullPath(workspaceRoot);
 
         if (!Directory.Exists(_workspaceRoot))
-            throw new DirectoryNotFoundException("The workspace root does not exist. Create it through the workspace manager.");
+            throw new DirectoryNotFoundException("Каталог рабочей области не существует. Создайте его через менеджер рабочих областей.");
     }
 
     public abstract string Name { get; }
@@ -37,13 +37,16 @@ public abstract class CodeToolBase : ITool
         if (string.IsNullOrWhiteSpace(relativePath))
         {
             if (allowWorkspaceRoot)
+            {
+                EnsureNoReparsePoint(_workspaceRoot);
                 return _workspaceRoot;
+            }
 
-            throw new ArgumentException("A relative path is required.");
+            throw new ArgumentException("Укажите относительный путь.");
         }
 
-        if (Path.IsPathRooted(relativePath))
-            throw new UnauthorizedAccessException("Only paths relative to the workspace are allowed.");
+        if (Path.IsPathRooted(relativePath) || relativePath.Contains(':'))
+            throw new UnauthorizedAccessException("Укажите путь относительно рабочей области.");
 
         var fullPath = Path.GetFullPath(Path.Combine(_workspaceRoot, relativePath));
         var comparison = OperatingSystem.IsWindows()
@@ -55,18 +58,18 @@ public abstract class CodeToolBase : ITool
 
         if (!fullPath.Equals(_workspaceRoot, comparison) &&
             !fullPath.StartsWith(rootWithSeparator, comparison))
-            throw new UnauthorizedAccessException("The path is outside the workspace.");
+            throw new UnauthorizedAccessException("Путь находится вне рабочей области.");
 
         EnsureNoReparsePoint(fullPath);
         return fullPath;
     }
 
-    protected static JsonDocument ParseArguments(string arguments)
+    protected JsonDocument ParseArguments(string arguments)
     {
         if (string.IsNullOrWhiteSpace(arguments))
-            throw new ArgumentException("Arguments must be a JSON object.");
+            throw new ArgumentException("Аргументы должны быть объектом JSON.");
 
-        return JsonDocument.Parse(arguments);
+        return AnyaAssistant.Abstractions.Tools.ToolArguments.Parse(arguments, ParametersJsonSchema);
     }
 
     protected static string GetString(JsonElement element, string name, string? defaultValue = null)
@@ -76,11 +79,11 @@ public abstract class CodeToolBase : ITool
             if (defaultValue is not null)
                 return defaultValue;
 
-            throw new ArgumentException($"Missing required argument: {name}.");
+            throw new ArgumentException($"Отсутствует обязательный аргумент «{name}».");
         }
 
         if (value.ValueKind != JsonValueKind.String)
-            throw new ArgumentException($"Argument '{name}' must be a string.");
+            throw new ArgumentException($"Аргумент «{name}» должен быть строкой.");
 
         return value.GetString() ?? string.Empty;
     }
@@ -91,7 +94,7 @@ public abstract class CodeToolBase : ITool
             return defaultValue;
 
         if (value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
-            throw new ArgumentException($"Argument '{name}' must be a boolean.");
+            throw new ArgumentException($"Аргумент «{name}» должен быть логическим значением.");
 
         return value.GetBoolean();
     }
@@ -102,7 +105,7 @@ public abstract class CodeToolBase : ITool
             return defaultValue;
 
         if (!value.TryGetInt32(out var result))
-            throw new ArgumentException($"Argument '{name}' must be an integer.");
+            throw new ArgumentException($"Аргумент «{name}» должен быть целым числом.");
 
         return result;
     }
@@ -110,14 +113,60 @@ public abstract class CodeToolBase : ITool
     protected static string ToJson(object value) =>
         JsonSerializer.Serialize(value);
 
-    private void EnsureNoReparsePoint(string fullPath)
+    protected IDisposable PinDirectory(string path, bool create = false) =>
+        new DirectoryLease(_workspaceRoot, path, create);
+
+    protected IEnumerable<string> Walk(string directory, bool recursive, CancellationToken token, int depth = 0)
+    {
+        using var lease = PinDirectory(directory);
+        var options = new EnumerationOptions { AttributesToSkip = FileAttributes.ReparsePoint };
+        foreach (var entry in Directory.EnumerateFileSystemEntries(directory, "*", options))
+        {
+            token.ThrowIfCancellationRequested();
+            if (Path.GetFileName(entry) is ".git" or "bin" or "obj") continue;
+            yield return entry;
+            if (recursive && depth < 64 && Directory.Exists(entry))
+                foreach (var child in Walk(entry, true, token, depth + 1))
+                    yield return child;
+        }
+    }
+
+    // Проверяем фактически открытый файл до первого чтения.
+    protected FileStream OpenVerified(string path)
+    {
+        EnsureNoReparsePoint(path);
+        var stream = File.OpenRead(path);
+        try
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                var buffer = new System.Text.StringBuilder(32768);
+                var length = GetFinalPathNameByHandleW(stream.SafeFileHandle, buffer, (uint)buffer.Capacity, 0);
+                if (length == 0 || length >= buffer.Capacity ||
+                    !string.Equals(buffer.ToString(), @"\\?\" + path, StringComparison.OrdinalIgnoreCase))
+                    throw new UnauthorizedAccessException("Путь открытого файла изменился.");
+            }
+            return stream;
+        }
+        catch
+        {
+            stream.Dispose();
+            throw;
+        }
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, ExactSpelling = true)]
+    private static extern uint GetFinalPathNameByHandleW(Microsoft.Win32.SafeHandles.SafeFileHandle handle,
+        System.Text.StringBuilder path, uint length, uint flags);
+
+    protected void EnsureNoReparsePoint(string fullPath)
     {
         var relative = Path.GetRelativePath(_workspaceRoot, fullPath);
         var current = _workspaceRoot;
 
         if (Directory.Exists(current) &&
             (File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
-            throw new UnauthorizedAccessException("Workspace root cannot be a symbolic link.");
+            throw new UnauthorizedAccessException("Корень рабочей области не может быть ссылкой.");
 
         if (relative == ".")
             return;
@@ -129,7 +178,7 @@ public abstract class CodeToolBase : ITool
             current = Path.Combine(current, segment);
             if ((File.Exists(current) || Directory.Exists(current)) &&
                 (File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
-                throw new UnauthorizedAccessException("Symbolic links and reparse points are not allowed.");
+                throw new UnauthorizedAccessException("Символические ссылки и точки повторной обработки запрещены.");
         }
     }
 }

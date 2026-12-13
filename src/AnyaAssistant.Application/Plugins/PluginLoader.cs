@@ -226,6 +226,8 @@ public sealed class PluginLoader : IDisposable
 
     private static void ValidateManifest (PluginManifest manifest)
     {
+        if (manifest.ApiVersion != 1)
+            throw new InvalidOperationException ("Неподдерживаемая версия API плагина.");
         ValidateIdentifier (manifest.Id, "id");
         ValidateRequired (manifest.Name, "name", 200);
         ValidateRequired (manifest.Version, "version", 100);

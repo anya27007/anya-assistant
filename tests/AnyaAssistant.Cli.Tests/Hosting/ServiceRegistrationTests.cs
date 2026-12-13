@@ -5,9 +5,10 @@ using AnyaAssistant.Cli.Input;
 
 namespace AnyaAssistant.Cli.Tests.Hosting;
 
+[TestClass]
 public sealed class ServiceRegistrationTests
 {
-    [Fact]
+    [TestMethod]
     public void ShouldUseJson_EnvironmentEnablesJsonForUsageErrors ()
     {
         string? previous = Environment.GetEnvironmentVariable ("ANYA_Json");
@@ -16,7 +17,7 @@ public sealed class ServiceRegistrationTests
         {
             Environment.SetEnvironmentVariable ("ANYA_Json", "true");
 
-            Assert.True (ServiceRegistration.ShouldUseJson (new CliOptions ()));
+            Assert.IsTrue (ServiceRegistration.ShouldUseJson (new CliOptions ()));
         }
         finally
         {
@@ -24,11 +25,11 @@ public sealed class ServiceRegistrationTests
         }
     }
 
-    [Fact]
+    [TestMethod]
     public void ShouldUseJson_OptionEnablesJsonWithoutConfiguration ()
     {
         CliOptions options = new () { Json = true };
 
-        Assert.True (ServiceRegistration.ShouldUseJson (options));
+        Assert.IsTrue (ServiceRegistration.ShouldUseJson (options));
     }
 }

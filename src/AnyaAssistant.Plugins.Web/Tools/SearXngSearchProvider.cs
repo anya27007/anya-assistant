@@ -24,17 +24,17 @@ public sealed class SearXngSearchProvider : IWebSearchProvider
         if (!endpoint.IsAbsoluteUri ||
             (endpoint.Scheme != Uri.UriSchemeHttps && endpoint.Scheme != Uri.UriSchemeHttp))
         {
-            throw new ArgumentException("The SearXNG endpoint must be an absolute HTTP or HTTPS URI.", nameof(endpoint));
+            throw new ArgumentException("Укажите абсолютный HTTP- или HTTPS-адрес SearXNG.", nameof(endpoint));
         }
 
         if (!string.IsNullOrEmpty(endpoint.UserInfo))
         {
-            throw new ArgumentException("The SearXNG endpoint must not contain credentials.", nameof(endpoint));
+            throw new ArgumentException("Адрес SearXNG не должен содержать учётные данные.", nameof(endpoint));
         }
 
         if (!string.IsNullOrEmpty(endpoint.Query) || !string.IsNullOrEmpty(endpoint.Fragment))
         {
-            throw new ArgumentException("The SearXNG endpoint must not contain a query or fragment.", nameof(endpoint));
+            throw new ArgumentException("Адрес SearXNG не должен содержать запрос или фрагмент.", nameof(endpoint));
         }
 
         if (endpoint.Scheme == Uri.UriSchemeHttp && !allowInsecureHttp && !endpoint.IsLoopback)
@@ -56,7 +56,7 @@ public sealed class SearXngSearchProvider : IWebSearchProvider
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(query))
-            throw new ArgumentException("Search query cannot be empty.", nameof(query));
+            throw new ArgumentException("Введите поисковый запрос.", nameof(query));
         if (maxResults is < 1 or > 10)
             throw new ArgumentOutOfRangeException(nameof(maxResults));
 
@@ -65,16 +65,17 @@ public sealed class SearXngSearchProvider : IWebSearchProvider
             Query = $"q={Uri.EscapeDataString(query)}&format=json"
         };
 
-        using var response = await _httpClient.GetAsync(builder.Uri, cancellationToken);
+        using var response = await _httpClient.GetAsync(builder.Uri, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         response.EnsureSuccessStatusCode();
 
+        await response.Content.LoadIntoBufferAsync(1_048_576, cancellationToken);
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
         using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
 
         if (!document.RootElement.TryGetProperty("results", out var results) ||
             results.ValueKind != JsonValueKind.Array)
         {
-            throw new InvalidDataException("The search provider returned an unexpected response.");
+            throw new InvalidDataException("Поисковый сервис вернул неожиданный ответ.");
         }
 
         var output = new List<WebSearchResult>();

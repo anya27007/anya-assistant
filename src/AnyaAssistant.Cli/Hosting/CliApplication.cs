@@ -181,7 +181,7 @@ internal sealed class CliApplication
 
         if (_settings.Json)
         {
-            CliOutput.WriteJson (new { ok = true, version });
+            CliOutput.WriteJson (new { ok = true, command = "version", exitCode = 0, output = version, error = "", data = new { version }, version });
             return;
         }
 

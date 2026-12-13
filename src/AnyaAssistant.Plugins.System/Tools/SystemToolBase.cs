@@ -21,16 +21,16 @@ public abstract class SystemToolBase : ITool
         string arguments,
         CancellationToken cancellationToken = default);
 
-    protected static JsonDocument ParseArguments(string arguments)
+    protected JsonDocument ParseArguments(string arguments)
     {
         if (string.IsNullOrWhiteSpace(arguments))
-            throw new ArgumentException("Arguments must contain a JSON object.", nameof(arguments));
+            throw new ArgumentException("Передайте аргументы в виде объекта JSON.", nameof(arguments));
 
-        var document = JsonDocument.Parse(arguments);
+        var document = AnyaAssistant.Abstractions.Tools.ToolArguments.Parse(arguments, ParametersJsonSchema);
         if (document.RootElement.ValueKind != JsonValueKind.Object)
         {
             document.Dispose();
-            throw new ArgumentException("Arguments must be a JSON object.", nameof(arguments));
+            throw new ArgumentException("Аргументы должны быть объектом JSON.", nameof(arguments));
         }
 
         return document;
