@@ -14,7 +14,8 @@
 | Plugins.Web | Tools содержит HTTPS-клиент, проверку адресов и адаптер SearXNG |
 | Cli | Hosting/ServiceRegistration собирает зависимости, Input разбирает аргументы, Commands выполняет команды, Ui/ChatWindow реализует чат |
 | UiBridge | ChatBridge принимает JSON-сообщения ask и decision, отправляет reply и confirm |
-| Desktop | Program запускает Photino и загружает встроенные ресурсы WebUI |
+| Studio | StudioSession, консоль, Kestrel, Vosk и общий WebUI. См. [STUDIO.md](STUDIO.md) |
+| Desktop | Program запускает Photino с локальным сервером Studio |
 
 ## Хранение
 
@@ -25,7 +26,7 @@
 
 ## Тесты и примеры
 
-Четыре проекта MSTest в tests проверяют ядро, обработчики команд, модели
+Пять проектов MSTest в tests проверяют ядро, обработчики команд, модели
 и инструменты. В Cli.Tests/IntegrationTests.cs находятся проверки на границах
 компонентов. Пример плагина с манифестом расположен в samples/AnyaAssistant.Plugins.Sample.
 Инструкции по запуску приведены в [CLI_USAGE.md](CLI_USAGE.md).

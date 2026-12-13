@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Аня · Локальный ассистент</title>
+<link rel="stylesheet" href="/styles.css"><script src="/app.js" defer></script>
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true" class="defs"><defs>
+<linearGradient id="a" x1="0" y1="0" x2=".85" y2="1"><stop stop-color="#b5ffe9"/><stop offset=".55" stop-color="#41dcbc"/><stop offset="1" stop-color="#4874da"/></linearGradient>
+<path id="leaf" d="M50 50C45 20 58 3 75 6Q93 11 79 31Q66 45 50 50Z" fill="url(#a)"/>
+<symbol id="mark" viewBox="0 0 100 100"><use href="#leaf"/><use href="#leaf" transform="rotate(90 50 50)"/><use href="#leaf" transform="rotate(180 50 50)"/><use href="#leaf" transform="rotate(270 50 50)"/></symbol>
+</defs></svg>
+<aside>
+<div class="brand"><svg><use href="#mark"/></svg>Аня <small>STUDIO</small></div>
+<button id="new"><b>＋</b> Новый чат</button>
+<label>ДИАЛОГИ</label><nav></nav>
+<div class="bottom">
+<button id="tools">⌘　Инструменты</button>
+<button id="prefs">⚙　Память и профиль</button>
+</div></aside>
+<main>
+<header><button id="menu" aria-label="Меню">☰</button><strong id="title">Основной</strong>
+<span class="model"><i></i><span id="status">Проверяю Ollama…</span></span></header>
+<section id="log" aria-live="polite">
+<div id="welcome">
+<svg class="flower"><use href="#mark"/></svg>
+<h1>Привет<span id="name"></span>!</h1>
+<p>Чем займёмся сегодня?</p>
+<div class="cards">
+<button data-q="Сколько времени?"><span>◷</span>Узнать время</button>
+<button data-q="Открой калькулятор"><span>↗</span>Открыть калькулятор</button>
+<button data-q="Составь план на день из трёх пунктов."><span>☷</span>Составить план</button>
+</div></div>
+<div id="messages"></div></section>
+<footer>
+<div id="notice" role="status"></div>
+<form id="compose">
+<textarea aria-label="Сообщение" placeholder="Напишите Ане…" rows="2" maxlength="4096" required></textarea>
+<div class="bar">
+<button type="button" id="undo" disabled>↶ Отменить правку</button>
+<button type="button" id="mic" title="Диктовка" aria-label="Диктовка"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5M9 22h6"/></svg></button>
+<button id="send" aria-label="Отправить">↑</button>
+</div></form>
+<div class="hint">Enter — отправить　 ·　 Shift + Enter — новая строка</div>
+</footer></main>
+<dialog id="dialog"><form method="dialog">
+<h2></h2><div id="body"></div>
+<div class="actions"><button value="cancel" formnovalidate>Закрыть</button><button id="accept" value="yes">Сохранить</button></div>
+</form></dialog>
+</body></html>

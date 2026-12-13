@@ -32,6 +32,13 @@ public sealed class ConversationStore(string directory, string? session) : IConv
         return db;
     }
 
+    public string[] ChatNames()
+    {
+        using var db = Open();
+        return db.Entries.Where(e => e.Session != null && e.Tool == null).GroupBy(e => e.Session)
+            .OrderByDescending(g => g.Max(e => e.Id)).Take(50).Select(g => g.Key!).ToArray();
+    }
+
     public IReadOnlyList<Turn> Recent()
     {
         if (string.IsNullOrWhiteSpace(session)) return [];

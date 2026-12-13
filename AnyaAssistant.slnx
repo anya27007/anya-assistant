@@ -18,6 +18,7 @@
     <Project Path="src/AnyaAssistant.Plugins.Code/AnyaAssistant.Plugins.Code.csproj" />
     <Project Path="src/AnyaAssistant.Plugins.System/AnyaAssistant.Plugins.System.csproj" />
     <Project Path="src/AnyaAssistant.Plugins.Web/AnyaAssistant.Plugins.Web.csproj" />
+    <Project Path="src/AnyaAssistant.Studio/AnyaAssistant.Studio.csproj" />
     <Project Path="src/AnyaAssistant.UiBridge/AnyaAssistant.UiBridge.csproj" />
   </Folder>
   <Folder Name="/tests/">
@@ -25,5 +26,6 @@
     <Project Path="tests/AnyaAssistant.Cli.Tests/AnyaAssistant.Cli.Tests.csproj" />
     <Project Path="tests/AnyaAssistant.Brains.Tests/AnyaAssistant.Brains.Tests.csproj" />
     <Project Path="tests/AnyaAssistant.Plugins.Tests/AnyaAssistant.Plugins.Tests.csproj" />
+    <Project Path="tests/AnyaAssistant.Studio.Tests/AnyaAssistant.Studio.Tests.csproj" />
   </Folder>
 </Solution>
