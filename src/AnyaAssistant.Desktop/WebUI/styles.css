@@ -65,3 +65,9 @@ label{display:block;margin:12px 0;font-size:14px}
 @media(max-width:640px){footer>span{display:none}#loop{position:static;transform:none}}
 header{position:relative;z-index:1}
 body[data-mode=listen] h1,body[data-mode=talk] h1{color:var(--pink)}
+aside{overflow-y:auto}
+#voices{display:grid;gap:6px;border-top:1px solid var(--line);padding-top:12px}
+#voices label{color:var(--soft);font-size:14px}
+#speaker{font:inherit;color:inherit;background:#252327;border:1px solid var(--line);border-radius:10px;padding:9px}
+#speaker:focus-visible{outline:2px solid var(--pink)}
+#demo{color:var(--pink)}

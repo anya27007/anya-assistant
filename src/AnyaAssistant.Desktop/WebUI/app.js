@@ -139,11 +139,15 @@ async function speak(text) {
         }
         for(const chunk of chunks) {
             if(id!==generation) return;
-            const bytes=Uint8Array.from(atob(await api('speak',{text:chunk})),c=>c.charCodeAt(0));
+            const clip=await api('speak',{text:chunk});
+            if(id!==generation) return;
+            if(clip.speaker==='windows' && state?.neural && state.speaker!=='windows')
+                show('Нейроголос недоступен. Говорит Ирина.');
+            const bytes=Uint8Array.from(atob(clip.audio),c=>c.charCodeAt(0));
             const pcm=new Int16Array(bytes.buffer);
             if(id!==generation) return;
             if(!pcm.length || ctx.state!=='running') throw Error();
-            const buffer=ctx.createBuffer(1,pcm.length,22050);
+            const buffer=ctx.createBuffer(1,pcm.length,clip.rate);
             buffer.getChannelData(0).set(Float32Array.from(pcm,x=>x/32768));
             const src=ctx.createBufferSource(), meter=ctx.createAnalyser(), wave=new Float32Array(512);
             src.buffer=buffer; meter.fftSize=512; src.connect(meter).connect(ctx.destination);
@@ -188,8 +192,23 @@ $('#volume').onclick = () => {
     if(!controller && !recording && document.body.dataset.mode==='idle') show(sound?'Голос включён':'Только текст');
 };
 volume();
+const speaker = $('#speaker');
+speaker.onchange = async () => {
+    if (!state || controller || recording) { speaker.value = state?.speaker; return; }
+    speaker.disabled = $('#demo').disabled = true;
+    try { state.speaker = await api('selectVoice',{speaker:speaker.value}); }
+    catch (e) { speaker.value = state.speaker; await dialog('Голос Ани',e.message,[],null); }
+    finally { speaker.disabled = $('#demo').disabled = false; }
+};
+$('#demo').onclick = () => {
+    if (controller || recording || !state) return;
+    loop(false); stopOutput(); drawer();
+    speak('Привет! Я Аня. У меня для тебя кое-что есть. Хочешь послушать? Тогда давай начнём!');
+};
 async function refresh(history = false) {
     state = await api('state');
+    $('#voices').hidden = !state.neural;
+    $('#speaker').value = state.speaker;
     $('#title').textContent = state.user.chat;
     $('#status').textContent = [state.mode,state.model].filter(Boolean).join(' · ');
     $('#undo').disabled = !state.undoPath;

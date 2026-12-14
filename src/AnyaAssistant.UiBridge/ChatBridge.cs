@@ -8,6 +8,7 @@ namespace AnyaAssistant.UiBridge;
 public sealed class ChatBridge(StudioSession session, Action<string> send, string channel) : IDisposable
 {
     public event Action? Ready;
+    private readonly NeuralSpeech _speech = new();
     private readonly Voice _voice = new();
     private readonly ConcurrentDictionary<Guid, TaskCompletionSource<bool>> _pending = new();
     private readonly ConcurrentDictionary<int, CancellationTokenSource> _requests = new();
@@ -30,6 +31,8 @@ public sealed class ChatBridge(StudioSession session, Action<string> send, strin
             "ask" or "speak" => count == 4 && root.TryGetProperty("text", out var text) &&
                 text.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(text.GetString()) &&
                 text.GetString()!.Length <= (type.ValueEquals("ask") ? 4096 : 600),
+            "selectVoice" => count == 4 && root.TryGetProperty("speaker", out var speaker) &&
+                speaker.ValueKind == JsonValueKind.String && NeuralSpeech.IsSupported(speaker.GetString()),
             "decision" => count == 5 && root.TryGetProperty("key", out var decision) &&
                 decision.ValueKind == JsonValueKind.String && decision.TryGetGuid(out _) &&
                 root.TryGetProperty("allow", out var allow) && allow.ValueKind is JsonValueKind.True or JsonValueKind.False,
@@ -110,7 +113,7 @@ public sealed class ChatBridge(StudioSession session, Action<string> send, strin
             {
                 case "state":
                     answer = new { session.Mode, session.User, session.Chats, session.Workspace, session.Tools,
-                        session.History, session.UndoPath, voice = _voice.Available, session.Model };
+                        session.History, session.UndoPath, voice = _voice.Available, neural = _speech.Available, speaker = _speech.Selected, session.Model };
                     break;
                 case "voice":
                     if (!_voice.Available) throw new InvalidOperationException("Модель Vosk не установлена.");
@@ -122,8 +125,12 @@ public sealed class ChatBridge(StudioSession session, Action<string> send, strin
                     Emit("recognizing", true);
                     answer = new { text = audio.Length < 4000 ? "" : _voice.Transcribe(audio) };
                     break;
-                case "speak" when OperatingSystem.IsWindows():
-                    answer = Speaker.Render(root.GetProperty("text").GetString()!);
+                case "selectVoice":
+                    _speech.Select(root.GetProperty("speaker").GetString()!);
+                    answer = _speech.Selected;
+                    break;
+                case "speak":
+                    answer = await _speech.RenderAsync(root.GetProperty("text").GetString()!, ct);
                     break;
                 case "ask":
                     answer = await session.Ask(root.GetProperty("text").GetString()!, Confirm, ct,
@@ -144,6 +151,7 @@ public sealed class ChatBridge(StudioSession session, Action<string> send, strin
     public void Dispose()
     {
         _lifetime.Cancel();
+        _speech.Dispose();
         _voice.Dispose();
         _lifetime.Dispose();
     }

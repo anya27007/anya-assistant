@@ -29,6 +29,43 @@ public sealed class VoiceTests
         Assert.IsTrue(rises is >= 219 and <= 222);
     }
 
+    [TestMethod]
+    public void NeuralVoiceRequiresInstalledPackageAndRemembersSelection()
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            using var missing = new AnyaAssistant.UiBridge.NeuralSpeech(folder.FullName);
+            Assert.AreEqual("windows", missing.Selected);
+            var scripts = folder.CreateSubdirectory("env").CreateSubdirectory("Scripts");
+            File.WriteAllBytes(Path.Combine(scripts.FullName, "python.exe"), []);
+            File.WriteAllBytes(Path.Combine(folder.FullName, "v5_6_ru.pt"), []);
+            using var installed = new AnyaAssistant.UiBridge.NeuralSpeech(folder.FullName);
+            Assert.AreEqual("kseniya", installed.Selected);
+            installed.Select("baya");
+            Assert.Throws<ArgumentException>(() => installed.Select("../test"));
+            using var reopened = new AnyaAssistant.UiBridge.NeuralSpeech(folder.FullName);
+            Assert.AreEqual("baya", reopened.Selected);
+        }
+        finally { folder.Delete(true); }
+    }
+
+    [TestMethod]
+    public async Task BridgeRejectsUnexpectedSpeaker()
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            using var session = new StudioSession(folder.FullName);
+            var messages = new List<string>();
+            using var bridge = new AnyaAssistant.UiBridge.ChatBridge(session, messages.Add, "test");
+            await bridge.ReceiveAsync("""{"channel":"test","id":1,"type":"selectVoice","speaker":"unknown"}""");
+            await bridge.ReceiveAsync("""{"channel":"test","id":2,"type":"selectVoice","speaker":"xenia","other":1}""");
+            Assert.IsEmpty(messages);
+        }
+        finally { folder.Delete(true); }
+    }
+
     private sealed class StreamHandler(string body) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)

@@ -14,7 +14,31 @@
 Повторное нажатие завершает фразу вручную, Esc отменяет запись.
 В режиме «Диалог без рук» после ответа включается следующая запись.
 Одна запись длится до 30 секунд. Vosk распознаёт речь на ПК.
-Для озвучивания используется русский голос Windows.
+Без дополнительной модели для озвучивания используется русский голос Windows.
+
+## Локальные нейроголоса
+
+Для некоммерческого использования можно установить [Silero TTS v5_6_ru](https://github.com/snakers4/silero-models)
+от Silero Team. Лицензия модели CC BY-NC. Веса скачиваются отдельно.
+На Windows x64 с установленным uv запустите из корня репозитория в PowerShell
+
+```powershell
+$voice = Join-Path $env:LOCALAPPDATA 'AnyaStudio\voices\silero-v5_6'
+New-Item -ItemType Directory -Force -Path $voice | Out-Null
+$python = Join-Path $voice 'env\Scripts\python.exe'
+if (!(Test-Path $python)) { uv venv --python 3.12 (Join-Path $voice 'env') }
+uv pip install --python $python --index https://download.pytorch.org/whl/cpu 'torch==2.9.1+cpu' 'numpy==2.2.6'
+$weights = Join-Path $voice 'v5_6_ru.pt'
+Invoke-WebRequest 'https://models.silero.ai/models/tts/ru/v5_6_ru.pt' -OutFile "$weights.part"
+if ((Get-FileHash "$weights.part").Hash -ne '04cc9b1d08ce38bcaa9d02c488d80d3e6806d17f7eaa7c95982f36a3cbf50b2e') { throw 'Unexpected Silero package' }
+Move-Item -LiteralPath "$weights.part" -Destination $weights -Force
+```
+
+Перезапустите Desktop. В меню выберите «Голос Ани» и нажмите «Послушать голос».
+Выбор сохраняется в voice.txt. По умолчанию выбрана Ксения. Первый ответ
+занимает больше времени из-за загрузки модели. Далее процесс синтеза
+используется повторно. Текст передаётся локально через стандартный ввод.
+При ошибке синтеза Аня использует голос Windows.
 
 Web UI работает внутри Photino. Стартовый HTML читается из сборки в память,
 CSS и JavaScript запрашиваются через app://anya/. Веб-сервер и порт не нужны.

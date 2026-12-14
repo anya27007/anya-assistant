@@ -20,7 +20,18 @@
 <div id="shade" hidden></div>
 <aside hidden><div class="row"><h2>Диалоги</h2><button id="dismiss" aria-label="Закрыть меню" title="Закрыть меню"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
 <button id="new"><svg aria-hidden="true"><use href="#i-plus"/></svg> Новый чат</button>
-<nav></nav><button id="tools">Инструменты и файлы</button><button id="undo" disabled>Отменить правку</button></aside>
+<nav></nav>
+<div id="voices" hidden>
+<label for="speaker">Голос Ани</label>
+<select id="speaker">
+<option value="kseniya">Ксения</option>
+<option value="baya">Бая</option>
+<option value="xenia">Ксения · мягкая</option>
+<option value="windows">Ирина · Windows</option>
+</select>
+<button id="demo">▷ Послушать голос</button>
+</div>
+<button id="tools">Инструменты и файлы</button><button id="undo" disabled>Отменить правку</button></aside>
 <section id="drawer" hidden>
 <div class="row"><h2>История</h2><button id="hide" aria-label="Скрыть историю" title="Скрыть историю"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
 <div id="log"><div id="messages"></div></div>
