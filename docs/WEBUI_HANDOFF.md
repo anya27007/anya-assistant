@@ -27,7 +27,17 @@ src/AnyaAssistant.Desktop/
     orb.js                анимация сферы
     app.js                клиент WebUI и мост
 src/AnyaAssistant.UiBridge/
-  ChatBridge.cs           протокол, лимиты, запросы, подтверждения, события
+  ChatBridge.cs           приём сообщений, лимиты запросов, подтверждения, отправка событий
+  Messages/
+    BridgeMessage.cs      типизированные входящие сообщения
+    OutgoingMessage.cs    сборка и очистка исходящих конвертов
+  Validation/
+    MessageValidator.cs   проверка JSON, channel, id, type, схем и лимитов
+  Handlers/
+    IBridgeHandler.cs     контракт обработчика сообщения
+    BridgeHandlerDispatcher.cs  выбор обработчика и exclusive-режима
+    BridgeHandlerContext.cs     контекст запроса (сессия, emit, confirm, cancel)
+    StateHandler.cs / CloudHandler.cs / AskHandler.cs / VoiceHandler.cs / SpeakHandler.cs
   Microphone.cs           запись голоса
   Voice.cs                Vosk-распознавание
   Speaker.cs              синтез речи Windows
@@ -49,9 +59,11 @@ tests/AnyaAssistant.Studio.Tests/
 
 Не менять без отдельной задачи и обновления тестов/документации:
 
-- `src/AnyaAssistant.UiBridge/ChatBridge.cs` — контракт сообщений, лимиты,
-  имена событий, порядок обработки. Любое изменение сломает существующие
-  клиенты и тесты `Bridge...` / `BridgeCloudMessage...`.
+- `src/AnyaAssistant.UiBridge/` — контракт сообщений (`Messages/`),
+  валидация и лимиты (`Validation/`), обработчики и имена событий
+  (`Handlers/`), порядок обработки и подтверждения (`ChatBridge.cs`).
+  Любое изменение сломает существующие клиенты и тесты
+  `Bridge...` / `BridgeCloudMessage...`.
 - `src/AnyaAssistant.Desktop/Program.cs` — запуск, безопасность Photino,
   `--smoke-test`.
 - Ключи API и история: ключ никогда не возвращается из моста и не должен
