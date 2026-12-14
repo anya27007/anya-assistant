@@ -164,7 +164,7 @@ async function speak(text) {
         const voice=window.speechSynthesis?.getVoices().find(v=>v.localService && v.lang.startsWith('ru'));
         if(!voice) { idle('Нет русского голоса Windows'); return; }
         const u=new SpeechSynthesisUtterance(text);
-        u.voice=voice; u.lang='ru-RU'; u.onboundary=()=>pulse(.85);
+        u.voice=voice; u.lang='ru-RU'; u.rate=1.10; u.pitch=1.22; u.onboundary=()=>pulse(.85);
         u.onend=u.onerror=()=>{if(id===generation)readyToListen();};
         speechSynthesis.speak(u);
     }

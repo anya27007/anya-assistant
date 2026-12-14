@@ -7,6 +7,28 @@ namespace AnyaAssistant.Studio.Tests;
 [TestClass]
 public sealed class VoiceTests
 {
+    [TestMethod]
+    public void BrightVoiceShortensPcmAndPreservesSilence()
+    {
+        var output = AnyaAssistant.UiBridge.VoiceStyle.Apply(new byte[22050 * 2]);
+        Assert.AreEqual(0, output.Length % 2);
+        Assert.AreEqual(1 / 1.10, output.Length / 44100d, .0001);
+        Assert.IsTrue(output.All(value => value == 0));
+    }
+
+    [TestMethod]
+    public void BrightVoicePreservesAudibleSignal()
+    {
+        var input = Enumerable.Range(0, 22050)
+            .SelectMany(i => BitConverter.GetBytes((short)(12000 * Math.Sin(2 * Math.PI * i / 100)))).ToArray();
+        var samples = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, short>(
+            AnyaAssistant.UiBridge.VoiceStyle.Apply(input));
+        int rises = 0;
+        for (int i = 1; i < samples.Length; i++)
+            if (samples[i-1] <= 0 && samples[i] > 0) rises++;
+        Assert.IsTrue(rises is >= 219 and <= 222);
+    }
+
     private sealed class StreamHandler(string body) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)

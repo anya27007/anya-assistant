@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\AnyaAssistant.Runtime\AnyaAssistant.Runtime.csproj" />
+    <InternalsVisibleTo Include="AnyaAssistant.Studio.Tests" />
     <PackageReference Include="Vosk" Version="0.3.38" />
     <PackageReference Include="NAudio.WinMM" Version="2.2.1" />
     <ProjectReference Include="..\AnyaAssistant.Abstractions\AnyaAssistant.Abstractions.csproj" />
