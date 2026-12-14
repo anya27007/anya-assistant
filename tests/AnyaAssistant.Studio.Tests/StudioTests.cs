@@ -176,7 +176,7 @@ public sealed class StudioTests : IDisposable
     [Fact]
     public async Task BridgeCloudMessageSavesSettingsAndRejectsUnknownFields()
     {
-        using var session = new StudioSession(_temp.FullName, catalog: new EmptyCatalog());
+        using var session = new StudioSession(_temp.FullName, catalog: new EmptyCatalog(), secrets: new EmptySecretStore());
         var messages = new List<string>();
         using var bridge = new AnyaAssistant.UiBridge.ChatBridge(session, messages.Add, "test");
         await bridge.ReceiveAsync("""{"channel":"test","id":1,"type":"cloud","provider":"openrouter","endpoint":"","model":"openai/gpt-4o-mini","key":""}""");

@@ -358,6 +358,24 @@ anya-assistant search use searxng https://searx.example.com
 в конфиге/окружении имеет приоритет. Тот же выбор доступен в чате:
 `/search use bing`, `/search use searxng <адрес>`, и в окне настроек Desktop.
 
+В интерактивном чате (`chat` или `--studio`) настройки можно менять командами
+`/config` без запуска отдельного exe:
+
+```text
+/config
+/config cloud custom my-model https://my-server.example/v1
+/config set Brain:Cloud:Provider openrouter
+/config set Brain:Cloud:Model nvidia/nemotron-3-ultra-550b-a55b:free
+/config set Brain:Cloud:Endpoint https://openrouter.ai/api/v1/chat/completions
+/config search searxng https://searx.example.com
+/config set Brain:Provider Cloud
+```
+
+`/config cloud <provider> <model> [endpoint]` сохраняет провайдера, модель и
+endpoint в `cloud.json`. Ключ API через чат не вводится (он попал бы в
+историю экрана/переписки): используйте окно настроек Desktop, переменную
+`ANYA_Brain__Cloud__ApiKey` или однократно команду `cloud set-key`.
+
 В режиме `command-only` можно объединить до четырёх действий в одном запросе.
 Например, `ask "Открой мне чаджбд и ещё калькулятор и покажи время"`.
 Подойдут также «запусти», `open` и `launch`. Названия с союзом или запятой

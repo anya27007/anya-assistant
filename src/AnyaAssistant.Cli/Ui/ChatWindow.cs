@@ -354,9 +354,10 @@ internal sealed class ChatWindow : IChatCommandHost, IDisposable
         IReadOnlyList<IChatCommand> commands = _commands.ExtractCommands(text);
         if (commands.Count > 0)
         {
+            string arguments = ExtractCommandArguments(text);
             foreach (IChatCommand command in commands)
             {
-                await RunCommandAsync(command).ConfigureAwait(false);
+                await RunCommandAsync(command, arguments).ConfigureAwait(false);
                 if (_disposed || _isClosed)
                     return;
             }
@@ -548,7 +549,16 @@ internal sealed class ChatWindow : IChatCommandHost, IDisposable
             Explicit: explicitlyConfirmed));
     }
 
-    private async Task RunCommandAsync(IChatCommand command)
+    private static string ExtractCommandArguments(string text)
+    {
+        string trimmed = text.TrimStart();
+        int index = 0;
+        while (index < trimmed.Length && !char.IsWhiteSpace(trimmed[index]))
+            index++;
+        return index >= trimmed.Length ? string.Empty : trimmed[(index + 1)..].Trim();
+    }
+
+    private async Task RunCommandAsync(IChatCommand command, string arguments = "")
     {
         _isSending = true;
         using CancellationTokenSource cts = new();
@@ -556,7 +566,7 @@ internal sealed class ChatWindow : IChatCommandHost, IDisposable
 
         try
         {
-            ChatCommandContext context = new(this, _commands.Commands);
+            ChatCommandContext context = new(this, _commands.Commands, arguments);
             await command.ExecuteAsync(context, cts.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException)

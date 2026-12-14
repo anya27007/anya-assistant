@@ -13,6 +13,7 @@ public sealed class WindowsSecretStore : ISecretStore
         public long LastWritten;
         public uint Size;
         public IntPtr Blob;
+        public uint Persist;
     }
 
     [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
@@ -63,7 +64,8 @@ public sealed class WindowsSecretStore : ISecretStore
                 Type = 1,
                 Target = targetPointer,
                 Size = checked((uint)(value.Length * sizeof(char))),
-                Blob = blobPointer
+                Blob = blobPointer,
+                Persist = 2
             };
 
             // CRED_PERSIST_LOCAL_MACHINE = 2: секрет переживает перезапуск процесса.

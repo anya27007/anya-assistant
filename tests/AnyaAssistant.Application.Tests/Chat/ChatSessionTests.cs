@@ -184,6 +184,32 @@ public sealed class ChatSessionTests
     }
 
     [Fact]
+    public async Task ConfigCommandSetsCloudModelAndEndpoint()
+    {
+        FakeStorage storage = new();
+        FakeCloud cloud = new()
+        {
+            Settings = new CloudSettings("openrouter", CloudProfiles.OpenRouterEndpoint, "old-model", false)
+        };
+        using ChatSession session = Create(storage, cloud: cloud);
+
+        Reply setModel = await session.Ask("/config set Brain:Cloud:Model new-model", Deny, default);
+        Assert.Contains("new-model", setModel.Text);
+        Assert.Equal("openrouter", cloud.SavedProvider);
+        Assert.Equal("new-model", cloud.SavedModel);
+
+        cloud.Settings = cloud.Settings with { Model = "new-model" };
+        Reply setEndpoint = await session.Ask(
+            "/config set Brain:Cloud:Endpoint https://other.example/v1", Deny, default);
+        Assert.Contains("https://other.example/v1", setEndpoint.Text);
+        Assert.Equal("new-model", cloud.SavedModel);
+
+        Reply show = await session.Ask("/config", Deny, default);
+        Assert.Contains("openrouter", show.Text);
+        Assert.Contains("Ключ API", show.Text);
+    }
+
+    [Fact]
     public async Task CloudCommandsExplainMissingRuntime()
     {
         FakeStorage storage = new();

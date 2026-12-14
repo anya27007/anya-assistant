@@ -87,6 +87,10 @@ SQLite пишет только именованные чаты и при `ANYA_S
 `AnyaAssistant/openrouter.ai`), а несекретные настройки — в `cloud.json`.
 В CLI используйте `anya-assistant cloud use openrouter openai/gpt-4o-mini` и
 `anya-assistant cloud set-key <ключ>`; статус покажет `anya-assistant cloud`.
+В интерактивном чате то же можно задать без отдельного exe: `/config cloud
+openrouter <модель> [endpoint]`, `/config set Brain:Cloud:Model <модель>`,
+`/config set Brain:Cloud:Endpoint <url>`, `/config` — показать настройки.
+Ключ API задаётся через Desktop, `ANYA_Brain__Cloud__ApiKey` или `cloud set-key`.
 Для OpenRouter адрес по умолчанию —
 `https://openrouter.ai/api/v1/chat/completions`. Для стандартного OpenAI —
 `https://api.openai.com/v1/chat/completions`. Ключ из JSON не читается.

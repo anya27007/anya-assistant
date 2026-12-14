@@ -23,7 +23,7 @@ public sealed class ModeSwitchTests : IDisposable
     public async Task SlashModeSwitchesBetweenCommandOnlyLocalAndCloud()
     {
         ConfigureTestModes();
-        using var session = new StudioSession(_temp.FullName, catalog: new EmptyCatalog());
+        using var session = new StudioSession(_temp.FullName, catalog: new EmptyCatalog(), secrets: new EmptySecretStore());
 
         Assert.Equal("CommandOnly", session.Mode);
 
@@ -46,7 +46,7 @@ public sealed class ModeSwitchTests : IDisposable
     public async Task BridgeModeMessageUpdatesStateAndRejectsUnknownFields()
     {
         ConfigureTestModes();
-        using var session = new StudioSession(_temp.FullName, catalog: new EmptyCatalog());
+        using var session = new StudioSession(_temp.FullName, catalog: new EmptyCatalog(), secrets: new EmptySecretStore());
         var messages = new List<string>();
         using var bridge = new AnyaAssistant.UiBridge.ChatBridge(session, messages.Add, "test");
 

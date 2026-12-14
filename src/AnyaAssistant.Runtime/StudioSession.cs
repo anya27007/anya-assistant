@@ -25,7 +25,7 @@ public sealed class StudioSession : IDisposable
     private readonly ISearchRuntime _search;
 
     public StudioSession(string? directory = null, string? workspace = null,
-        IApplicationCatalog? catalog = null, bool? saveHistory = null)
+        IApplicationCatalog? catalog = null, bool? saveHistory = null, ISecretStore? secrets = null)
     {
         string resolvedDirectory = ResolveDataDirectory(directory);
         Directory.CreateDirectory(resolvedDirectory);
@@ -44,7 +44,7 @@ public sealed class StudioSession : IDisposable
         ReviewedWriter writer = new(workspaceRoot);
         ServiceCollection services = new();
         services.AddLogging(builder => builder.AddProvider(new StudioFileLoggerProvider(resolvedDirectory)));
-        services.AddSingleton<ISecretStore, WindowsSecretStore>();
+        services.AddSingleton<ISecretStore>(secrets ?? new WindowsSecretStore());
         RuntimeServices.Add(services, config, workspaceRoot, writer, catalog, resolvedDirectory, persist);
         _services = services.BuildServiceProvider();
         _session = _services.GetRequiredService<ChatSession>();

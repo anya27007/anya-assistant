@@ -25,3 +25,15 @@ internal sealed class EmptyCatalog : IApplicationCatalog
 {
     public IReadOnlyList<InstalledApplication> Find(string query, int maxResults) => [];
 }
+
+/// <summary>Изолированное хранилище секретов, чтобы тесты не зависели от Credential Manager пользователя.</summary>
+internal sealed class EmptySecretStore : ISecretStore
+{
+    private readonly Dictionary<string, string> _values = new(StringComparer.Ordinal);
+
+    public string? Read(string target) => _values.GetValueOrDefault(target);
+
+    public void Write(string target, string value) => _values[target] = value;
+
+    public void Delete(string target) => _values.Remove(target);
+}
