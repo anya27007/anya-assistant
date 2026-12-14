@@ -93,6 +93,14 @@ SQLite пишет только именованные чаты и при `ANYA_S
 Резервный источник — переменная окружения `ANYA_Brain__Cloud__ApiKey`.
 На время работы клиента ключ присутствует в памяти.
 
+Провайдер веб-поиска выбирается явно: `bing` (Bing RSS) или `searxng`.
+В CLI: `anya-assistant search`, `anya-assistant search use bing`,
+`anya-assistant search use searxng https://searx.example.com`. В чате:
+`/search`, `/search use bing`, `/search use searxng <адрес>`. В Desktop —
+в окне настроек. Выбор хранится в `search.json` и применяется без
+перезапуска; конфиг `WebSearch:Provider` / `WebSearch:Endpoint` /
+`WebSearch:AllowInsecureHttp` по-прежнему может задать провайдера явно.
+
 ## Соответствие ТЗ
 
 Документы DOCX описывают целевую архитектуру, фактические компоненты

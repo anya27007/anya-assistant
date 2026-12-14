@@ -10,7 +10,7 @@ public sealed class WebSearchTool : WebToolBase, IConfirmationDescriber
     public WebSearchTool(IWebSearchProvider provider)
         : base(
             AnyaAssistant.Abstractions.Tools.ToolNames.WebSearch,
-            "Search the web through the configured SearXNG-compatible provider.",
+            "Search the web through the configured search provider.",
             RiskLevel.Moderate,
             """{"type":"object","properties":{"query":{"type":"string","maxLength":500},"maxResults":{"type":"integer","minimum":1,"maximum":10}},"required":["query"],"additionalProperties":false}""")
     {
@@ -51,7 +51,7 @@ public sealed class WebSearchTool : WebToolBase, IConfirmationDescriber
             // Не пробрасываем наружу сырые ошибки XML/JSON/HTTP и текст ответа провайдера:
             // пользователь получает понятное сообщение на русском, причина остаётся во InnerException.
             throw new InvalidOperationException(
-                "Не удалось выполнить поиск в интернете. Проверьте подключение и настройки поискового сервиса (например, SearXNG через WebSearch:Endpoint).",
+                "Не удалось выполнить поиск в интернете. Проверьте подключение и настройки выбранного провайдера (например, SearXNG через команду search в CLI или /search в чате).",
                 exception);
         }
 

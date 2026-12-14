@@ -343,6 +343,21 @@ anya-assistant cloud clear-key
 записывается в диспетчер учётных данных Windows и никогда не печатается в
 выводе, логе или JSON-результате.
 
+Провайдер веб-поиска выбирается явно командой `search`:
+
+```powershell
+anya-assistant search
+anya-assistant search use bing
+anya-assistant search use searxng https://searx.example.com
+```
+
+Доступны `bing` (Bing RSS) и `searxng` (JSON API). Для `searxng` обязателен
+абсолютный адрес; HTTP разрешён только для localhost или при
+`WebSearch:AllowInsecureHttp=true`. Выбор хранится в `search.json` и
+применяется со следующего запроса без перезапуска; явный `WebSearch:Provider`
+в конфиге/окружении имеет приоритет. Тот же выбор доступен в чате:
+`/search use bing`, `/search use searxng <адрес>`, и в окне настроек Desktop.
+
 В режиме `command-only` можно объединить до четырёх действий в одном запросе.
 Например, `ask "Открой мне чаджбд и ещё калькулятор и покажи время"`.
 Подойдут также «запусти», `open` и `launch`. Названия с союзом или запятой

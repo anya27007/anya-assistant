@@ -56,6 +56,7 @@ internal static class CommandInfo
                 ? "true"
                 : configuration["Plugins:Enabled"]!,
             ["WebSearch:Endpoint"] = Value (configuration["WebSearch:Endpoint"]),
+            ["WebSearch:Provider"] = Value (configuration["WebSearch:Provider"]),
             ["Workspace:Root"] = Value (
                 configuration["Workspace:Root"] ?? Environment.CurrentDirectory)
         };

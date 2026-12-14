@@ -70,6 +70,7 @@ internal static class ServiceRegistration
         services.AddTransient<ICliCommand, ToolCommand> ();
         services.AddTransient<ICliCommand, ConfigCommand> ();
         services.AddTransient<ICliCommand, CloudCommand> ();
+        services.AddTransient<ICliCommand, SearchCommand> ();
         services.AddTransient<ICliCommand, WorkspaceCommand> ();
         services.AddTransient<ICliCommand, StatusCommand> ();
 

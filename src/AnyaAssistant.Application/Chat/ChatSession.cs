@@ -26,6 +26,7 @@ public sealed class ChatSession : IDisposable
     private readonly HttpClient? _local;
     private readonly IUndoableWriter? _writer;
     private readonly ICloudRuntime? _cloud;
+    private readonly ISearchRuntime? _search;
     private readonly SemaphoreSlim _gate = new(1);
 
     public ChatSession(
@@ -41,7 +42,8 @@ public sealed class ChatSession : IDisposable
         HttpClient? localChatClient = null,
         IUndoableWriter? writer = null,
         string? initialChat = null,
-        ICloudRuntime? cloudRuntime = null)
+        ICloudRuntime? cloudRuntime = null,
+        ISearchRuntime? searchRuntime = null)
     {
         ArgumentNullException.ThrowIfNull(storage);
         ArgumentNullException.ThrowIfNull(brain);
@@ -58,6 +60,7 @@ public sealed class ChatSession : IDisposable
         _local = localChatClient;
         _writer = writer;
         _cloud = cloudRuntime;
+        _search = searchRuntime;
         Mode = mode;
         Model = model;
         Workspace = workspace;
@@ -148,6 +151,7 @@ public sealed class ChatSession : IDisposable
                     Store.Audit("studio.undo", "Executed");
                     return new("Правка отменена.", ["studio.undo"]);
                 case "/cloud": return CloudCommand(value);
+                case "/search": return SearchCommand(value);
                 case "/help": return new("/chat сменить чат /history история /name имя /memory предпочтения /forget сброс профиля\n/tools инструменты /agent запрос агенту /status состояние /cloud облако /write записать текст /undo отмена /exit выход", []);
             }
             if (parts[0].StartsWith('/') && parts[0] is not "/agent" and not "/write")
@@ -217,6 +221,50 @@ public sealed class ChatSession : IDisposable
         {
             return new(exception.Message, []);
         }
+    }
+
+    /// <summary>Сохраняет выбранный провайдер веб-поиска. Изменение применяется со следующего запроса.</summary>
+    public Reply ConfigureSearch(string provider, string? endpoint)
+    {
+        if (_search == null) return new("Провайдер поиска недоступен в этом режиме.", []);
+        try
+        {
+            SearchSettings settings = _search.Save(provider, endpoint);
+            return new(FormatSearch(settings), []);
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
+        {
+            return new(exception.Message, []);
+        }
+    }
+
+    private Reply SearchCommand(string value)
+    {
+        if (_search == null) return new("Провайдер поиска недоступен в этом режиме.", []);
+        string[] parts = value.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (parts.Length == 0)
+        {
+            try
+            {
+                return new(FormatSearch(_search.Load()) + "\n/search use <bing|searxng> [адрес] — выбрать провайдера поиска.", []);
+            }
+            catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
+            {
+                return new(exception.Message, []);
+            }
+        }
+
+        if (parts[0].Equals("use", StringComparison.OrdinalIgnoreCase) && parts.Length is 2 or 3)
+            return ConfigureSearch(parts[1], parts.Length == 3 ? parts[2] : null);
+
+        return new("Использование: /search, /search use <bing|searxng> [адрес]", []);
+    }
+
+    private string FormatSearch(SearchSettings settings)
+    {
+        string endpoint = string.IsNullOrWhiteSpace(settings.Endpoint) ? "(не требуется)" : settings.Endpoint;
+        string available = string.Join(", ", _search?.AvailableProviders ?? SearchProviders.All);
+        return $"Провайдер поиска: {settings.Provider}\nАдрес: {endpoint}\nДоступные провайдеры: {available}";
     }
 
     private Reply CloudCommand(string value)

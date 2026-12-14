@@ -24,7 +24,8 @@ internal sealed class StateHandler(Voice voice) : IBridgeHandler
             session.UndoPath,
             voice = voice.Available,
             session.Model,
-            cloud = session.CloudInfo
+            cloud = session.CloudInfo,
+            search = session.SearchInfo
         };
         return Task.FromResult(state);
     }

@@ -13,17 +13,20 @@ internal sealed class ConfigCommand : ICliCommand, ICliCommandJsonResult
     private readonly IConfiguration _configuration;
     private readonly CliSettings _settings;
     private readonly ICloudRuntime? _cloud;
+    private readonly ISearchRuntime? _search;
 
     public ConfigCommand (
         IConfiguration configuration,
         CliSettings settings,
-        ICloudRuntime? cloud = null)
+        ICloudRuntime? cloud = null,
+        ISearchRuntime? search = null)
     {
         ArgumentNullException.ThrowIfNull (configuration);
         ArgumentNullException.ThrowIfNull (settings);
         _configuration = configuration;
         _settings = settings;
         _cloud = cloud;
+        _search = search;
     }
 
     public string Name => "config";
@@ -66,6 +69,22 @@ internal sealed class ConfigCommand : ICliCommand, ICliCommandJsonResult
             catch (InvalidOperationException exception)
             {
                 settings["Brain:Cloud"] = exception.Message;
+            }
+        }
+
+        if (_search != null)
+        {
+            try
+            {
+                SearchSettings search = _search.Load ();
+                settings["WebSearch:Provider"] = search.Provider;
+                settings["WebSearch:Endpoint"] = string.IsNullOrWhiteSpace (search.Endpoint)
+                    ? "(не требуется)"
+                    : search.Endpoint;
+            }
+            catch (InvalidOperationException exception)
+            {
+                settings["WebSearch"] = exception.Message;
             }
         }
 

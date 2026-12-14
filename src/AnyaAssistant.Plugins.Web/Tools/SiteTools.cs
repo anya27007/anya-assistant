@@ -5,11 +5,24 @@ using AnyaAssistant.Abstractions.Tools;
 
 namespace AnyaAssistant.Plugins.Web.Tools;
 
-public sealed class FindSiteTool(IWebSearchProvider provider, string source)
-    : WebToolBase(ToolNames.FindSite, "Find the first public HTTPS site by name.", RiskLevel.Dangerous,
-        """{"type":"object","properties":{"query":{"type":"string","maxLength":128}},"required":["query"],"additionalProperties":false}"""),
-        IConfirmationDescriber
+public sealed class FindSiteTool : WebToolBase, IConfirmationDescriber
 {
+    private readonly IWebSearchProvider _provider;
+    private readonly Func<string> _source;
+
+    public FindSiteTool(IWebSearchProvider provider, string source)
+        : this(provider, () => source)
+    {
+    }
+
+    public FindSiteTool(IWebSearchProvider provider, Func<string> source)
+        : base(ToolNames.FindSite, "Find the first public HTTPS site by name.", RiskLevel.Dangerous,
+            """{"type":"object","properties":{"query":{"type":"string","maxLength":128}},"required":["query"],"additionalProperties":false}""")
+    {
+        _provider = provider ?? throw new ArgumentNullException(nameof(provider));
+        _source = source ?? throw new ArgumentNullException(nameof(source));
+    }
+
     internal Func<string, CancellationToken, Task> CheckHost { get; init; } = WebFetchTool.EnsurePublicHostAsync;
 
     private string Query(string arguments)
@@ -21,11 +34,11 @@ public sealed class FindSiteTool(IWebSearchProvider provider, string source)
         return query;
     }
 
-    public string DescribeAction(string arguments) => $"Найти сайт через {source}?\nЗапрос «{Query(arguments)}»";
+    public string DescribeAction(string arguments) => $"Найти сайт через {_source()}?\nЗапрос «{Query(arguments)}»";
 
     public override async Task<string> ExecuteAsync(string arguments, CancellationToken cancellationToken = default)
     {
-        var results = await provider.SearchAsync(Query(arguments), 8, cancellationToken);
+        var results = await _provider.SearchAsync(Query(arguments), 8, cancellationToken);
         foreach (var result in results)
         {
             cancellationToken.ThrowIfCancellationRequested();

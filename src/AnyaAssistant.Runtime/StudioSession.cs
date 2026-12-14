@@ -22,6 +22,7 @@ public sealed class StudioSession : IDisposable
     private readonly ServiceProvider _services;
     private readonly ChatSession _session;
     private readonly ICloudRuntime _cloud;
+    private readonly ISearchRuntime _search;
 
     public StudioSession(string? directory = null, string? workspace = null,
         IApplicationCatalog? catalog = null, bool? saveHistory = null)
@@ -48,6 +49,7 @@ public sealed class StudioSession : IDisposable
         _services = services.BuildServiceProvider();
         _session = _services.GetRequiredService<ChatSession>();
         _cloud = _services.GetRequiredService<ICloudRuntime>();
+        _search = _services.GetRequiredService<ISearchRuntime>();
     }
 
     public string Mode => _session.Mode;
@@ -76,8 +78,26 @@ public sealed class StudioSession : IDisposable
         }
     }
 
+    public SearchSettings? SearchInfo
+    {
+        get
+        {
+            try
+            {
+                return _search.Load();
+            }
+            catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
+            {
+                return null;
+            }
+        }
+    }
+
     public Task<Reply> Ask(string input, Func<string, Task<bool>> confirm, CancellationToken token, Func<string, Task>? onText = null)
         => _session.Ask(input, confirm, token, onText);
+
+    public Reply ConfigureSearch(string provider, string? endpoint)
+        => _session.ConfigureSearch(provider, endpoint);
 
     /// <summary>Сохраняет настройки OpenAI-совместимого облака и применяет их в текущем сеансе.</summary>
     public Reply ConfigureCloud(string provider, string? endpoint, string model, string? apiKey)

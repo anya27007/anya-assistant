@@ -71,29 +71,15 @@ public static class RuntimeServices
         services.AddSingleton<ITool>(p => new GitCommitTool(workspaceRoot, p.GetRequiredService<IGitService>()));
         services.AddSingleton<ITool>(p => new RunCommandTool(p.GetRequiredService<ITerminalService>(), workspaceRoot));
 
-        string? searchEndpoint = configuration["WebSearch:Endpoint"];
-        if (!string.IsNullOrWhiteSpace (searchEndpoint))
-        {
-            if (!Uri.TryCreate (searchEndpoint, UriKind.Absolute, out Uri? endpoint))
-            {
-                throw new InvalidOperationException (
-                    $"WebSearch:Endpoint должен быть абсолютным URI: {searchEndpoint}");
-            }
-
-            bool allowInsecureHttp = bool.TryParse (
-                configuration["WebSearch:AllowInsecureHttp"],
-                out bool allowed)
-                && allowed;
-
-            services.AddSingleton<IWebSearchProvider>(p =>
-                new SearXngSearchProvider(p.GetRequiredService<HttpClient>(), endpoint, allowInsecureHttp));
-            services.AddSingleton<ITool, WebSearchTool>();
-        }
-        else
-            services.AddSingleton<IWebSearchProvider, BingRssProvider>();
-
-        services.AddSingleton<ITool>(p => new FindSiteTool(p.GetRequiredService<IWebSearchProvider>(),
-            string.IsNullOrWhiteSpace(searchEndpoint) ? "Bing" : "SearXNG"));
+        services.AddSingleton<SearchRuntime>(p => new SearchRuntime(
+            resolvedDirectory, configuration,
+            p.GetRequiredService<HttpClient>(), p.GetRequiredService<WebFetchTool>()));
+        services.AddSingleton<ISearchRuntime>(p => p.GetRequiredService<SearchRuntime>());
+        services.AddSingleton<IWebSearchProvider>(p => p.GetRequiredService<SearchRuntime>());
+        services.AddSingleton<ITool, WebSearchTool>();
+        services.AddSingleton<ITool>(p => new FindSiteTool(
+            p.GetRequiredService<IWebSearchProvider>(),
+            () => SearchProviders.DisplayName(p.GetRequiredService<ISearchRuntime>().Load().Provider)));
 
         services.AddSingleton<ICloudRuntime>(p => new CloudRuntime(
             resolvedDirectory, configuration,
@@ -181,9 +167,10 @@ public static class RuntimeServices
             };
         }
 
+        ISearchRuntime search = provider.GetRequiredService<ISearchRuntime>();
         return new ChatSession(
             new FileChatSessionStorage(directory), brain, registry, permissions, options,
-            mode, model, workspaceRoot, persist, local, writer, configuration["Session:Name"], cloud);
+            mode, model, workspaceRoot, persist, local, writer, configuration["Session:Name"], cloud, search);
     }
 
     private static bool PluginsEnabled (IConfiguration configuration) =>

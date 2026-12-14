@@ -304,15 +304,18 @@ $('#prefs').onclick = async () => {
     if (!state || controller || recording) return;
     loop(false);
     const cloud = state.cloud || {provider:'openai',endpoint:'',model:'',hasKey:false};
-    const result = await dialog('Память, профиль и облако','Профиль и история чатов хранятся на вашем ПК. Несекретные настройки облака сохраняются в cloud.json, ключ API — в диспетчере учётных данных Windows.',[
+    const search = state.search || {provider:'bing',endpoint:''};
+    const result = await dialog('Память, профиль и облако','Профиль и история чатов хранятся на вашем ПК. Несекретные настройки облака сохраняются в cloud.json, ключ API — в диспетчере учётных данных Windows. Провайдер поиска сохраняется в search.json.',[
         ['Как к вам обращаться',state.user.name,60],['Что Ане стоит помнить',state.user.preferences,500],
         ['Облачный провайдер',cloud.provider,32,['openai','openrouter','custom']],
         ['Модель облака',cloud.model,200,'input','openrouter: openai/gpt-4o-mini'],
         ['Адрес API (необязательно; для custom обязателен)',cloud.endpoint,500,'input','https://openrouter.ai/api/v1/chat/completions'],
-        ['Ключ API (оставьте пустым, чтобы не менять)', '',512,'password',cloud.hasKey?'Ключ сохранён':'Вставьте ключ API']]);
+        ['Ключ API (оставьте пустым, чтобы не менять)', '',512,'password',cloud.hasKey?'Ключ сохранён':'Вставьте ключ API'],
+        ['Провайдер поиска',search.provider,32,['bing','searxng']],
+        ['Адрес SearXNG (для bing не нужен)',search.endpoint||'',500,'input','https://searx.example.com']]);
     if (!result) return;
     await ask('/name ' + result[0],true); await ask('/memory ' + result[1],true);
-    const [provider, model, endpoint, key] = result.slice(2);
+    const [provider, model, endpoint, key, searchProvider, searchEndpoint] = result.slice(2);
     const changed = !state.cloud || provider !== cloud.provider || model !== (cloud.model || '')
         || endpoint !== (cloud.endpoint || '') || key.length > 0;
     if (changed) {
@@ -320,8 +323,16 @@ $('#prefs').onclick = async () => {
             const saved = await api('cloud',{provider, endpoint, model, key});
             show(saved.text);
         } catch (e) { show(e.message); }
-        await refresh();
     }
+    const searchChanged = !state.search || searchProvider !== (search.provider || 'bing')
+        || (searchEndpoint || '') !== (search.endpoint || '');
+    if (searchChanged) {
+        try {
+            const saved = await api('search',{provider:searchProvider, endpoint:searchEndpoint});
+            show(saved.text);
+        } catch (e) { show(e.message); }
+    }
+    if (changed || searchChanged) await refresh();
 };
 $('#tools').onclick = () => state && dialog('Инструменты','Рабочая папка\n'+state.workspace+'\n\n'+state.tools.join('\n')+'\n\nДля записи введите /write заметка.txt текст. Веб-запросы обращаются к внешним сайтам.',[],null);
 async function listen() {

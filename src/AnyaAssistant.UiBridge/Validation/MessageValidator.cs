@@ -71,6 +71,11 @@ internal static class MessageValidator
                 HasCloudField(root, "key", 0, 512, out var cloudKey):
                 message = new CloudMessage(id, provider!, endpoint!, model!, cloudKey!);
                 return true;
+            case "search" when count == 5 &&
+                HasCloudField(root, "provider", 1, 32, out var searchProvider) &&
+                HasCloudField(root, "endpoint", 0, 500, out var searchEndpoint):
+                message = new SearchMessage(id, searchProvider!, searchEndpoint!);
+                return true;
             default:
                 return false;
         }
@@ -90,7 +95,7 @@ internal static class MessageValidator
         {
             "ready" or "state" or "voice" or "stop" or "cancel" => root.EnumerateObject().Count() == 3,
             "ask" or "speak" => root.EnumerateObject().Count() == 4,
-            "decision" => root.EnumerateObject().Count() == 5,
+            "decision" or "search" => root.EnumerateObject().Count() == 5,
             "cloud" => root.EnumerateObject().Count() == 7,
             _ => false
         };

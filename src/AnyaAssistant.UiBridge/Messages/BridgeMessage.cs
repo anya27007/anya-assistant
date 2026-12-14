@@ -21,3 +21,5 @@ internal sealed record DecisionMessage(int Id, Guid Key, bool Allow) : BridgeMes
 internal sealed record SpeakMessage(int Id, string Text) : BridgeMessage(Id);
 
 internal sealed record CloudMessage(int Id, string Provider, string Endpoint, string Model, string Key) : BridgeMessage(Id);
+
+internal sealed record SearchMessage(int Id, string Provider, string Endpoint) : BridgeMessage(Id);

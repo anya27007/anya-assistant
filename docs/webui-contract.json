@@ -49,6 +49,11 @@
       "endpoint": { "type": "string", "minLength": 0, "maxLength": 500 },
       "model": { "type": "string", "minLength": 0, "maxLength": 200 },
       "key": { "type": "string", "minLength": 0, "maxLength": 512 }
+    },
+    "search": {
+      "properties": ["channel", "id", "type", "provider", "endpoint"],
+      "provider": { "type": "string", "minLength": 1, "maxLength": 32 },
+      "endpoint": { "type": "string", "minLength": 0, "maxLength": 500 }
     }
   },
   "hostToClientEvents": {
@@ -70,7 +75,8 @@
       "undoPath": "string path or null",
       "voice": "boolean",
       "model": "string",
-      "cloud": "{provider, endpoint, model, hasKey} or null"
+      "cloud": "{provider, endpoint, model, hasKey} or null",
+      "search": "{provider, endpoint, allowInsecureHttp} or null"
     },
     "ask": {
       "text": "string",
@@ -84,12 +90,13 @@
       ]
     },
     "cloud": { "text": "string", "cloud": "{provider, endpoint, model, hasKey} or null" },
+    "search": { "text": "string", "search": "{provider, endpoint, allowInsecureHttp} or null" },
     "voice": { "text": "string" },
     "speak": "base64 Int16 PCM mono 22050 Hz"
   },
   "slashCommands": [
     "/name", "/memory", "/chat", "/forget", "/tools", "/status", "/history",
-    "/undo", "/help", "/cloud", "/agent", "/write"
+    "/undo", "/help", "/cloud", "/search", "/agent", "/write"
   ],
   "toolNames": [
     "system.get_datetime",
@@ -114,6 +121,10 @@
     "web.open",
     "system.open_app"
   ],
+  "searchProviders": {
+    "bing": "Bing RSS",
+    "searxng": "SearXNG JSON API, endpoint required"
+  },
   "cloudProviders": {
     "openai": "https://api.openai.com/v1/chat/completions",
     "openrouter": "https://openrouter.ai/api/v1/chat/completions",
