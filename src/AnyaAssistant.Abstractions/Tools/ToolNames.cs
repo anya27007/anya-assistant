@@ -13,5 +13,6 @@ public static class ToolNames
     public const string ListProcesses = "system.list_processes";
     public const string WebSearch = "web.search";
     public const string WebFetch = "web.fetch";
+    public const string OpenYouTube = "system.open_youtube";
     public const string OpenApp = "system.open_app";
 }

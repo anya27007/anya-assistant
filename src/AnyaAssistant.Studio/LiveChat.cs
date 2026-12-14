@@ -9,6 +9,11 @@ public static class LiveChat
     public static string Normalize(string text)
     {
         var lower = text.Trim().ToLowerInvariant().TrimEnd('.', '?', '!');
+        lower = System.Text.RegularExpressions.Regex.Replace(lower, @"\s+", " ");
+        // Vosk иногда разбивает обращение «Аня» перед названием сайта.
+        if (System.Text.RegularExpressions.Regex.IsMatch(lower,
+            @"^а не (?:открой|включи|запусти) (?:мне )?(?:сайт )?(?:ю ?т|you ?tube|www\.youtube)"))
+            lower = lower[5..];
         foreach (var prefix in new[] { "привет аня ", "привет а не ", "аня, ", "аня ", "ань " })
             if (lower.StartsWith(prefix, StringComparison.Ordinal))
             {
@@ -21,6 +26,7 @@ public static class LiveChat
 
     public static bool IsCommand(string value) =>
         value is "помощь" or "help" or "время" or "сколько времени" or "который час" or "покажи время"
+        || System.Text.RegularExpressions.Regex.IsMatch(value, @"^включи (?:мне )?(?:сайт )?(?:ю ?т|you ?tube|www\.youtube)")
         || new[] { "открой ", "запусти ", "open ", "launch " }.Any(p => value.StartsWith(p, StringComparison.Ordinal));
 
     public static bool NeedsTools(string value, string[] tools) =>

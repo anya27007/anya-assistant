@@ -34,10 +34,11 @@ internal static class TextCommandParser
             }
 
             var prefix = OpenPrefixes.FirstOrDefault(p => part.StartsWith(p, StringComparison.Ordinal));
-            if (prefix is null && !canOmitVerb)
+            var play = part.StartsWith("включи ", StringComparison.Ordinal);
+            if (prefix is null && !play && !canOmitVerb)
                 return [];
 
-            var name = part[(prefix?.Length ?? 0)..];
+            var name = part[(play ? "включи ".Length : (prefix?.Length ?? 0))..];
             if (name.StartsWith("мне ", StringComparison.Ordinal))
                 name = name[4..];
 
@@ -49,6 +50,15 @@ internal static class TextCommandParser
 
             if (name.Length is 0 or > 64 || !name.Any(char.IsLetterOrDigit))
                 return [];
+
+            // Vosk иногда разбивает название на два слова.
+            if (Regex.IsMatch(name, @"^(?:сайт )?(?:ю ?т(?:уб|ьюб|юб)|you ?tube|(?:www\.)?youtube\.com)(?: пожалуйста)?$"))
+            {
+                commands.Add(new("Открыть YouTube", new ToolCallRequest { ToolName = ToolNames.OpenYouTube }));
+                canOmitVerb = true;
+                continue;
+            }
+            if (play) return [];
 
             commands.Add(new($"Открыть «{name}»", new ToolCallRequest
             {

@@ -44,7 +44,7 @@ public sealed class StudioSession : IDisposable
         User = File.Exists(_profile) ? JsonSerializer.Deserialize<Profile>(File.ReadAllText(_profile)) ?? new() : new();
         Workspace = new WorkspaceManager().OpenOrCreate(workspace ?? Path.Combine(_directory, "Workspace"));
         _writer = new(Workspace);
-        ITool[] tools = [new OpenAppTool(ApplicationCatalog.CreateForWindows()), new GetDateTimeTool(),
+        ITool[] tools = [new OpenAppTool(ApplicationCatalog.CreateForWindows()), new OpenYouTubeTool(), new GetDateTimeTool(),
             new GetSystemInfoTool(), new ListProcessesTool(), new GetEnvironmentTool(), new ListFilesTool(Workspace),
             new ReadFileTool(Workspace), new SearchFilesTool(Workspace), _writer, new WebFetchTool()];
         foreach (var tool in tools) _registry.Register(tool);

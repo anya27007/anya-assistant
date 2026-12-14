@@ -45,7 +45,7 @@ public sealed class CommandOnlyBrain : IBrain
         {
             return Task.FromResult(new BrainResponse
             {
-                Text = "Доступны команды «Открой <приложение>», «Запусти <приложение>», «Сколько времени?». Например, «Открой мне ChatGPT и ещё калькулятор»."
+                Text = "Доступны команды «Открой <приложение>», «Запусти <приложение>», «Открой YouTube», «Сколько времени?». Например, «Открой мне ChatGPT и ещё калькулятор»."
             });
         }
 
@@ -94,6 +94,9 @@ public sealed class CommandOnlyBrain : IBrain
 
             return "Не удалось прочитать местное время.";
         }
+
+        if (result is { Status: "Executed", ToolName: ToolNames.OpenYouTube })
+            return "Открываю YouTube в браузере.";
 
         return result.Status switch
         {

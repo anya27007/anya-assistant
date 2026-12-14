@@ -114,6 +114,7 @@ internal static class ServiceRegistration
         services.AddSingleton<ITool, GetSystemInfoTool> ();
         services.AddSingleton<ITool, ListProcessesTool> ();
         services.AddSingleton<ITool, OpenAppTool> ();
+        services.AddSingleton<ITool, OpenYouTubeTool> ();
         services.AddSingleton<ITool> (_ => new WebFetchTool ());
 
         WorkspaceManager workspaceManager = new ();
