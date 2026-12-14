@@ -160,7 +160,23 @@ public sealed class ChatSession : IDisposable
                 case "/search": return SearchCommand(value);
                 case "/config": return _settingsService.Configure(value, Mode, Model, ConfigureMode);
                 case "/mode": return ModeCommand(value);
-                case "/help": return new("/chat сменить чат /history история /name имя /memory предпочтения /forget сброс профиля\n/tools инструменты /agent запрос агенту /status состояние /cloud облако /write записать текст /undo отмена /exit выход", []);
+                case "/help": return new(
+                    "/name <имя> имя пользователя\n" +
+                    "/memory <текст> запомнить предпочтения\n" +
+                    "/chat <название> сменить чат\n" +
+                    "/history история текущего чата\n" +
+                    "/forget сбросить имя и память\n" +
+                    "/tools список инструментов\n" +
+                    "/status режим, модель и workspace\n" +
+                    "/mode [CommandOnly|Local|Cloud] переключить режим\n" +
+                    "/config [show|cloud|set-key|search|set] настройки Cloud/Search\n" +
+                    "/cloud [use|set-key|clear-key] настройки Cloud API\n" +
+                    "/search [use] провайдер поиска\n" +
+                    "/agent <запрос> отправить запрос агенту\n" +
+                    "/write <путь> <текст> записать файл\n" +
+                    "/undo отменить последнюю правку\n" +
+                    "/help этот список\n" +
+                    "/exit выход", []);
             }
             if (parts[0].StartsWith('/') && parts[0] is not "/agent" and not "/write")
                 return new($"Неизвестная команда: {parts[0]}. Введите /help, чтобы увидеть список команд.", []);

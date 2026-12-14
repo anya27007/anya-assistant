@@ -81,6 +81,29 @@ internal static class ServiceRegistration
         services.AddSingleton<IChatCommand, ConfigChatCommand> ();
         services.AddSingleton<IChatCommand, WorkspaceChatCommand> ();
         services.AddSingleton<IChatCommand, StatusChatCommand> ();
+        services.AddSingleton<IChatCommand, ExitCommand> ();
+        services.AddSingleton<IChatCommand> (_ => new BackendChatCommand (
+            "/mode", "Показать или переключить режим: CommandOnly|Local|Cloud"));
+        services.AddSingleton<IChatCommand> (_ => new BackendChatCommand (
+            "/cloud", "Облако: /cloud use <openai|openrouter|custom> <модель> [адрес], /cloud set-key <ключ>, /cloud clear-key"));
+        services.AddSingleton<IChatCommand> (_ => new BackendChatCommand (
+            "/search", "Поиск: /search use <bing|searxng> [адрес]"));
+        services.AddSingleton<IChatCommand> (_ => new BackendChatCommand (
+            "/name", "Задать имя пользователя"));
+        services.AddSingleton<IChatCommand> (_ => new BackendChatCommand (
+            "/memory", "Запомнить предпочтения"));
+        services.AddSingleton<IChatCommand> (_ => new BackendChatCommand (
+            "/chat", "Переключить чат"));
+        services.AddSingleton<IChatCommand> (_ => new BackendChatCommand (
+            "/forget", "Сбросить имя и память"));
+        services.AddSingleton<IChatCommand> (_ => new BackendChatCommand (
+            "/history", "Показать последние сообщения"));
+        services.AddSingleton<IChatCommand> (_ => new BackendChatCommand (
+            "/undo", "Отменить последнюю правку файла"));
+        services.AddSingleton<IChatCommand> (_ => new BackendChatCommand (
+            "/agent", "Принудительно отправить запрос агенту"));
+        services.AddSingleton<IChatCommand> (_ => new BackendChatCommand (
+            "/write", "Записать файл: /write <путь> <текст>"));
         services.AddSingleton (provider => new ChatCommandRegistry (
             provider.GetServices<IChatCommand> ()));
 

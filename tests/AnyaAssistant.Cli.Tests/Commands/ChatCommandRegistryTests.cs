@@ -52,4 +52,18 @@ public sealed class ChatCommandRegistryTests
 
         Assert.Empty (commands);
     }
+
+    [Fact]
+    public void BackendCommandsAppearInSuggestionsButAreNotIntercepted ()
+    {
+        ChatCommandRegistry registry = new ([
+            new ClearCommand (),
+            new BackendChatCommand ("/mode", "Режим"),
+            new BackendChatCommand ("/cloud", "Облако")
+        ]);
+
+        Assert.Contains (registry.Suggest ("/m"), command => command.Name == "/mode");
+        Assert.Empty (registry.ExtractCommands ("/mode Cloud"));
+        Assert.Contains (registry.Commands, command => command.Name == "/cloud");
+    }
 }

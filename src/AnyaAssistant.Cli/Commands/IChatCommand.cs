@@ -24,6 +24,12 @@ internal interface IChatCommand
     string Description { get; }
 
     /// <summary>
+    /// Команда обрабатывается ChatSession через backend, а не локально в CLI.
+    /// Нужна для подсказок и /help без перехвата подтверждений и потока ввода.
+    /// </summary>
+    bool HandledByBackend => false;
+
+    /// <summary>
     /// Выполняет команду.
     /// </summary>
     /// <param name="context">Контекст выполнения.</param>
