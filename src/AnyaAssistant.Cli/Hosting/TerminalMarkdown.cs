@@ -71,6 +71,12 @@ internal static class TerminalMarkdown
                 continue;
             }
 
+            if (IsTableStart(lines, index))
+            {
+                AppendTable(lines, ref index, output, useAnsi);
+                continue;
+            }
+
             if (IsUnorderedList(line, out string item))
             {
                 string rendered = "• " + Inline(item, useAnsi);
@@ -96,7 +102,8 @@ internal static class TerminalMarkdown
                     IsHorizontalRule(current.Trim()) ||
                     current.TrimStart().StartsWith('>') ||
                     IsUnorderedList(current, out _) ||
-                    IsOrderedList(current, out _, out _))
+                    IsOrderedList(current, out _, out _) ||
+                    IsTableStart(lines, index))
                     break;
                 if (paragraph.Length > 0) paragraph.Append('\n');
                 paragraph.Append(Inline(current.Trim(), useAnsi));
@@ -227,6 +234,114 @@ internal static class TerminalMarkdown
             else if (character != ' ') return false;
         }
         return count >= 3;
+    }
+
+    private static void AppendTable(
+        string[] lines, ref int index, StringBuilder output, bool useAnsi)
+    {
+        string[] headers = SplitTableRow(lines[index]);
+        index += 2;
+        var rows = new List<string[]>();
+        while (index < lines.Length && lines[index].Trim().Length > 0 &&
+               lines[index].Contains('|') && !IsTableSeparator(lines[index]))
+        {
+            string[] row = SplitTableRow(lines[index]);
+            if (row.Length == 0) break;
+            rows.Add(row);
+            index++;
+        }
+
+        int columns = headers.Length;
+        var widths = new int[columns];
+        for (int col = 0; col < columns; col++)
+            widths[col] = DisplayPlain(headers[col]).Length;
+        foreach (string[] row in rows)
+            for (int col = 0; col < Math.Min(columns, row.Length); col++)
+                widths[col] = Math.Max(widths[col], DisplayPlain(row[col]).Length);
+
+        var headerLine = new StringBuilder();
+        headerLine.Append('┌');
+        for (int col = 0; col < columns; col++)
+        {
+            if (col > 0) headerLine.Append('┬');
+            headerLine.Append(new string('─', widths[col] + 2));
+        }
+        headerLine.Append('┐');
+        output.AppendLine(useAnsi ? Ansi(Gray, headerLine.ToString()) : headerLine.ToString());
+
+        output.AppendLine(FormatTableRow(headers, widths, columns, useAnsi, header: true));
+        output.AppendLine(useAnsi
+            ? Ansi(Gray, FormatTableSeparator(widths))
+            : FormatTableSeparator(widths));
+        foreach (string[] row in rows)
+            output.AppendLine(FormatTableRow(row, widths, columns, useAnsi, header: false));
+    }
+
+    private static string FormatTableRow(
+        string[] cells, int[] widths, int columns, bool useAnsi, bool header)
+    {
+        var line = new StringBuilder();
+        line.Append('│');
+        for (int col = 0; col < columns; col++)
+        {
+            string plain = DisplayPlain(col < cells.Length ? cells[col] : string.Empty);
+            string rendered = Inline(col < cells.Length ? cells[col] : string.Empty, useAnsi);
+            string padded = " " + rendered + new string(' ', Math.Max(0, widths[col] - plain.Length) + 1);
+            if (header && useAnsi) padded = Ansi("1;" + Pink, padded);
+            line.Append(padded).Append('│');
+        }
+        return line.ToString();
+    }
+
+    private static string FormatTableSeparator(int[] widths)
+    {
+        var line = new StringBuilder();
+        line.Append('├');
+        for (int col = 0; col < widths.Length; col++)
+        {
+            if (col > 0) line.Append('┼');
+            line.Append(new string('─', widths[col] + 2));
+        }
+        line.Append('┤');
+        return line.ToString();
+    }
+
+    private static string DisplayPlain(string cell)
+    {
+        string rendered = Inline(cell, false);
+        return TerminalText.Sanitize(rendered);
+    }
+
+    private static bool IsTableStart(string[] lines, int index)
+    {
+        if (index + 1 >= lines.Length) return false;
+        string[] headers = SplitTableRow(lines[index]);
+        return headers.Length >= 2 && IsTableSeparator(lines[index + 1]);
+    }
+
+    private static bool IsTableSeparator(string line)
+    {
+        string[] cells = SplitTableRow(line);
+        if (cells.Length == 0) return false;
+        foreach (string cell in cells)
+        {
+            if (cell.Length < 2 || cell.Contains(' ') || !cell.All(character => character is '-' or ':'))
+                return false;
+            if (!cell.Contains('-')) return false;
+        }
+        return true;
+    }
+
+    private static string[] SplitTableRow(string line)
+    {
+        string trimmed = line.Trim();
+        if (!trimmed.Contains('|')) return [];
+        string inner = trimmed;
+        if (inner.StartsWith('|')) inner = inner[1..];
+        if (inner.EndsWith('|')) inner = inner[..^1];
+        string[] cells = inner.Split('|');
+        for (int i = 0; i < cells.Length; i++) cells[i] = cells[i].Trim();
+        return cells.Length >= 2 ? cells : [];
     }
 
     private static bool IsUnorderedList(string line, out string item)

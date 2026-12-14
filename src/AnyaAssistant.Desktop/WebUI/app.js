@@ -155,6 +155,20 @@ function mdBlockStart(line) {
     return !t || /^```/.test(t) || /^#{1,6}\s/.test(t) || /^(\-{3,}|\*{3,}|_{3,})$/.test(t) ||
         /^>/.test(t) || /^\s*[-*+]\s+/.test(line) || /^\s*\d+[.)]\s+/.test(line);
 }
+function mdTableRow(line) {
+    const t = line.trim();
+    if (!t.includes('|')) return null;
+    const inner = t.replace(/^\|/, '').replace(/\|$/, '');
+    const cells = inner.split('|').map(cell => cell.trim());
+    return cells.length >= 2 ? cells : null;
+}
+function mdTableSeparator(line) {
+    const cells = mdTableRow(line);
+    return !!cells && cells.every(cell => /^:?-{2,}:?$/.test(cell));
+}
+function mdIsTableStart(lines, index) {
+    return index + 1 < lines.length && mdTableRow(lines[index]) && mdTableSeparator(lines[index + 1]);
+}
 function mdAppendLines(text, parent) {
     const lines = text.split('\n');
     for (let i = 0; i < lines.length; i++) {
@@ -216,9 +230,33 @@ function renderMarkdownInto(target, value) {
             }
             target.append(list); continue;
         }
+        if (mdIsTableStart(lines, i)) {
+            const headers = mdTableRow(lines[i]);
+            i += 2;
+            const wrap = document.createElement('div'); wrap.className = 'md-table-wrap';
+            const table = document.createElement('table');
+            const thead = document.createElement('thead'), headRow = document.createElement('tr');
+            for (const cell of headers) {
+                const th = document.createElement('th');
+                mdInline(cell, th); headRow.append(th);
+            }
+            thead.append(headRow); table.append(thead);
+            const tbody = document.createElement('tbody');
+            while (i < lines.length && lines[i].trim() && lines[i].includes('|') && !mdBlockStart(lines[i])) {
+                const cells = mdTableRow(lines[i]);
+                if (!cells) break;
+                const row = document.createElement('tr');
+                for (let col = 0; col < headers.length; col++) {
+                    const td = document.createElement('td');
+                    mdInline(cells[col] ?? '', td); row.append(td);
+                }
+                tbody.append(row); i++;
+            }
+            table.append(tbody); wrap.append(table); target.append(wrap); continue;
+        }
         const paragraph = document.createElement('p'), paraLines = [line];
         i++;
-        while (i < lines.length && !mdBlockStart(lines[i])) paraLines.push(lines[i++]);
+        while (i < lines.length && !mdBlockStart(lines[i]) && !mdIsTableStart(lines, i)) paraLines.push(lines[i++]);
         mdAppendLines(paraLines.join('\n'), paragraph);
         target.append(paragraph);
     }

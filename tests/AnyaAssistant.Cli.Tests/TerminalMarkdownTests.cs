@@ -58,6 +58,25 @@ public sealed class TerminalMarkdownTests
     }
 
     [Fact]
+    public void TableIsRenderedAsAlignedGrid()
+    {
+        const string markdown = """
+            | x | 1 | 2 |
+            |---|---|---|
+            | 1 | 1 | 2 |
+            | 2 | 2 | 4 |
+            """;
+
+        string text = TerminalMarkdown.Render(markdown, useAnsi: false);
+
+        Assert.Contains("│ x │ 1 │ 2 │", text);
+        Assert.Contains("│ 2 │ 2 │ 4 │", text);
+        Assert.Contains("┌", text);
+        Assert.Contains("┼", text);
+        Assert.DoesNotContain("|---|", text);
+    }
+
+    [Fact]
     public void UnsafeLinkIsRenderedAsTextOnly()
     {
         string text = TerminalMarkdown.Render("[клик](javascript:alert(1))", useAnsi: false);
