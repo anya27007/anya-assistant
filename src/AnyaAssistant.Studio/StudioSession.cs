@@ -65,10 +65,26 @@ public sealed class StudioSession : IDisposable
         catch (Exception e) when (e is HttpRequestException or OperationCanceledException or JsonException) { return false; }
     }
 
+    public string Phase { get; private set; } = "idle";
+    public async Task Warmup(CancellationToken token)
+    {
+        Phase = "loading";
+        try
+        {
+            using var response = await _client.PostAsJsonAsync("api/generate",
+                new { model = Model, keep_alive = "45m", stream = false }, token);
+            Phase = response.IsSuccessStatusCode ? "ready" : "offline";
+        }
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or ObjectDisposedException)
+        {
+            Phase = "offline";
+        }
+    }
+
     public string[] Chats => Store.ChatNames();
     public IReadOnlyList<Turn> History => Store.Recent();
 
-    public async Task<Reply> Ask(string input, Func<string, Task<bool>> confirm, CancellationToken token)
+    public async Task<Reply> Ask(string input, Func<string, Task<bool>> confirm, CancellationToken token, Func<string, Task>? onText = null)
     {
         var text = input.Trim();
         if (text.Length is 0 or > 4096) throw new ArgumentException("Введите от 1 до 4096 символов.");
@@ -92,8 +108,25 @@ public sealed class StudioSession : IDisposable
                     await _writer.UndoAsync(token);
                     Store.Audit("studio.undo", "Executed");
                     return new("Правка отменена.", ["studio.undo"]);
-                case "/help": return new("/chat название · /history · /name имя · /memory предпочтения · /forget\n/tools · /status · /write файл текст · /undo · /exit", []);
+                case "/help": return new("/chat название · /history · /name имя · /memory предпочтения · /forget\n/tools · /agent запрос · /status · /write файл текст · /undo · /exit", []);
             }
+            var normalized = LiveChat.Normalize(text);
+            if (normalized is "привет" or "здравствуй" or "привет аня" or "аня")
+            {
+                var hello = string.IsNullOrWhiteSpace(User.Name) ? "Привет! Я слушаю." : $"Привет, {User.Name}! Я слушаю.";
+                Store.Save(text, hello);
+                return new(hello, []);
+            }
+            if (!LiveChat.IsCommand(normalized) && !LiveChat.NeedsTools(normalized, Tools) && parts[0] != "/write")
+            {
+                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+                deadline.CancelAfter(TimeSpan.FromMinutes(4));
+                var answer = await LiveChat.Stream(_client, text, User, History, onText, deadline.Token);
+                Phase = "ready";
+                Store.Save(text, answer);
+                return new(answer, []);
+            }
+            if (parts[0] == "/agent" && value.Length != 0) text = value;
             var local = new LocalOllamaBrain(_client, Model);
             var agent = new AgentService(new Router(local, User), _registry, new PermissionService(new RiskClassifier()), store: Store);
             async ValueTask<AgentConfirmation> Decision(ToolCallResult pending, CancellationToken ct)
@@ -127,10 +160,12 @@ public sealed class StudioSession : IDisposable
     {
         public Task<BrainResponse> ProcessAsync(BrainRequest request, CancellationToken token = default)
         {
-            var text = request.Message.ToLowerInvariant().TrimEnd('?', '!', '.');
-            if (text is "помощь" or "help" or "время" or "сколько времени" or "который час" or "покажи время"
-                || new[] { "открой ", "запусти ", "open ", "launch " }.Any(p => text.StartsWith(p, StringComparison.Ordinal)))
-                return new CommandOnlyBrain().ProcessAsync(request, token);
+            var text = LiveChat.Normalize(request.Message);
+            if (LiveChat.IsCommand(text))
+                return new CommandOnlyBrain().ProcessAsync(new BrainRequest
+                {
+                    Message = text, ToolResults = request.ToolResults, PreviousToolCalls = request.PreviousToolCalls
+                }, token);
             return model.ProcessAsync(new BrainRequest
             {
                 Message = $"Ты Аня. Ответь по-русски. Имя пользователя (не изменяй написание): {user.Name}. Предпочтения: {user.Preferences}\nЗапрос: {request.Message}",

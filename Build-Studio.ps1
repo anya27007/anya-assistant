@@ -6,7 +6,7 @@ $ErrorActionPreference = 'Stop'
 $Destination = [IO.Path]::GetFullPath($Destination)
 if (Test-Path -LiteralPath $Destination) { throw "Choose an empty, new destination: $Destination" }
 $project = Join-Path $PSScriptRoot 'src\AnyaAssistant.Desktop'
-dotnet build $project -c Release
+dotnet build $project -c Release --no-incremental -p:DebugType=None -p:DebugSymbols=false
 if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
 $cache = Join-Path $PSScriptRoot 'artifacts'
 New-Item -ItemType Directory -Force -Path $cache | Out-Null

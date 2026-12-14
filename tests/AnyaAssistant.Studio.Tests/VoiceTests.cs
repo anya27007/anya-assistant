@@ -1,0 +1,64 @@
+using System.Text;
+using AnyaAssistant.Studio;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace AnyaAssistant.Studio.Tests;
+
+[TestClass]
+public sealed class VoiceTests
+{
+    private sealed class StreamHandler(string body) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+            => Task.FromResult(new HttpResponseMessage { Content = new StringContent(body, Encoding.UTF8) });
+    }
+
+    [TestMethod]
+    public async Task RepliesStreamOnlyVisibleContent()
+    {
+        const string data = """
+            {"message":{"thinking":"internal"},"done":false}
+            {"message":{"content":"При"},"done":false}
+            {"message":{"content":"вет!"},"done":true}
+            """;
+        using var client = new HttpClient(new StreamHandler(data)) { BaseAddress = new Uri("http://localhost/") };
+        var chunks = new List<string>();
+        var output = await LiveChat.Stream(client, "тест", new Profile(), [], chunk =>
+        {
+            chunks.Add(chunk);
+            return Task.CompletedTask;
+        }, default);
+        CollectionAssert.AreEqual(new[] { "При", "вет!" }, chunks);
+        Assert.AreEqual("Привет!", output);
+    }
+
+    [TestMethod]
+    public async Task BrokenStreamDoesNotCountAsCompletedReply()
+    {
+        using var client = new HttpClient(new StreamHandler("""{"message":{"content":"часть"}}"""))
+            { BaseAddress = new Uri("http://localhost/") };
+        await Assert.ThrowsAsync<IOException>(() => LiveChat.Stream(client, "тест", new Profile(), [], null, default));
+    }
+
+    [TestMethod]
+    public async Task CommonVoiceCommandsBypassModel()
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            using var session = new StudioSession(folder.FullName);
+            var reply = await session.Ask("привет а не сколько сейчас времени", _ => Task.FromResult(false), default);
+            Assert.Contains("Местное время", reply.Text);
+            Assert.AreEqual(1, reply.Actions.Length);
+        }
+        finally { folder.Delete(true); }
+    }
+
+    [TestMethod]
+    [DataRow("прочитай заметки", true)]
+    [DataRow("/agent распечатай список", true)]
+    [DataRow("расскажи сказку", false)]
+    [DataRow("вызови sample.hello", true)]
+    public void ToolRouting(string message, bool expected)
+        => Assert.AreEqual(expected, LiveChat.NeedsTools(message, ["sample.hello"]));
+}

@@ -28,6 +28,11 @@ public static class StudioWeb
         builder.Services.AddSingleton(_ => new StudioSession(data, workspace));
         builder.Services.AddSingleton<Voice>();
         var app = builder.Build();
+        if (data == null)
+            app.Lifetime.ApplicationStarted.Register(() =>
+            {
+                _ = Task.Run(() => app.Services.GetRequiredService<StudioSession>().Warmup(app.Lifetime.ApplicationStopping));
+            });
         var pending = new ConcurrentDictionary<Guid, TaskCompletionSource<bool>>();
         app.Use(async (ctx, next) =>
         {
@@ -43,15 +48,22 @@ public static class StudioWeb
             ctx.Response.Headers.ContentSecurityPolicy = "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'";
             await next();
         });
-        foreach (var file in new[] { "index.html", "styles.css", "app.js", "pcm.js" })
+        foreach (var file in new[] { "index.html", "styles.css", "app.js", "pcm.js", "orb.js" })
         {
             var type = file.EndsWith(".css") ? "text/css" : file.EndsWith(".js") ? "text/javascript" : "text/html";
             app.MapGet(file == "index.html" ? "/" : "/" + file, () =>
                 Results.Stream(typeof(StudioWeb).Assembly.GetManifestResourceStream("AnyaAssistant.Studio.WebUI." + file)!, type + "; charset=utf-8"));
         }
+        app.MapGet("/api/phase", (StudioSession s) => Results.Json(new { s.Phase }));
+        app.MapPost("/api/speak", (Question q) =>
+        {
+            if (!OperatingSystem.IsWindows() || q.Text is not { Length: > 0 and <= 600 }) return Results.BadRequest();
+            try { return Results.Bytes(Speaker.Render(q.Text), "application/octet-stream"); }
+            catch (Exception) { return Results.StatusCode(503); }
+        });
         app.MapGet("/api/state", async (StudioSession s, Voice v) => Results.Json(new
         {
-            s.User, s.Chats, s.Workspace, s.Tools, s.History, s.UndoPath, online = await s.Online(), voice = v.Available, model = StudioSession.Model
+            s.Phase, s.User, s.Chats, s.Workspace, s.Tools, s.History, s.UndoPath, online = await s.Online(), voice = v.Available, model = StudioSession.Model
         }));
         app.MapPost("/api/decision", (Decision answer) =>
             pending.TryRemove(answer.Id, out var tcs) && tcs.TrySetResult(answer.Allow) ? Results.Ok() : Results.NotFound());
@@ -79,7 +91,7 @@ public static class StudioWeb
             }
             try
             {
-                var result = await session.Ask(question.Text ?? "", Confirm, ct);
+                var result = await session.Ask(question.Text ?? "", Confirm, ct, part => Emit(new { type = "delta", text = part }));
                 await Emit(new { type = "reply", result.Text, result.Actions });
             }
             catch (Exception e) when (!ct.IsCancellationRequested) { await Emit(new { type = "error", text = Error(e) }); }

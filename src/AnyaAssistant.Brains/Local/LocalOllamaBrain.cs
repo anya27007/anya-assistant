@@ -44,7 +44,7 @@ public sealed class LocalOllamaBrain : IBrain
             model = _model,
             stream = false,
             think = _model.StartsWith("gpt-oss", StringComparison.OrdinalIgnoreCase) ? (object)"low" : null,
-            keep_alive = "15m",
+            keep_alive = "45m",
             format = "json",
             messages = BrainProtocol.BuildMessages(request)
         };
