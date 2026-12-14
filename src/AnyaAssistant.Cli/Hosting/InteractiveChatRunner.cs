@@ -77,7 +77,7 @@ internal sealed class InteractiveChatRunner
                 ShowTopPanel: false,
                 ShowBottomPanel: false));
 
-        var window = new ChatWindow(windowSystem, _commands, _backend, useColor: _settings.UseColor);
+        using var window = new ChatWindow(windowSystem, _commands, _backend, useColor: _settings.UseColor);
 
         ConsoleCancelEventHandler cancelHandler = (_, eventArgs) =>
         {

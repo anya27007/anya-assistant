@@ -216,10 +216,24 @@ function dialog(title, text, fields = [], submit = 'Сохранить') {
     $('#body').replaceChildren(document.createTextNode(text));
     $('#accept').hidden = !submit;
     $('#accept').textContent = submit;
-    const inputs = fields.map(([label, value, max]) => {
-        const input = document.createElement(max > 100 ? 'textarea' : 'input');
-        input.value = value; input.maxLength = max;
-        if (max > 100) input.rows = 5;
+    const inputs = fields.map(field => {
+        const [label, value, max, kind, placeholder] = field;
+        let input;
+        if (Array.isArray(kind)) {
+            input = document.createElement('select');
+            for (const option of kind) {
+                const item = document.createElement('option');
+                item.value = option; item.textContent = option;
+                input.append(item);
+            }
+            input.value = value;
+        } else {
+            input = document.createElement(max > 100 && kind !== 'input' ? 'textarea' : 'input');
+            if (kind === 'password') input.type = 'password';
+            input.value = value ?? ''; input.maxLength = max;
+            if (placeholder) input.placeholder = placeholder;
+            if (input.tagName === 'TEXTAREA') input.rows = 5;
+        }
         const caption = element('label', label);
         caption.append(input); $('#body').append(caption);
         return input;
@@ -289,9 +303,25 @@ $('#new').onclick = async () => {
 $('#prefs').onclick = async () => {
     if (!state || controller || recording) return;
     loop(false);
-    const result = await dialog('Память и профиль','Эти данные и история чатов хранятся на вашем ПК. Очистите поля, чтобы сбросить профиль.',[
-        ['Как к вам обращаться',state.user.name,60],['Что Ане стоит помнить',state.user.preferences,500]]);
-    if (result) { await ask('/name ' + result[0],true); await ask('/memory ' + result[1],true); }
+    const cloud = state.cloud || {provider:'openai',endpoint:'',model:'',hasKey:false};
+    const result = await dialog('Память, профиль и облако','Профиль и история чатов хранятся на вашем ПК. Несекретные настройки облака сохраняются в cloud.json, ключ API — в диспетчере учётных данных Windows.',[
+        ['Как к вам обращаться',state.user.name,60],['Что Ане стоит помнить',state.user.preferences,500],
+        ['Облачный провайдер',cloud.provider,32,['openai','openrouter','custom']],
+        ['Модель облака',cloud.model,200,'input','openrouter: openai/gpt-4o-mini'],
+        ['Адрес API (необязательно; для custom обязателен)',cloud.endpoint,500,'input','https://openrouter.ai/api/v1/chat/completions'],
+        ['Ключ API (оставьте пустым, чтобы не менять)', '',512,'password',cloud.hasKey?'Ключ сохранён':'Вставьте ключ API']]);
+    if (!result) return;
+    await ask('/name ' + result[0],true); await ask('/memory ' + result[1],true);
+    const [provider, model, endpoint, key] = result.slice(2);
+    const changed = !state.cloud || provider !== cloud.provider || model !== (cloud.model || '')
+        || endpoint !== (cloud.endpoint || '') || key.length > 0;
+    if (changed) {
+        try {
+            const saved = await api('cloud',{provider, endpoint, model, key});
+            show(saved.text);
+        } catch (e) { show(e.message); }
+        await refresh();
+    }
 };
 $('#tools').onclick = () => state && dialog('Инструменты','Рабочая папка\n'+state.workspace+'\n\n'+state.tools.join('\n')+'\n\nДля записи введите /write заметка.txt текст. Веб-запросы обращаются к внешним сайтам.',[],null);
 async function listen() {

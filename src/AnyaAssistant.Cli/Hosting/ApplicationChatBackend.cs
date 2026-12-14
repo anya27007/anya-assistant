@@ -1,22 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using AnyaAssistant.Application.Agent;
+using AnyaAssistant.Application.Chat;
 using AnyaAssistant.Cli.Ui;
 
 namespace AnyaAssistant.Cli.Hosting;
 
 /// <summary>
 /// Адаптер между интерфейсом чата и прикладным ядром Application.
-/// CLI не работает с ToolRegistry или PermissionService напрямую.
+/// Бизнес-логика, команды, профиль и история живут в едином ChatSession.
 /// </summary>
 internal sealed class ApplicationChatBackend : IChatBackend
 {
-    private readonly AgentService _agent;
+    private readonly ChatSession? _session;
+    private readonly AgentService? _agent;
 
-    /// <summary>
-    /// Создаёт адаптер поверх Agent Orchestrator.
-    /// </summary>
-    /// <param name="agent">Прикладной агент.</param>
+    public ApplicationChatBackend(ChatSession session)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        _session = session;
+    }
+
+    /// <summary>Совместимый адаптер для unit-тестов ядра агента.</summary>
     public ApplicationChatBackend(AgentService agent)
     {
         ArgumentNullException.ThrowIfNull(agent);
@@ -32,7 +37,29 @@ internal sealed class ApplicationChatBackend : IChatBackend
         ArgumentNullException.ThrowIfNull(message);
         ArgumentNullException.ThrowIfNull(confirmationHandler);
 
-        AgentResponse response = await _agent.ProcessAsync(
+        if (_session != null)
+        {
+            Reply reply = await _session.Ask(
+                message,
+                async prompt =>
+                {
+                    ChatConfirmationDecision decision = await confirmationHandler(
+                        new ChatConfirmationRequest("", prompt, false), cancellationToken);
+                    return decision.Confirmed;
+                },
+                cancellationToken);
+
+            ChatToolActivity[] mapped = (reply.ToolCalls ?? [])
+                .Select(result => new ChatToolActivity(result.ToolName, result.Status, result.Detail))
+                .ToArray();
+
+            return new ChatReply(
+                reply.Text,
+                mapped,
+                reply.Text.StartsWith("Достигнут лимит итераций", StringComparison.Ordinal));
+        }
+
+        AgentResponse response = await _agent!.ProcessAsync(
             message,
             async (pending, token) =>
             {

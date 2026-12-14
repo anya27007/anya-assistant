@@ -1,0 +1,121 @@
+{
+  "version": 1,
+  "transport": {
+    "clientToHost": "window.external.sendMessage(JSON.stringify(obj))",
+    "hostToClient": "window.external.receiveMessage(rawJsonString)",
+    "channelSource": "meta[name=channel]",
+    "messageEnvelope": "{channel, id, type, ...fields}",
+    "eventEnvelope": "{id, type, data}",
+    "limits": {
+      "maxMessageCharacters": 16384,
+      "maxMessageUtf8Bytes": 16384,
+      "maxJsonDepth": 3,
+      "duplicatePropertiesAllowed": false,
+      "extraPropertiesAllowed": false,
+      "maxConcurrentRequests": 8,
+      "maxAskText": 4096,
+      "maxSpeakText": 600,
+      "confirmationTimeoutSeconds": 240,
+      "point": {
+        "id": "positive integer",
+        "channel": "string equal to meta channel",
+        "type": "string"
+      }
+    }
+  },
+  "clientToHost": {
+    "ready": { "properties": ["channel", "id", "type"], "response": null },
+    "state": { "properties": ["channel", "id", "type"], "exclusive": false },
+    "ask": {
+      "properties": ["channel", "id", "type", "text"],
+      "text": { "type": "string", "minLength": 1, "maxLength": 4096 }
+    },
+    "voice": { "properties": ["channel", "id", "type"] },
+    "stop": { "properties": ["channel", "id", "type"], "response": null },
+    "cancel": { "properties": ["channel", "id", "type"], "response": null },
+    "decision": {
+      "properties": ["channel", "id", "type", "key", "allow"],
+      "key": { "type": "string", "format": "guid" },
+      "allow": { "type": "boolean" },
+      "response": null
+    },
+    "speak": {
+      "properties": ["channel", "id", "type", "text"],
+      "text": { "type": "string", "minLength": 1, "maxLength": 600 }
+    },
+    "cloud": {
+      "properties": ["channel", "id", "type", "provider", "endpoint", "model", "key"],
+      "provider": { "type": "string", "minLength": 1, "maxLength": 32 },
+      "endpoint": { "type": "string", "minLength": 0, "maxLength": 500 },
+      "model": { "type": "string", "minLength": 0, "maxLength": 200 },
+      "key": { "type": "string", "minLength": 0, "maxLength": 512 }
+    }
+  },
+  "hostToClientEvents": {
+    "reply": { "terminal": true, "data": "depends on request type" },
+    "error": { "terminal": true, "data": "string with Russian error text" },
+    "confirm": { "terminal": false, "data": { "key": "guid string", "prompt": "string" } },
+    "delta": { "terminal": false, "data": "string chunk (local streaming)" },
+    "level": { "terminal": false, "data": "number audio level" },
+    "recognizing": { "terminal": false, "data": true }
+  },
+  "replyData": {
+    "state": {
+      "mode": "CommandOnly | Local | Cloud",
+      "user": { "name": "string", "preferences": "string", "chat": "string" },
+      "chats": ["string"],
+      "workspace": "string path",
+      "tools": ["string tool name"],
+      "history": [{ "question": "string", "answer": "string" }],
+      "undoPath": "string path or null",
+      "voice": "boolean",
+      "model": "string",
+      "cloud": "{provider, endpoint, model, hasKey} or null"
+    },
+    "ask": {
+      "text": "string",
+      "actions": ["string"],
+      "toolCalls": [
+        {
+          "toolName": "string",
+          "status": "Executed | Denied | Failed | NotFound | PendingConfirmation",
+          "detail": "string"
+        }
+      ]
+    },
+    "cloud": { "text": "string", "cloud": "{provider, endpoint, model, hasKey} or null" },
+    "voice": { "text": "string" },
+    "speak": "base64 Int16 PCM mono 22050 Hz"
+  },
+  "slashCommands": [
+    "/name", "/memory", "/chat", "/forget", "/tools", "/status", "/history",
+    "/undo", "/help", "/cloud", "/agent", "/write"
+  ],
+  "toolNames": [
+    "system.get_datetime",
+    "code.list_files",
+    "code.read_file",
+    "code.write_file",
+    "code.edit_file",
+    "code.search_files",
+    "system.get_system_info",
+    "system.get_environment",
+    "system.list_processes",
+    "web.search",
+    "web.fetch",
+    "web.find_site",
+    "web.open",
+    "system.open_app"
+  ],
+  "cloudProviders": {
+    "openai": "https://api.openai.com/v1/chat/completions",
+    "openrouter": "https://openrouter.ai/api/v1/chat/completions",
+    "custom": "explicit HTTPS endpoint required"
+  },
+  "security": {
+    "csp": "default-src 'none'; script-src app:; style-src app:; img-src app:; base-uri 'none'; form-action 'none'; object-src 'none'",
+    "allowedAssets": ["app://anya/index.html", "app://anya/styles.css", "app://anya/orb.js", "app://anya/app.js"],
+    "forbiddenInWebUI": ["eval", "new Function", "innerHTML with user data", "fetch", "XMLHttpRequest", "WebSocket", "external CDN", "inline script", "inline event handlers", "inline style"],
+    "secretRule": "API key is write-only: never echo key, cloud.json, DOM or history"
+  }
+}

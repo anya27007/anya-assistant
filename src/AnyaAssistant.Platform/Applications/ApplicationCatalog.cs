@@ -44,10 +44,7 @@ public sealed class ApplicationCatalog : IApplicationCatalog
 
     public IReadOnlyList<InstalledApplication> Find(string query, int maxResults = 5)
     {
-        if (maxResults < 1)
-        {
-            throw new ArgumentOutOfRangeException(nameof(maxResults));
-        }
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxResults, 1);
 
         var needle = ApplicationNames.NormalizeQuery(query);
 
@@ -64,9 +61,13 @@ public sealed class ApplicationCatalog : IApplicationCatalog
                                           && e.Key.Contains(needle, StringComparison.Ordinal)).ToArray();
 
         return exact
-            .Concat(prefix.OrderBy(e => e.Key.Length))
-            .Concat(contains.OrderBy(e => e.Key.Length))
-            .Select(e => e.Application)
+            .Select(e => e.Application with { MatchKind = MatchKind.Exact })
+            .Concat(prefix
+                .OrderBy(e => e.Key.Length)
+                .Select(e => e.Application with { MatchKind = MatchKind.Prefix }))
+            .Concat(contains
+                .OrderBy(e => e.Key.Length)
+                .Select(e => e.Application with { MatchKind = MatchKind.Contains }))
             .Take(maxResults)
             .ToArray();
     }
@@ -95,7 +96,7 @@ public sealed class ApplicationCatalog : IApplicationCatalog
         }
     }
 
-    private IReadOnlyList<Entry> Load()
+    private Entry[] Load()
     {
         var byKey = new Dictionary<string, (int Priority, InstalledApplication App)>(StringComparer.Ordinal);
 

@@ -19,15 +19,17 @@ internal static class ConsoleConfirmation
         ArgumentNullException.ThrowIfNull (request);
         ArgumentNullException.ThrowIfNull (settings);
 
+        string prompt = TerminalText.Sanitize (request.Prompt);
+
         if (settings.NonInteractive || Console.IsInputRedirected)
         {
             Console.Error.WriteLine (
-                $"Требуется подтверждение: {request.Prompt} Действие отклонено: нет интерактивного ввода.");
+                $"Требуется подтверждение: {prompt} Действие отклонено: нет интерактивного ввода.");
             return new ChatConfirmationDecision (Confirmed: false, Explicit: false);
         }
 
         Console.Error.WriteLine ();
-        Console.Error.WriteLine (request.Prompt);
+        Console.Error.WriteLine (prompt);
         Console.Error.WriteLine (request.RequiresExplicitConfirmation
             ? "Введите yes, чтобы подтвердить, или no, чтобы отменить."
             : "Подтвердить действие? y — да, n — нет.");

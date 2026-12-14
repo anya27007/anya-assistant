@@ -1,7 +1,9 @@
 using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
-using AnyaAssistant.Studio;
+using System.Text.Json.Nodes;
+using AnyaAssistant.Application.Chat;
+using AnyaAssistant.Runtime;
 
 namespace AnyaAssistant.UiBridge;
 
@@ -33,9 +35,20 @@ public sealed class ChatBridge(StudioSession session, Action<string> send, strin
             "decision" => count == 5 && root.TryGetProperty("key", out var decision) &&
                 decision.ValueKind == JsonValueKind.String && decision.TryGetGuid(out _) &&
                 root.TryGetProperty("allow", out var allow) && allow.ValueKind is JsonValueKind.True or JsonValueKind.False,
+            "cloud" => count == 7 &&
+                CloudField(root, "provider", 1, 32) &&
+                CloudField(root, "endpoint", 0, 500) &&
+                CloudField(root, "model", 0, 200) &&
+                CloudField(root, "key", 0, 512),
             _ => false
         };
     }
+
+    private static bool CloudField(JsonElement root, string name, int minLength, int maxLength) =>
+        root.TryGetProperty(name, out var value) &&
+        value.ValueKind == JsonValueKind.String &&
+        value.GetString() is string text &&
+        text.Length >= minLength && text.Length <= maxLength;
 
     public async Task ReceiveAsync(string json)
     {
@@ -53,8 +66,10 @@ public sealed class ChatBridge(StudioSession session, Action<string> send, strin
         var type = root.GetProperty("type").GetString();
         void Emit(string kind, object data)
         {
-            if (!_lifetime.IsCancellationRequested)
-                send(JsonSerializer.Serialize(new { id, type = kind, data }, JsonSerializerOptions.Web));
+            if (_lifetime.IsCancellationRequested) return;
+            var message = JsonSerializer.SerializeToNode(new { id, type = kind, data }, JsonSerializerOptions.Web);
+            Clean(message);
+            send(message!.ToJsonString(JsonSerializerOptions.Web));
         }
         if (type == "ready") { Ready?.Invoke(); return; }
         if (type == "decision")
@@ -110,7 +125,18 @@ public sealed class ChatBridge(StudioSession session, Action<string> send, strin
             {
                 case "state":
                     answer = new { session.Mode, session.User, session.Chats, session.Workspace, session.Tools,
-                        session.History, session.UndoPath, voice = _voice.Available, session.Model };
+                        session.History, session.UndoPath, voice = _voice.Available, session.Model,
+                        cloud = session.CloudInfo };
+                    break;
+                case "cloud":
+                    string cloudEndpoint = root.GetProperty("endpoint").GetString()!;
+                    string cloudKey = root.GetProperty("key").GetString()!;
+                    Reply cloudReply = session.ConfigureCloud(
+                        root.GetProperty("provider").GetString()!,
+                        string.IsNullOrWhiteSpace(cloudEndpoint) ? null : cloudEndpoint,
+                        root.GetProperty("model").GetString()!,
+                        string.IsNullOrWhiteSpace(cloudKey) ? null : cloudKey);
+                    answer = new { text = cloudReply.Text, cloud = session.CloudInfo };
                     break;
                 case "voice":
                     if (!_voice.Available) throw new InvalidOperationException("Модель Vosk не установлена.");
@@ -123,7 +149,7 @@ public sealed class ChatBridge(StudioSession session, Action<string> send, strin
                     answer = new { text = audio.Length < 4000 ? "" : _voice.Transcribe(audio) };
                     break;
                 case "speak" when OperatingSystem.IsWindows():
-                    answer = Speaker.Render(root.GetProperty("text").GetString()!);
+                    answer = Speaker.Render(UiText.Clean(root.GetProperty("text").GetString()!));
                     break;
                 case "ask":
                     answer = await session.Ask(root.GetProperty("text").GetString()!, Confirm, ct,
@@ -146,5 +172,33 @@ public sealed class ChatBridge(StudioSession session, Action<string> send, strin
         _lifetime.Cancel();
         _voice.Dispose();
         _lifetime.Dispose();
+    }
+
+    /// <summary>Рекурсивно чистит все строки ответа, чтобы ESC и прочие управляющие символы не попали в UI.</summary>
+    private static void Clean(JsonNode? node)
+    {
+        switch (node)
+        {
+            case JsonObject obj:
+                foreach (var key in obj.Select(p => p.Key).ToArray())
+                {
+                    var value = obj[key];
+                    if (value is JsonValue text && text.TryGetValue<string>(out var content))
+                        obj[key] = UiText.Clean(content);
+                    else
+                        Clean(value);
+                }
+                break;
+            case JsonArray array:
+                for (var i = 0; i < array.Count; i++)
+                {
+                    var value = array[i];
+                    if (value is JsonValue text && text.TryGetValue<string>(out var content))
+                        array[i] = UiText.Clean(content);
+                    else
+                        Clean(value);
+                }
+                break;
+        }
     }
 }

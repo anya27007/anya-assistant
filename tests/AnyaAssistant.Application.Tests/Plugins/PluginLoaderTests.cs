@@ -1,14 +1,15 @@
+using System.Security.Cryptography;
+using System.Text.Json;
 using System.Xml.Linq;
 
 using AnyaAssistant.Abstractions.Enums;
 using AnyaAssistant.Abstractions.Interfaces;
 using AnyaAssistant.Application.Plugins;
 using AnyaAssistant.Application.Tools;
-using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Xunit;
 
 namespace AnyaAssistant.Application.Tests.Plugins;
 
-[TestClass]
 public sealed class PluginLoaderTests
 {
     private const string SampleManifest = """
@@ -21,7 +22,7 @@ public sealed class PluginLoaderTests
         }
         """;
 
-    [TestMethod]
+    [Fact]
     public void LoadInto_LoadsPluginAndRegistersTools()
     {
         string root = CreateTempRoot();
@@ -34,16 +35,17 @@ public sealed class PluginLoaderTests
 
             PluginLoadReport report = loader.LoadInto(registry);
 
-            Assert.AreEqual(0, report.Failures.Count);
-            Assert.AreEqual(1, report.Plugins.Count);
-            Assert.AreEqual("sample.hello", report.Plugins[0].Manifest.Id);
-            Assert.AreEqual(1, report.Plugins[0].Tools.Count);
+            Assert.Equal(0, report.Failures.Count);
+            Assert.Equal(1, report.Plugins.Count);
+            Assert.Equal("sample.hello", report.Plugins[0].Manifest.Id);
+            Assert.Equal(1, report.Plugins[0].Tools.Count);
+            Assert.False(report.Plugins[0].Trusted);
 
             ITool? tool = registry.Get("sample.hello");
 
-            Assert.IsNotNull(tool);
-            Assert.AreEqual(RiskLevel.Safe, tool.RiskLevel);
-            Assert.AreEqual(
+            Assert.NotNull(tool);
+            Assert.Equal(RiskLevel.Dangerous, tool.RiskLevel);
+            Assert.Equal(
                 """{"message":"Привет из sample-плагина!"}""",
                 tool.ExecuteAsync("{}").GetAwaiter().GetResult());
         }
@@ -53,7 +55,111 @@ public sealed class PluginLoaderTests
         }
     }
 
-    [TestMethod]
+    [Fact]
+    public void LoadInto_FirstLoad_CreatesLockFileWithSha256()
+    {
+        string root = CreateTempRoot();
+
+        try
+        {
+            CreatePlugin(root, "sample.hello", SampleManifest, copySampleAssembly: true);
+            ToolRegistry registry = new();
+            using PluginLoader loader = new(root);
+
+            PluginLoadReport report = loader.LoadInto(registry);
+
+            Assert.Equal(0, report.Failures.Count);
+            string lockPath = Path.Combine(root, "plugins.lock");
+            Assert.True(File.Exists(lockPath));
+
+            Dictionary<string, string>? entries =
+                JsonSerializer.Deserialize<Dictionary<string, string>>(
+                    File.ReadAllText(lockPath));
+            Assert.NotNull(entries);
+            const string fileName = "AnyaAssistant.Plugins.Sample.dll";
+            Assert.True(entries.ContainsKey(fileName));
+
+            byte[] bytes = File.ReadAllBytes(Path.Combine(
+                root,
+                "sample.hello",
+                fileName));
+            string expected = Convert
+                .ToHexString(SHA256.HashData(bytes))
+                .ToLowerInvariant();
+            Assert.Equal(expected, entries[fileName]);
+            Assert.Equal(
+                0,
+                Directory.GetFiles(root, "*.tmp").Length);
+        }
+        finally
+        {
+            DeleteTempRoot(root);
+        }
+    }
+
+    [Fact]
+    public void LoadInto_LockHashMismatch_RejectsPlugin()
+    {
+        string root = CreateTempRoot();
+
+        try
+        {
+            CreatePlugin(root, "sample.hello", SampleManifest, copySampleAssembly: true);
+            ToolRegistry firstRegistry = new();
+            using (PluginLoader firstLoader = new(root))
+            {
+                firstLoader.LoadInto(firstRegistry);
+            }
+
+            string lockPath = Path.Combine(root, "plugins.lock");
+            Dictionary<string, string> entries =
+                JsonSerializer.Deserialize<Dictionary<string, string>>(
+                    File.ReadAllText(lockPath))!;
+            entries["AnyaAssistant.Plugins.Sample.dll"] = new string('0', 64);
+            File.WriteAllText(lockPath, JsonSerializer.Serialize(entries));
+
+            ToolRegistry secondRegistry = new();
+            using PluginLoader secondLoader = new(root);
+
+            PluginLoadReport report = secondLoader.LoadInto(secondRegistry);
+
+            Assert.Equal(0, report.Plugins.Count);
+            Assert.Equal(1, report.Failures.Count);
+            Assert.Contains("не совпадает", report.Failures[0].Message);
+            Assert.Equal(0, secondRegistry.GetAll().Count);
+        }
+        finally
+        {
+            DeleteTempRoot(root);
+        }
+    }
+
+    [Fact]
+    public void LoadInto_TrustedPlugin_KeepsOwnRiskLevel()
+    {
+        string root = CreateTempRoot();
+
+        try
+        {
+            CreatePlugin(root, "sample.hello", SampleManifest, copySampleAssembly: true);
+            ToolRegistry registry = new();
+            using PluginLoader loader = new(root, "other.id; sample.hello");
+
+            PluginLoadReport report = loader.LoadInto(registry);
+
+            Assert.Equal(0, report.Failures.Count);
+            Assert.True(report.Plugins[0].Trusted);
+            ITool? tool = registry.Get("sample.hello");
+            Assert.NotNull(tool);
+            Assert.Equal(RiskLevel.Safe, tool.RiskLevel);
+        }
+        finally
+        {
+            DeleteTempRoot(root);
+        }
+    }
+
+    [Fact]
     public void LoadInto_SecondCall_DoesNotRegisterToolsAgain()
     {
         string root = CreateTempRoot();
@@ -67,8 +173,8 @@ public sealed class PluginLoaderTests
             loader.LoadInto(registry);
             PluginLoadReport second = loader.LoadInto(registry);
 
-            Assert.AreEqual(1, second.Plugins.Count);
-            Assert.AreEqual(1, registry.GetAll().Count);
+            Assert.Equal(1, second.Plugins.Count);
+            Assert.Equal(1, registry.GetAll().Count);
         }
         finally
         {
@@ -76,7 +182,7 @@ public sealed class PluginLoaderTests
         }
     }
 
-    [TestMethod]
+    [Fact]
     public void LoadInto_DisabledPlugin_IsSkipped()
     {
         string root = CreateTempRoot();
@@ -93,9 +199,9 @@ public sealed class PluginLoaderTests
 
             PluginLoadReport report = loader.LoadInto(registry);
 
-            Assert.AreEqual(0, report.Failures.Count);
-            Assert.AreEqual(0, report.Plugins.Count);
-            Assert.AreEqual(0, registry.GetAll().Count);
+            Assert.Equal(0, report.Failures.Count);
+            Assert.Equal(0, report.Plugins.Count);
+            Assert.Equal(0, registry.GetAll().Count);
         }
         finally
         {
@@ -103,7 +209,7 @@ public sealed class PluginLoaderTests
         }
     }
 
-    [TestMethod]
+    [Fact]
     public void LoadInto_AssemblyOutsidePluginDirectory_RecordsFailure()
     {
         string root = CreateTempRoot();
@@ -120,11 +226,10 @@ public sealed class PluginLoaderTests
 
             PluginLoadReport report = loader.LoadInto(registry);
 
-            Assert.AreEqual(1, report.Failures.Count);
-            StringAssert.Contains(
-                report.Failures[0].Message,
-                "каталог плагина");
-            Assert.AreEqual(0, registry.GetAll().Count);
+            Assert.Equal(1, report.Failures.Count);
+            Assert.Contains("каталог плагина", 
+                report.Failures[0].Message);
+            Assert.Equal(0, registry.GetAll().Count);
         }
         finally
         {
@@ -132,7 +237,7 @@ public sealed class PluginLoaderTests
         }
     }
 
-    [TestMethod]
+    [Fact]
     public void LoadInto_DuplicateToolName_RecordsFailureAndKeepsExistingTool()
     {
         string root = CreateTempRoot();
@@ -147,11 +252,10 @@ public sealed class PluginLoaderTests
 
             PluginLoadReport report = loader.LoadInto(registry);
 
-            Assert.AreEqual(1, report.Failures.Count);
-            StringAssert.Contains(
-                report.Failures[0].Message,
-                "уже зарегистрирован");
-            Assert.AreSame(existing, registry.Get("sample.hello"));
+            Assert.Equal(1, report.Failures.Count);
+            Assert.Contains("уже зарегистрирован", 
+                report.Failures[0].Message);
+            Assert.Same(existing, registry.Get("sample.hello"));
         }
         finally
         {
@@ -159,7 +263,7 @@ public sealed class PluginLoaderTests
         }
     }
 
-    [TestMethod]
+    [Fact]
     public void LoadInto_BrokenPlugin_DoesNotBlockOtherPlugins()
     {
         string root = CreateTempRoot();
@@ -173,9 +277,9 @@ public sealed class PluginLoaderTests
 
             PluginLoadReport report = loader.LoadInto(registry);
 
-            Assert.AreEqual(1, report.Failures.Count);
-            Assert.AreEqual(1, report.Plugins.Count);
-            Assert.IsNotNull(registry.Get("sample.hello"));
+            Assert.Equal(1, report.Failures.Count);
+            Assert.Equal(1, report.Plugins.Count);
+            Assert.NotNull(registry.Get("sample.hello"));
         }
         finally
         {
@@ -183,7 +287,7 @@ public sealed class PluginLoaderTests
         }
     }
 
-    [TestMethod]
+    [Fact]
     public void ExternalPluginProjects_ReferenceOnlyAbstractions()
     {
         string root = FindRepositoryRoot();
@@ -201,7 +305,7 @@ public sealed class PluginLoaderTests
             .SelectMany(files => files)
             .ToArray();
 
-        Assert.IsTrue(projects.Length >= 4, "Не найдены проекты плагинов.");
+        Assert.True(projects.Length >= 4, "Не найдены проекты плагинов.");
 
         foreach (string project in projects)
         {
@@ -216,9 +320,8 @@ public sealed class PluginLoaderTests
                     ? null
                     : Path.GetFileName(include);
 
-                Assert.AreEqual(
-                    "AnyaAssistant.Abstractions.csproj",
-                    fileName,
+                Assert.True(
+                    fileName == "AnyaAssistant.Abstractions.csproj",
                     $"Плагин {project} ссылается на {include}.");
             }
         }

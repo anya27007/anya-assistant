@@ -4,6 +4,8 @@ namespace AnyaAssistant.Plugins.Code.Tools;
 
 public sealed class ListFilesTool : CodeToolBase
 {
+    private const int MaxEntries = 500;
+
     public ListFilesTool(string workspaceRoot) : base(workspaceRoot) { }
 
     public override string Name => AnyaAssistant.Abstractions.Tools.ToolNames.ListFiles;
@@ -22,8 +24,9 @@ public sealed class ListFilesTool : CodeToolBase
         if (!Directory.Exists(directory))
             throw new DirectoryNotFoundException("Каталог не найден.");
 
-        var entries = Walk(directory, recursive, cancellationToken)
-            .Take(500)
+        // Запрашиваем на один элемент больше, чтобы отличить ровно 500 от усечения.
+        var buffer = Walk(directory, recursive, cancellationToken)
+            .Take(MaxEntries + 1)
             .Select(entry => new
             {
                 path = Path.GetRelativePath(directory, entry).Replace('\\', '/'),
@@ -31,7 +34,10 @@ public sealed class ListFilesTool : CodeToolBase
             })
             .ToArray();
 
+        var truncated = buffer.Length > MaxEntries;
+        var entries = truncated ? buffer[..MaxEntries] : buffer;
+
         cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult(ToJson(new { entries, truncated = entries.Length == 500 }));
+        return Task.FromResult(ToJson(new { entries, truncated }));
     }
 }

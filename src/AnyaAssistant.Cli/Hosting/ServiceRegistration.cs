@@ -1,9 +1,10 @@
-using AnyaAssistant.Studio;
-using AnyaAssistant.Infrastructure.Persistence;
-using AnyaAssistant.Infrastructure.Security;
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using AnyaAssistant.Infrastructure.Persistence;
+using AnyaAssistant.Infrastructure.Security;
+using AnyaAssistant.Runtime;
 using AnyaAssistant.Abstractions.Interfaces;
+using AnyaAssistant.Application.Chat;
 using AnyaAssistant.Application.Tools;
 using AnyaAssistant.Application.Workspaces;
 using AnyaAssistant.Cli.Commands;
@@ -25,7 +26,7 @@ internal static class ServiceRegistration
     /// Собирает DI-контейнер CLI-хоста.
     /// </summary>
     /// <param name="options">Глобальные опции, разобранные из аргументов.</param>
-    public static ServiceProvider Build (CliOptions options)
+    public static ServiceProvider Build (CliOptions options, bool warnOnDefaultWorkspace = true)
     {
         ArgumentNullException.ThrowIfNull (options);
 
@@ -41,21 +42,34 @@ internal static class ServiceRegistration
         services.AddSingleton (settings);
         services.AddSingleton<ISecretStore, WindowsSecretStore> ();
         services.AddSingleton<IConversationStore> (new ConversationStore (
-            settings.DataDirectory, configuration["Session:Name"]));
+            settings.DataDirectory,
+            ResolveHistorySession (configuration["Session:Name"])));
 
         services.AddLogging (builder => builder
             .AddProvider (new StderrLoggerProvider ())
             .AddDebug ()
             .SetMinimumLevel (settings.LogLevel));
 
-        RuntimeServices.Add(services, configuration, WorkspaceResolver.Resolve(configuration, new WorkspaceManager()));
+        string workspaceRoot = WorkspaceResolver.Resolve (
+            configuration,
+            new WorkspaceManager (),
+            warnOnDefaultWorkspace,
+            Console.Error);
+        RuntimeServices.Add (
+            services,
+            configuration,
+            workspaceRoot,
+            dataDirectory: settings.DataDirectory,
+            saveHistory: ChatSession.ReadSaveHistory ());
 
-        services.AddSingleton<IChatBackend, ApplicationChatBackend> ();
+        services.AddSingleton<IChatBackend> (
+            provider => new ApplicationChatBackend (provider.GetRequiredService<ChatSession> ()));
 
         services.AddTransient<ICliCommand, AskCommand> ();
         services.AddTransient<ICliCommand, ToolsCommand> ();
         services.AddTransient<ICliCommand, ToolCommand> ();
         services.AddTransient<ICliCommand, ConfigCommand> ();
+        services.AddTransient<ICliCommand, CloudCommand> ();
         services.AddTransient<ICliCommand, WorkspaceCommand> ();
         services.AddTransient<ICliCommand, StatusCommand> ();
 
@@ -81,12 +95,18 @@ internal static class ServiceRegistration
             ValidateScopes = true
         });
 
-        // Загружаем плагины сразу при старте: ошибки манифестов попадают в лог,
-        // а не откладываются до первого обращения к инструментам.
-        provider.GetRequiredService<ToolRegistry> ();
-
+        // ToolRegistry создаётся лениво из фабрики RuntimeServices: только при первом
+        // обращении к инструментам или агенту. --help, version и ошибки разбора
+        // не запускают сканирование приложений и загрузку плагинов.
         return provider;
     }
+
+    /// <summary>
+    /// Определяет сессию для сохранения истории: выбранный чат сохраняется всегда,
+    /// чат по умолчанию — только при <c>ANYA_SAVE_HISTORY=1</c>.
+    /// </summary>
+    internal static string? ResolveHistorySession (string? configuredSession)
+        => ChatSession.ResolveHistorySession (configuredSession);
 
     /// <summary>
     /// Определяет JSON-режим до создания DI. Нужен для ошибок разбора, когда

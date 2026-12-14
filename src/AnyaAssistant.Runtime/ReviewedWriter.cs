@@ -2,11 +2,12 @@ using System.Text;
 using System.Text.Json;
 using AnyaAssistant.Abstractions.Enums;
 using AnyaAssistant.Abstractions.Interfaces;
+using AnyaAssistant.Application.Chat;
 using AnyaAssistant.Plugins.Code.Tools;
 
-namespace AnyaAssistant.Studio;
+namespace AnyaAssistant.Runtime;
 
-public sealed class ReviewedWriter(string root) : CodeToolBase(root), IPreparedConfirmation
+public sealed class ReviewedWriter(string root) : CodeToolBase(root), IPreparedConfirmation, IUndoableWriter
 {
     private readonly WriteFileTool _writer = new(root);
     private readonly Stack<(string Path, string? Before, string After)> _undo = new();
@@ -29,35 +30,26 @@ public sealed class ReviewedWriter(string root) : CodeToolBase(root), IPreparedC
         return value;
     }
 
-    private static string Diff(string? oldText, string newText)
-    {
-        string[] a = oldText?.Split('\n') ?? [];
-        string[] b = newText.Split('\n');
-        int first = 0, end = 0;
-        while (first < Math.Min(a.Length, b.Length) && a[first] == b[first]) first++;
-        while (end < Math.Min(a.Length, b.Length) - first && a[^(end + 1)] == b[^(end + 1)]) end++;
-        return $"@@ строка {first + 1} @@\n" + string.Join("\n",
-            a[first..^end].Select(x => "− " + x).Concat(b[first..^end].Select(x => "+ " + x)));
-    }
-
     public string DescribeAction(string arguments) => PrepareAction(arguments).Prompt;
+
     public PreparedConfirmationAction PrepareAction(string arguments)
     {
-        using var doc = ParseArguments(arguments);
-        var relative = GetString(doc.RootElement, "path");
-        var after = GetString(doc.RootElement, "content");
-        if (!doc.RootElement.TryGetProperty("content", out _) || Encoding.UTF8.GetByteCount(after) > 131072 ||
+        using var document = ParseArguments(arguments);
+        var relative = GetString(document.RootElement, "path");
+        var after = GetString(document.RootElement, "content");
+
+        if (!document.RootElement.TryGetProperty("content", out _) ||
+            Encoding.UTF8.GetByteCount(after) > 131072 ||
             after.Contains('\0') || _undo.Count >= 32)
             throw new IOException("Проверьте текст и лимиты записи (128 КиБ, 32 правки за сеанс).");
+
+        // WriteFileTool отвечает за diff, проверку overwrite и защиту от гонок.
+        var prepared = _writer.PrepareAction(arguments);
         var before = Read(relative);
-        if (before != null && !GetBoolean(doc.RootElement, "overwrite"))
-            throw new IOException("Файл уже существует. Требуется overwrite=true.");
-        var prompt = $"{(before == null ? "Создать" : "Изменить")} {ResolvePath(relative)}?\n{Diff(before, after)}";
-        return new(prompt, async token =>
+
+        return new PreparedConfirmationAction(prepared.Prompt, async token =>
         {
-            if (Read(relative) != before) throw new IOException("Файл изменился. Запросите новую правку.");
-            var result = await _writer.ExecuteAsync(JsonSerializer.Serialize(new
-                { path = relative, content = after, overwrite = before != null }), token);
+            var result = await prepared.ExecuteAsync(token);
             _undo.Push((relative, before, after));
             return result;
         });

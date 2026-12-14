@@ -47,11 +47,12 @@ internal sealed class StderrLoggerProvider : ILoggerProvider
             }
 
             string message = formatter (state, exception);
-            Console.Error.WriteLine ($"[{logLevel}] {_categoryName}: {message}");
+            Console.Error.WriteLine (
+                TerminalText.Sanitize ($"[{logLevel}] {_categoryName}: {message}"));
 
             if (exception is not null)
             {
-                Console.Error.WriteLine (exception);
+                Console.Error.WriteLine (TerminalText.Sanitize (exception.ToString ()));
             }
         }
     }

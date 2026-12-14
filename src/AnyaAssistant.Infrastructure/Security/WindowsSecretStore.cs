@@ -18,6 +18,12 @@ public sealed class WindowsSecretStore : ISecretStore
     [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern bool CredReadW(string name, uint type, uint flags, out IntPtr pointer);
 
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern bool CredWriteW(ref Credential credential, uint flags);
+
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool CredDeleteW(string target, uint type, uint flags);
+
     [DllImport("advapi32.dll")]
     private static extern void CredFree(IntPtr buffer);
 
@@ -39,5 +45,46 @@ public sealed class WindowsSecretStore : ISecretStore
         {
             CredFree(pointer);
         }
+    }
+
+    public void Write(string target, string value)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(target);
+        ArgumentException.ThrowIfNullOrEmpty(value);
+        if (!OperatingSystem.IsWindows())
+            throw new PlatformNotSupportedException("Диспетчер учётных данных Windows недоступен.");
+
+        IntPtr targetPointer = Marshal.StringToHGlobalUni(target);
+        IntPtr blobPointer = Marshal.StringToHGlobalUni(value);
+        try
+        {
+            var credential = new Credential
+            {
+                Type = 1,
+                Target = targetPointer,
+                Size = checked((uint)(value.Length * sizeof(char))),
+                Blob = blobPointer
+            };
+
+            // CRED_PERSIST_LOCAL_MACHINE = 2: секрет переживает перезапуск процесса.
+            if (!CredWriteW(ref credential, 0))
+                throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(blobPointer);
+            Marshal.FreeHGlobal(targetPointer);
+        }
+    }
+
+    public void Delete(string target)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(target);
+        if (!OperatingSystem.IsWindows()) return;
+        if (CredDeleteW(target, 1, 0)) return;
+
+        int error = Marshal.GetLastWin32Error();
+        if (error != 1168)
+            throw new System.ComponentModel.Win32Exception(error);
     }
 }

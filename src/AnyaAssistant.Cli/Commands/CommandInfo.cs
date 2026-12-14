@@ -100,7 +100,8 @@ internal static class CommandInfo
         foreach (ToolSummary tool in tools)
         {
             builder.AppendLine (
-                $"{tool.Name}  [{tool.RiskLevel}]  {tool.Description}");
+                TerminalText.Sanitize (
+                    $"{tool.Name}  [{tool.RiskLevel}]  {tool.Description}"));
         }
 
         return builder.ToString ().TrimEnd ();
@@ -114,7 +115,7 @@ internal static class CommandInfo
 
         foreach ((string key, string value) in settings)
         {
-            builder.AppendLine ($"{key} = {value}");
+            builder.AppendLine (TerminalText.Sanitize ($"{key} = {value}"));
         }
 
         return builder.ToString ().TrimEnd ();
@@ -124,7 +125,7 @@ internal static class CommandInfo
     {
         ArgumentNullException.ThrowIfNull (status);
 
-        return string.Join (
+        return TerminalText.Sanitize (string.Join (
             Environment.NewLine,
             $"Версия: {status.Version}",
             $"Brain: {status.BrainProvider}",
@@ -134,7 +135,7 @@ internal static class CommandInfo
             $"Уровень логов: {status.LogLevel}",
             $"JSON: {status.Json}",
             $"Non-interactive: {status.NonInteractive}",
-            $"Цвет: {status.UseColor}");
+            $"Цвет: {status.UseColor}"));
     }
 
     public static string CurrentVersion ()

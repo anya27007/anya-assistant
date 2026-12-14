@@ -2,16 +2,15 @@ using System.Text.Json;
 using AnyaAssistant.Abstractions.Models;
 using AnyaAssistant.Abstractions.Tools;
 using AnyaAssistant.Brains.CommandOnly;
-using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Xunit;
 
 namespace AnyaAssistant.Brains.Tests;
 
-[TestClass]
 public sealed class CommandOnlyBrainTests
 {
     private readonly CommandOnlyBrain _brain = new();
 
-    [TestMethod]
+    [Fact]
     public async Task ProcessAsync_WhenDiscordIsRequested_ReturnsOpenApplicationToolCall()
     {
         var response = await _brain.ProcessAsync(new BrainRequest
@@ -19,17 +18,17 @@ public sealed class CommandOnlyBrainTests
             Message = "Открой Discord"
         });
 
-        Assert.AreEqual(1, response.ToolCalls.Count);
-        Assert.AreEqual(ToolNames.OpenApp, response.ToolCalls[0].ToolName);
-        Assert.AreEqual("system.open_app", response.ToolCalls[0].ToolName);
+        Assert.Equal(1, response.ToolCalls.Count);
+        Assert.Equal(ToolNames.OpenApp, response.ToolCalls[0].ToolName);
+        Assert.Equal("system.open_app", response.ToolCalls[0].ToolName);
 
         using var arguments = JsonDocument.Parse(response.ToolCalls[0].Arguments);
-        Assert.AreEqual(
+        Assert.Equal(
             "discord",
             arguments.RootElement.GetProperty("application").GetString());
     }
 
-    [TestMethod]
+    [Fact]
     public async Task ProcessAsync_WhenCalculatorIsRequested_ReturnsOpenApplicationToolCall()
     {
         var response = await _brain.ProcessAsync(new BrainRequest
@@ -37,15 +36,15 @@ public sealed class CommandOnlyBrainTests
             Message = "Запусти калькулятор"
         });
 
-        Assert.AreEqual(1, response.ToolCalls.Count);
+        Assert.Equal(1, response.ToolCalls.Count);
 
         using var arguments = JsonDocument.Parse(response.ToolCalls[0].Arguments);
-        Assert.AreEqual(
+        Assert.Equal(
             "калькулятор",
             arguments.RootElement.GetProperty("application").GetString());
     }
 
-    [TestMethod]
+    [Fact]
     public async Task ProcessAsync_WhenHelpIsRequested_ReturnsHelpText()
     {
         var response = await _brain.ProcessAsync(new BrainRequest
@@ -53,11 +52,11 @@ public sealed class CommandOnlyBrainTests
             Message = "помощь"
         });
 
-        Assert.IsTrue(response.Text.Contains("доступны команды", StringComparison.OrdinalIgnoreCase));
-        Assert.AreEqual(0, response.ToolCalls.Count);
+        Assert.True(response.Text.Contains("доступны команды", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(0, response.ToolCalls.Count);
     }
 
-    [TestMethod]
+    [Fact]
     public async Task ProcessAsync_WhenCommandIsUnknown_DoesNotReturnToolCalls()
     {
         var response = await _brain.ProcessAsync(new BrainRequest
@@ -65,11 +64,11 @@ public sealed class CommandOnlyBrainTests
             Message = "удали все файлы"
         });
 
-        Assert.AreEqual(0, response.ToolCalls.Count);
-        Assert.IsFalse(string.IsNullOrWhiteSpace(response.Text));
+        Assert.Equal(0, response.ToolCalls.Count);
+        Assert.False(string.IsNullOrWhiteSpace(response.Text));
     }
 
-    [TestMethod]
+    [Fact]
     public async Task ProcessAsync_WhenMessageIsEmpty_DoesNotReturnToolCalls()
     {
         var response = await _brain.ProcessAsync(new BrainRequest
@@ -77,11 +76,11 @@ public sealed class CommandOnlyBrainTests
             Message = " "
         });
 
-        Assert.AreEqual(0, response.ToolCalls.Count);
-        Assert.IsFalse(string.IsNullOrWhiteSpace(response.Text));
+        Assert.Equal(0, response.ToolCalls.Count);
+        Assert.False(string.IsNullOrWhiteSpace(response.Text));
     }
 
-    [TestMethod]
+    [Fact]
     public async Task ProcessAsync_AcceptsAnyApplicationName_WithoutBuiltInCatalog()
     {
         var response = await _brain.ProcessAsync(new BrainRequest
@@ -89,15 +88,15 @@ public sealed class CommandOnlyBrainTests
             Message = "Открой Some Random App"
         });
 
-        Assert.AreEqual(1, response.ToolCalls.Count);
+        Assert.Equal(1, response.ToolCalls.Count);
 
         using var arguments = JsonDocument.Parse(response.ToolCalls[0].Arguments);
-        Assert.AreEqual(
+        Assert.Equal(
             "some random app",
             arguments.RootElement.GetProperty("application").GetString());
     }
 
-    [TestMethod]
+    [Fact]
     public async Task ProcessAsync_WhenToolResultIsPresent_ReturnsFinalTextWithoutToolCalls()
     {
         var response = await _brain.ProcessAsync(new BrainRequest
@@ -109,11 +108,11 @@ public sealed class CommandOnlyBrainTests
             ]
         });
 
-        Assert.AreEqual(0, response.ToolCalls.Count);
-        Assert.IsFalse(string.IsNullOrWhiteSpace(response.Text));
+        Assert.Equal(0, response.ToolCalls.Count);
+        Assert.False(string.IsNullOrWhiteSpace(response.Text));
     }
 
-    [TestMethod]
+    [Fact]
     public async Task ProcessAsync_WhenToolFailed_ReportsReason()
     {
         var response = await _brain.ProcessAsync(new BrainRequest
@@ -125,7 +124,7 @@ public sealed class CommandOnlyBrainTests
             ]
         });
 
-        Assert.AreEqual(0, response.ToolCalls.Count);
-        Assert.IsTrue(response.Text.Contains("not found", StringComparison.Ordinal));
+        Assert.Equal(0, response.ToolCalls.Count);
+        Assert.True(response.Text.Contains("not found", StringComparison.Ordinal));
     }
 }

@@ -1,42 +1,28 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using AnyaAssistant.Abstractions.Interfaces;
 
-namespace AnyaAssistant.Studio;
+namespace AnyaAssistant.Application.Chat;
 
+/// <summary>
+/// Локальный голосовой/текстовый чат через потоковый API Ollama. Логика живет
+/// в Application и используется всеми оболочками через <see cref="ChatSession"/>.
+/// </summary>
 public static class LiveChat
 {
-    public static string Normalize(string text)
-    {
-        var lower = text.Trim().ToLowerInvariant().TrimEnd('.', '?', '!');
-        lower = System.Text.RegularExpressions.Regex.Replace(lower, @"\s+", " ");
-        // Vosk иногда разбивает обращение «Аня» перед названием сайта.
-        if (System.Text.RegularExpressions.Regex.IsMatch(lower,
-            @"^а не (?:открой|включи|запусти) "))
-            lower = lower[5..];
-        foreach (var prefix in new[] { "привет аня ", "привет а не ", "аня, ", "аня ", "ань " })
-            if (lower.StartsWith(prefix, StringComparison.Ordinal))
-            {
-                lower = lower[prefix.Length..].Trim();
-                break;
-            }
-        return lower is "сколько сейчас времени" or "который сейчас час" or "скажи время" or "сколько время"
-            ? "время" : lower;
-    }
+    // Оставляем обёртки ради существующих вызовов Studio/CLI; правила живут в ChatIntent.
+    public static string Normalize(string text) => ChatIntent.Normalize(text);
 
-    public static bool IsCommand(string value) =>
-        value is "помощь" or "help" or "время" or "сколько времени" or "который час" or "покажи время"
-        || value.StartsWith("включи ", StringComparison.Ordinal)
-        || new[] { "открой ", "запусти ", "open ", "launch " }.Any(p => value.StartsWith(p, StringComparison.Ordinal));
+    public static bool IsCommand(string value) => ChatIntent.IsCommand(value);
 
-    public static bool NeedsTools(string value, string[] tools) =>
-        value.StartsWith("/agent ", StringComparison.Ordinal)
-        || tools.Any(t => value.Contains(t, StringComparison.OrdinalIgnoreCase))
-        || new[] { "файл", "папк", "каталог", "директор", "процесс", "компьютер", "систем", "окружени",
-            "запуст", "откр", "поищи", "найди", "интернет", "сайт", "https://", "плагин", "инструмент",
-            "рабочей област", "создай документ", "сохран", "прочитай", "приложен", "выполни", "file ", "folder", "search " }
-            .Any(s => value.Contains(s, StringComparison.Ordinal));
+    public static bool NeedsTools(string value, string[] tools) => ChatIntent.NeedsTools(value, tools);
+
+    /// <summary>Параметр think понимают только модели семейства gpt-oss (как в LocalOllamaBrain).</summary>
+    public static bool SupportsThinking(string model) =>
+        model.StartsWith("gpt-oss", StringComparison.OrdinalIgnoreCase);
 
     public static async Task<string> Stream(HttpClient client, string text, Profile user,
         IReadOnlyList<Turn> history, Func<string, Task>? onText, CancellationToken token, string model = "gpt-oss:20b")
@@ -51,10 +37,20 @@ public static class LiveChat
             messages.Add(new { role = "assistant", content = turn.Answer[..Math.Min(450, turn.Answer.Length)] });
         }
         messages.Add(new { role = "user", content = text });
+        var payload = new Dictionary<string, object?>
+        {
+            ["model"] = model,
+            ["stream"] = true,
+            ["keep_alive"] = "45m",
+            ["messages"] = messages,
+            ["options"] = new { num_predict = 1024 }
+        };
+        // Ollama отклоняет think у моделей без поддержки рассуждений, поэтому
+        // отправляем поле только там, где оно действительно работает.
+        if (SupportsThinking(model)) payload["think"] = "low";
         using var request = new HttpRequestMessage(HttpMethod.Post, "api/chat")
         {
-            Content = JsonContent.Create(new { model, stream = true, think = "low",
-                keep_alive = "45m", messages, options = new { num_predict = 1024 } })
+            Content = JsonContent.Create(payload)
         };
         using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
         response.EnsureSuccessStatusCode();

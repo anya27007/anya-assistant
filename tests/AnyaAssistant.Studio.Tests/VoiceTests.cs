@@ -1,19 +1,33 @@
 using System.Text;
-using AnyaAssistant.Studio;
-using Microsoft.VisualStudio.TestTools.UnitTesting;
+using System.Text.Json;
+using AnyaAssistant.Application.Chat;
+using AnyaAssistant.Runtime;
+using Xunit;
 
 namespace AnyaAssistant.Studio.Tests;
 
-[TestClass]
-public sealed class VoiceTests
+public sealed class VoiceTests : IDisposable
 {
+    public VoiceTests() => TestIsolation.ClearAnyaEnvironment();
+
+    public void Dispose() => TestIsolation.ClearAnyaEnvironment();
+
     private sealed class StreamHandler(string body) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
             => Task.FromResult(new HttpResponseMessage { Content = new StringContent(body, Encoding.UTF8) });
     }
 
-    [TestMethod]
+    private sealed class CapturingHandler(string body, List<string> requests) : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            requests.Add(await request.Content!.ReadAsStringAsync(token));
+            return new HttpResponseMessage { Content = new StringContent(body, Encoding.UTF8) };
+        }
+    }
+
+    [Fact]
     public async Task RepliesStreamOnlyVisibleContent()
     {
         const string data = """
@@ -28,11 +42,11 @@ public sealed class VoiceTests
             chunks.Add(chunk);
             return Task.CompletedTask;
         }, default);
-        CollectionAssert.AreEqual(new[] { "При", "вет!" }, chunks);
-        Assert.AreEqual("Привет!", output);
+        Assert.Equal(new[] { "При", "вет!" }, chunks);
+        Assert.Equal("Привет!", output);
     }
 
-    [TestMethod]
+    [Fact]
     public async Task BrokenStreamDoesNotCountAsCompletedReply()
     {
         using var client = new HttpClient(new StreamHandler("""{"message":{"content":"часть"}}"""))
@@ -40,25 +54,48 @@ public sealed class VoiceTests
         await Assert.ThrowsAsync<IOException>(() => LiveChat.Stream(client, "тест", new Profile(), [], null, default));
     }
 
-    [TestMethod]
+    [Fact]
     public async Task CommonVoiceCommandsBypassModel()
     {
         var folder = Directory.CreateTempSubdirectory();
         try
         {
-            using var session = new StudioSession(folder.FullName);
+            using var session = new StudioSession(folder.FullName, catalog: new EmptyCatalog());
             var reply = await session.Ask("привет а не сколько сейчас времени", _ => Task.FromResult(false), default);
             Assert.Contains("Местное время", reply.Text);
-            Assert.AreEqual(1, reply.Actions.Length);
+            Assert.Equal(1, reply.Actions.Length);
         }
         finally { folder.Delete(true); }
     }
 
-    [TestMethod]
-    [DataRow("прочитай заметки", true)]
-    [DataRow("/agent распечатай список", true)]
-    [DataRow("расскажи сказку", false)]
-    [DataRow("вызови sample.hello", true)]
+    [Theory]
+    [InlineData("прочитай заметки", true)]
+    [InlineData("/agent распечатай список", true)]
+    [InlineData("расскажи сказку", false)]
+    [InlineData("вызови sample.hello", true)]
     public void ToolRouting(string message, bool expected)
-        => Assert.AreEqual(expected, LiveChat.NeedsTools(message, ["sample.hello"]));
+        => Assert.Equal(expected, LiveChat.NeedsTools(message, ["sample.hello"]));
+
+    [Theory]
+    [InlineData("gpt-oss:20b", true)]
+    [InlineData("GPT-OSS:120b", true)]
+    [InlineData("llama3.2:3b", false)]
+    [InlineData("qwen3:8b", false)]
+    [InlineData("", false)]
+    public void SupportsThinkingOnlyForGptOss(string model, bool expected)
+        => Assert.Equal(expected, LiveChat.SupportsThinking(model));
+
+    [Fact]
+    public async Task StreamSendsThinkOnlyForGptOss()
+    {
+        var requests = new List<string>();
+        using var client = new HttpClient(new CapturingHandler(
+            """{"message":{"content":"ок"},"done":true}""", requests)) { BaseAddress = new Uri("http://localhost/") };
+        await LiveChat.Stream(client, "тест", new Profile(), [], null, default, "gpt-oss:20b");
+        await LiveChat.Stream(client, "тест", new Profile(), [], null, default, "llama3.2:3b");
+        using (var doc = JsonDocument.Parse(requests[0]))
+            Assert.Equal("low", doc.RootElement.GetProperty("think").GetString());
+        using (var doc = JsonDocument.Parse(requests[1]))
+            Assert.False(doc.RootElement.TryGetProperty("think", out _));
+    }
 }

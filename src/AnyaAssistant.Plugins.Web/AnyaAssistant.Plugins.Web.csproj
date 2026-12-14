@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- web_search, web_fetch, поставщики поиска, защита от обращений в локальную сеть. -->
+  <!-- web.search, web.fetch, поиск сайтов (Bing RSS / SearXNG), защита от обращений в локальную сеть. -->
   <PropertyGroup>
     <RootNamespace>AnyaAssistant.Plugins.Web</RootNamespace>
   </PropertyGroup>
@@ -8,6 +8,6 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="AnyaAssistant.Studio.Tests" />
-    <PackageReference Include="AngleSharp" Version="1.9.1" />
+    <PackageReference Include="AngleSharp" />
   </ItemGroup>
 </Project>

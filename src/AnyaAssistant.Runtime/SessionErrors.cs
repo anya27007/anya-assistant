@@ -1,4 +1,4 @@
-namespace AnyaAssistant.Studio;
+namespace AnyaAssistant.Runtime;
 
 public static class SessionErrors
 {

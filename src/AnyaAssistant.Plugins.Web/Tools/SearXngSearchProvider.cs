@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace AnyaAssistant.Plugins.Web.Tools;
 
-public sealed class SearXngSearchProvider : IWebSearchProvider
+public sealed class SearXngSearchProvider : IWebSearchProvider, ISearchRequestDescriber
 {
     private readonly HttpClient _httpClient;
     private readonly Uri _searchEndpoint;
@@ -50,6 +50,20 @@ public sealed class SearXngSearchProvider : IWebSearchProvider
         return new UriBuilder(endpoint) { Path = path }.Uri;
     }
 
+    public Uri DescribeRequestUri(string query, int maxResults)
+    {
+        if (string.IsNullOrWhiteSpace(query))
+            throw new ArgumentException("Введите поисковый запрос.", nameof(query));
+
+        return BuildRequestUri(query);
+    }
+
+    private Uri BuildRequestUri(string query) =>
+        new UriBuilder(new Uri(_searchEndpoint, "search"))
+        {
+            Query = $"q={Uri.EscapeDataString(query)}&format=json"
+        }.Uri;
+
     public async Task<IReadOnlyList<WebSearchResult>> SearchAsync(
         string query,
         int maxResults,
@@ -60,42 +74,57 @@ public sealed class SearXngSearchProvider : IWebSearchProvider
         if (maxResults is < 1 or > 10)
             throw new ArgumentOutOfRangeException(nameof(maxResults));
 
-        var builder = new UriBuilder(new Uri(_searchEndpoint, "search"))
-        {
-            Query = $"q={Uri.EscapeDataString(query)}&format=json"
-        };
+        var requestUri = BuildRequestUri(query);
 
-        using var response = await _httpClient.GetAsync(builder.Uri, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-        response.EnsureSuccessStatusCode();
+        using var response = await _httpClient.GetAsync(requestUri, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new InvalidOperationException(
+                $"Поисковый сервис SearXNG ответил с ошибкой {(int)response.StatusCode}. Проверьте адрес WebSearch:Endpoint.");
+        }
 
         await response.Content.LoadIntoBufferAsync(1_048_576, cancellationToken);
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-        using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
 
-        if (!document.RootElement.TryGetProperty("results", out var results) ||
-            results.ValueKind != JsonValueKind.Array)
+        JsonDocument document;
+        try
         {
-            throw new InvalidDataException("Поисковый сервис вернул неожиданный ответ.");
+            document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+        }
+        catch (JsonException exception)
+        {
+            throw new InvalidDataException(
+                "Поисковый сервис SearXNG вернул некорректный JSON. Проверьте настройки WebSearch:Endpoint.",
+                exception);
         }
 
-        var output = new List<WebSearchResult>();
-        foreach (var item in results.EnumerateArray())
+        using (document)
         {
-            if (output.Count >= maxResults)
-                break;
-
-            var title = ReadString(item, "title");
-            var url = ReadString(item, "url");
-            var snippet = ReadString(item, "content");
-
-            if (Uri.TryCreate(url, UriKind.Absolute, out var resultUri) &&
-                (resultUri.Scheme == Uri.UriSchemeHttps || resultUri.Scheme == Uri.UriSchemeHttp))
+            if (!document.RootElement.TryGetProperty("results", out var results) ||
+                results.ValueKind != JsonValueKind.Array)
             {
-                output.Add(new WebSearchResult(title, resultUri.ToString(), snippet));
+                throw new InvalidDataException("Поисковый сервис вернул неожиданный ответ.");
             }
-        }
 
-        return output;
+            var output = new List<WebSearchResult>();
+            foreach (var item in results.EnumerateArray())
+            {
+                if (output.Count >= maxResults)
+                    break;
+
+                var title = ReadString(item, "title");
+                var url = ReadString(item, "url");
+                var snippet = ReadString(item, "content");
+
+                if (Uri.TryCreate(url, UriKind.Absolute, out var resultUri) &&
+                    (resultUri.Scheme == Uri.UriSchemeHttps || resultUri.Scheme == Uri.UriSchemeHttp))
+                {
+                    output.Add(new WebSearchResult(title, resultUri.ToString(), snippet));
+                }
+            }
+
+            return output;
+        }
     }
 
     private static string ReadString(JsonElement element, string propertyName) =>

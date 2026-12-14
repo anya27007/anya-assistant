@@ -7,6 +7,7 @@ public static class ToolNames
     public const string ListFiles = "code.list_files";
     public const string ReadFile = "code.read_file";
     public const string WriteFile = "code.write_file";
+    public const string EditFile = "code.edit_file";
     public const string SearchFiles = "code.search_files";
     public const string GetSystemInfo = "system.get_system_info";
     public const string GetEnvironment = "system.get_environment";
