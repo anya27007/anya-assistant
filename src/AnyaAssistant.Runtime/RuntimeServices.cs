@@ -68,10 +68,10 @@ public static class RuntimeServices
             services.AddSingleton<ITool, WebSearchTool>();
         }
         else
-            services.AddSingleton<IWebSearchProvider, BingRssProvider>();
+            services.AddSingleton<IWebSearchProvider, GoogleSiteProvider>();
 
         services.AddSingleton<ITool>(p => new FindSiteTool(p.GetRequiredService<IWebSearchProvider>(),
-            string.IsNullOrWhiteSpace(searchEndpoint) ? "Bing" : "SearXNG"));
+            string.IsNullOrWhiteSpace(searchEndpoint) ? "Google" : "SearXNG"));
 
         services.AddSingleton<IBrain>(p => CreateBrain(p, configuration));
         services.AddSingleton<RiskClassifier> ();
