@@ -5,6 +5,12 @@ using AnyaAssistant.Cli.Input;
 
 using Microsoft.Extensions.DependencyInjection;
 
+if (args is ["--studio"])
+{
+    await StudioConsole.Run();
+    return 0;
+}
+
 CliParseResult parseResult = new CliArgumentParser ().Parse (args);
 
 if (parseResult.Invocation is null)

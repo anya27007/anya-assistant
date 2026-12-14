@@ -1,3 +1,4 @@
+using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using AnyaAssistant.Abstractions.Interfaces;
@@ -12,7 +13,7 @@ public static class LiveChat
         lower = System.Text.RegularExpressions.Regex.Replace(lower, @"\s+", " ");
         // Vosk иногда разбивает обращение «Аня» перед названием сайта.
         if (System.Text.RegularExpressions.Regex.IsMatch(lower,
-            @"^а не (?:открой|включи|запусти) (?:мне )?(?:сайт )?(?:ю ?т|you ?tube|www\.youtube)"))
+            @"^а не (?:открой|включи|запусти) "))
             lower = lower[5..];
         foreach (var prefix in new[] { "привет аня ", "привет а не ", "аня, ", "аня ", "ань " })
             if (lower.StartsWith(prefix, StringComparison.Ordinal))
@@ -26,7 +27,7 @@ public static class LiveChat
 
     public static bool IsCommand(string value) =>
         value is "помощь" or "help" or "время" or "сколько времени" or "который час" or "покажи время"
-        || System.Text.RegularExpressions.Regex.IsMatch(value, @"^включи (?:мне )?(?:сайт )?(?:ю ?т|you ?tube|www\.youtube)")
+        || value.StartsWith("включи ", StringComparison.Ordinal)
         || new[] { "открой ", "запусти ", "open ", "launch " }.Any(p => value.StartsWith(p, StringComparison.Ordinal));
 
     public static bool NeedsTools(string value, string[] tools) =>
@@ -38,7 +39,7 @@ public static class LiveChat
             .Any(s => value.Contains(s, StringComparison.Ordinal));
 
     public static async Task<string> Stream(HttpClient client, string text, Profile user,
-        IReadOnlyList<Turn> history, Func<string, Task>? onText, CancellationToken token)
+        IReadOnlyList<Turn> history, Func<string, Task>? onText, CancellationToken token, string model = "gpt-oss:20b")
     {
         var messages = new List<object>
         {
@@ -52,7 +53,7 @@ public static class LiveChat
         messages.Add(new { role = "user", content = text });
         using var request = new HttpRequestMessage(HttpMethod.Post, "api/chat")
         {
-            Content = JsonContent.Create(new { model = StudioSession.Model, stream = true, think = "low",
+            Content = JsonContent.Create(new { model, stream = true, think = "low",
                 keep_alive = "45m", messages, options = new { num_predict = 1024 } })
         };
         using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);

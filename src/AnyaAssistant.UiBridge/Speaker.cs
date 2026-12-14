@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 
-namespace AnyaAssistant.Studio;
+namespace AnyaAssistant.UiBridge;
 
 [SupportedOSPlatform("windows")]
 public static class Speaker

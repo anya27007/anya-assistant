@@ -1,4 +1,5 @@
 using AnyaAssistant.Studio;
+using AnyaAssistant.UiBridge;
 using Photino.NET;
 
 namespace AnyaAssistant.Desktop;
@@ -6,20 +7,27 @@ namespace AnyaAssistant.Desktop;
 internal static class Program
 {
     [STAThread]
-    private static void Main()
+    private static int Main(string[] args)
     {
-        var app = StudioWeb.Create(Environment.GetEnvironmentVariable("ANYA_Workspace__Root"));
-        try
+        using var session = new StudioSession();
+        var assets = new EmbeddedUi();
+        var window = new PhotinoWindow().SetTitle("Аня · Локальный ассистент").SetSize(1100, 790)
+            .SetDevToolsEnabled(false).SetContextMenuEnabled(false).SetGrantBrowserPermissions(false)
+            .RegisterCustomSchemeHandler("app", assets.Open);
+        using var bridge = new ChatBridge(session, window.SendWebMessage, assets.Channel);
+        window.RegisterWebMessageReceivedHandler((sender, json) =>
         {
-            app.StartAsync().GetAwaiter().GetResult();
-            var window = new PhotinoWindow().SetTitle("Аня · Локальный ассистент").SetSize(1100, 790);
-            window.Load(app.Urls.Single());
-            window.WaitForClose();
-        }
-        finally
-        {
-            app.StopAsync().GetAwaiter().GetResult();
-            app.DisposeAsync().AsTask().GetAwaiter().GetResult();
-        }
+            _ = Task.Run(() => bridge.ReceiveAsync(json));
+        });
+        var check = args is ["--smoke-test"];
+        var ready = false;
+        if (check)
+            bridge.Ready += () => window.Invoke(() => { ready = true; window.Close(); });
+        // Photino 4 не принимает app:// как StartUrl. Стартовый HTML берём из того же
+        // обработчика ресурсов, а CSS и JS WebView запрашивает через app://.
+        using var html = new StreamReader(assets.Open(window, "app", "app://anya/index.html", out _));
+        window.LoadRawString(html.ReadToEnd());
+        window.WaitForClose();
+        return check && !ready ? 1 : 0;
     }
 }

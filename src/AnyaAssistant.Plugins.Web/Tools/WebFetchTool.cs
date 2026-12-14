@@ -69,6 +69,7 @@ public sealed class WebFetchTool : WebToolBase
             !mediaType.StartsWith("text/", StringComparison.OrdinalIgnoreCase) &&
             mediaType != "application/json" &&
             mediaType != "application/xml" &&
+            mediaType != "application/rss+xml" &&
             mediaType != "application/xhtml+xml")
         {
             throw new InvalidDataException("Текстовый формат ответа не поддерживается.");
@@ -97,9 +98,7 @@ public sealed class WebFetchTool : WebToolBase
         System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
         var encoding = TryGetEncoding(charset);
         var body = encoding.GetString(buffer.ToArray());
-        if (mediaType?.ToLowerInvariant() is not ("text/html" or "application/xhtml+xml"))
-            return body;
-
+        if (mediaType?.ToLowerInvariant() is not ("text/html" or "application/xhtml+xml")) return body;
         using var page = new AngleSharp.Html.Parser.HtmlParser().ParseDocument(body);
         foreach (var node in page.QuerySelectorAll("script,style,noscript,template,iframe,svg,[hidden]"))
             node.Remove();
@@ -108,7 +107,7 @@ public sealed class WebFetchTool : WebToolBase
         return System.Text.RegularExpressions.Regex.Replace(page.Body?.TextContent ?? "", @"\s+", " ").Trim();
     }
 
-    private static async Task EnsurePublicHostAsync(string host, CancellationToken cancellationToken)
+    internal static async Task EnsurePublicHostAsync(string host, CancellationToken cancellationToken)
     {
         if (string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase) ||
             host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase) ||

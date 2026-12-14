@@ -1,15 +1,37 @@
 const $ = s => document.querySelector(s);
 const box = $('#compose textarea'), log = $('#log'), dlg = $('dialog');
-const api = async (path, data, signal) => {
-    const audio = data instanceof Int16Array;
-    const r = await fetch('/api/' + path, {
-        headers: {'X-Anya':'studio', 'Content-Type':audio?'application/octet-stream':'application/json'},
-        method:data ? 'POST' : 'GET', body:audio ? data : JSON.stringify(data), signal
+const channel = $('meta[name=channel]').content;
+const requests = new Map();
+let sequence = 0;
+function post(type, id, data = {}) {
+    window.external.sendMessage(JSON.stringify({channel, type, id, ...data}));
+}
+window.external.receiveMessage(raw => {
+    const {id, type, data} = JSON.parse(raw);
+    const request = requests.get(id);
+    if (!request) return;
+    if (type === 'reply' || type === 'error') {
+        requests.delete(id);
+        if (type === 'error') request.reject(Error(data));
+        else request.resolve(data);
+    } else if (type === 'confirm') {
+        dialog('Подтвердите действие',data.prompt,[],'Разрешить').then(result => {
+            if (requests.has(id)) post('decision', id, {key:data.key, allow:!!result});
+        });
+    } else request.event(type, data);
+});
+function api(type, data = {}, signal, event = () => {}, id = ++sequence) {
+    return new Promise((resolve,reject) => {
+        requests.set(id,{resolve,reject,event});
+        signal?.addEventListener('abort',() => {
+            if (requests.has(id)) post('cancel', id);
+        },{once:true});
+        post(type,id,data);
     });
-    if (!r.ok) throw Error('Не удалось выполнить запрос. Проверьте подключение к Ане.');
-    return r;
-};
-let state, controller, audio, output, recording, loading, polling, generation = 0;
+}
+for (const name of ['dragover','drop']) document.addEventListener(name,e=>e.preventDefault());
+document.addEventListener('click',e=>{if(e.target.closest('a')) e.preventDefault();},true);
+let state, controller, audio, output, recording, generation = 0;
 let handsFree=false, nextListen;
 const loopButton=$('#loop');
 function loop(enabled) {
@@ -33,7 +55,7 @@ loopButton.onclick=()=>{
     listen();
 };
 loop(false);
-let sound = localStorage.getItem('sound') !== 'off';
+let sound = true;
 const mic = $('#mic'), sphere = $('#sphere'), excerpt = $('#excerpt');
 const show = message => $('#notice').textContent = message;
 const icon = (button, name, label) => {
@@ -117,7 +139,8 @@ async function speak(text) {
         }
         for(const chunk of chunks) {
             if(id!==generation) return;
-            const pcm=new Int16Array(await (await api('speak',{text:chunk})).arrayBuffer());
+            const bytes=Uint8Array.from(atob(await api('speak',{text:chunk})),c=>c.charCodeAt(0));
+            const pcm=new Int16Array(bytes.buffer);
             if(id!==generation) return;
             if(!pcm.length || ctx.state!=='running') throw Error();
             const buffer=ctx.createBuffer(1,pcm.length,22050);
@@ -160,25 +183,15 @@ function volume() {
     $('#volume').setAttribute('aria-pressed',String(sound));
 }
 $('#volume').onclick = () => {
-    sound=!sound; localStorage.setItem('sound',sound?'on':'off'); volume();
+    sound=!sound; volume();
     if(!sound && document.body.dataset.mode==='talk'){ stopOutput(); readyToListen(); }
     if(!controller && !recording && document.body.dataset.mode==='idle') show(sound?'Голос включён':'Только текст');
 };
 volume();
-function status(phase) {
-    loading=phase==='loading';
-    $('#status').className=phase;
-    $('#status').textContent=loading?'Загрузка модели':phase==='offline'?'Нет связи':'На устройстве';
-    clearTimeout(polling);
-    if (loading) polling=setTimeout(async()=>{
-        try { status((await (await api('phase')).json()).phase); }
-        catch { status('offline'); }
-    },3000);
-}
 async function refresh(history = false) {
-    state = await (await api('state')).json();
+    state = await api('state');
     $('#title').textContent = state.user.chat;
-    status(state.online ? state.phase : 'offline');
+    $('#status').textContent = [state.mode,state.model].filter(Boolean).join(' · ');
     $('#undo').disabled = !state.undoPath;
     $('#undo').title = state.undoPath || 'Нет правок в этом сеансе';
     if (!state.voice) show('Голосовая модель не установлена. Доступен ввод с клавиатуры.');
@@ -224,44 +237,29 @@ async function ask(text, silent=false, spoken=false) {
     let partial='', current, answer='', problem='';
     if (!silent) {
         context(); box.value=''; bubble(text,true); preview(text);
-        mode('thinking',loading?'Загружаю модель…':'Думаю…');
+        mode('thinking','Думаю…');
     }
     icon($('#send'),'stop','Остановить');
     const timer=setInterval(()=>{
         if (!silent && !partial && !dlg.open) {
             const secs=Math.floor((Date.now()-start)/1000);
-            mode('thinking',loading?'Загружаю модель…':'Думаю…',secs+' с'+(secs>5?' · Нажмите квадрат для остановки':''));
+            mode('thinking','Думаю…',secs+' с'+(secs>5?' · Нажмите квадрат для остановки':''));
         }
     },1000);
     try {
-        const response=await api('ask',{text},signal);
-        let carry='';
-        const reader=response.body.pipeThrough(new TextDecoderStream()).getReader();
-        while(true) {
-            const {value,done}=await reader.read();
-            if(done) break;
-            const rows=(carry+value).split('\n'); carry=rows.pop();
-            for(const row of rows) {
-                const event=JSON.parse(row);
-                if(event.type==='delta') {
-                    if (!partial) { current=bubble('',false); mode('thinking','Отвечаю…'); }
-                    partial+=event.text;
-                    current.update(partial);
-                    preview(partial.slice(-150));
-                } else if(event.type==='confirm'){
-                    const allow=!!(await dialog('Подтвердите действие',event.prompt,[],'Разрешить'));
-                    await api('decision',{id:event.id,allow},signal);
-                } else if(event.type==='error') throw Error(event.text);
-                else if(!silent) {
-                    answer=event.text;
-                    if(current)current.finish(answer,event.actions);
-                    else bubble(answer,false,event.actions);
-                    preview(answer);
-                }
-            }
+        const result=await api('ask',{text},signal,(kind,chunk)=>{
+            if (kind !== 'delta') return;
+            if (!partial) { current=bubble('',false); mode('thinking','Отвечаю…'); }
+            partial+=chunk;
+            current.update(partial);
+            preview(partial.slice(-150));
+        });
+        if(!silent) {
+            answer=result.text;
+            if(current) current.finish(answer,result.actions);
+            else bubble(answer,false,result.actions);
+            preview(answer);
         }
-        if(!answer && !silent) throw Error('Нет ответа. Проверьте Ollama.');
-        if(loading && partial) status('ready');
         if(silent) await refresh(text.startsWith('/chat '));
         else refresh().catch(()=>{});
     } catch(e) {
@@ -304,55 +302,27 @@ async function listen() {
     if (document.body.dataset.mode!=='idle') return;
     if (!state?.voice) { idle('Голосовая модель не загружена. Используйте клавиатуру.'); return; }
     context(); stopOutput(); drawer(); preview('');
-    const attempt=++generation;
-    mode('request','Подключаю микрофон…');
-    let stream,ctx,node,timeout,interval;
-    const close=()=>{
-        clearTimeout(timeout);clearInterval(interval);recording=null;
-        stream?.getTracks().forEach(t=>t.stop());node?.disconnect();ctx?.close();
-    };
+    mode('listen','Слушаю','После паузы отправлю фразу · Esc — отмена');
+    const capture = new AbortController();
+    const id = ++sequence;
+    recording = cancel => cancel ? capture.abort() : post('stop', id);
+    let words;
     try {
-        stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});
-        if(attempt!==generation || document.hidden){close();idle('Запись отменена');return;}
-        ctx=new AudioContext({sampleRate:16000});
-        await ctx.audioWorklet.addModule('/pcm.js');
-        await ctx.resume();
-        if(attempt!==generation || document.hidden){close();idle('Запись отменена');return;}
-        node=new AudioWorkletNode(ctx,'pcm');
-        const samples=[];
-        let last=0, hits=0;
-        node.port.onmessage=e=>{
-            if (!recording) return;
-            const data=e.data;
-            samples.push(...data);
-            const rms=Math.sqrt(data.reduce((a,x)=>a+x*x,0)/data.length)/32768;
-            pulse(rms*9);
-            if (rms>.018) {last=Date.now();hits++;}
-        };
-        ctx.createMediaStreamSource(stream).connect(node).connect(ctx.destination);
-        mode('listen','Слушаю','После паузы отправлю фразу · Esc — отмена');
-        const finish=async cancel=>{
-            if(recording!==finish) return;
-            close();
-            if(cancel){ idle('Запись отменена');return; }
-            if(samples.length<2000){ idle('Запись слишком короткая');return; }
-            mode('thinking','Распознаю речь…');
-            controller=new AbortController();
-            let words;
-            try {
-                words=(await (await api('voice',new Int16Array(samples.slice(0,480000)),controller.signal)).json()).text;
-            } catch(e) { idle(e.name==='AbortError'?'Остановлено':'Не удалось распознать речь');return; }
-            finally {controller=null;}
-            if(!words?.trim()){ idle('Не расслышала. Попробуйте ещё раз.');return; }
-            await ask(words,false,true);
-        };
-        recording=finish;
-        interval=setInterval(()=>{if(hits>7 && Date.now()-last>1150)finish(false);},90);
-        timeout=setTimeout(()=>finish(false),30000);
-    } catch(e){close();idle('Проверьте разрешение на микрофон в Windows и браузере.');}
+        const result=await api('voice',{},capture.signal,(kind,value)=>{
+            if(kind==='level') pulse(value*9);
+            if(kind==='recognizing') mode('thinking','Распознаю речь…');
+        },id);
+        words=result.text;
+    } catch(e) {
+        idle(capture.signal.aborted?'Запись отменена':'Проверьте микрофон и доступ к нему в Windows.');
+        return;
+    } finally { recording=null; pulse(0); }
+    if(capture.signal.aborted){idle('Запись отменена');return;}
+    if(!words?.trim()){idle('Не расслышала. Попробуйте ещё раз.');return;}
+    await ask(words,false,true);
 }
 sphere.onclick=mic.onclick=listen;
 document.addEventListener('visibilitychange',()=>{if(document.hidden){loop(false);if(recording)recording(true);}});
 window.speechSynthesis?.getVoices();
 idle();
-refresh(true).catch(e=>idle(e.message));
+refresh(true).then(()=>post("ready",++sequence)).catch(e=>idle(e.message));

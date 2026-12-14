@@ -35,3 +35,11 @@ jobs:
 
       - name: Test
         run: dotnet test AnyaAssistant.slnx --no-build --configuration Release --logger "console;verbosity=normal"
+
+      - name: Verify Photino resources and JSON round trip
+        shell: pwsh
+        run: |
+          $env:ANYA_STUDIO_DATA = Join-Path $env:RUNNER_TEMP 'anya-smoke'
+          $app = Start-Process .\src\AnyaAssistant.Desktop\bin\Release\net10.0\anya-assistant-desktop.exe -ArgumentList '--smoke-test' -PassThru -WindowStyle Hidden
+          if (!$app.WaitForExit(45000)) { $app.Kill(); throw 'Photino did not receive the initial state' }
+          if ($app.ExitCode -ne 0) { throw "Photino exited with code $($app.ExitCode)" }

@@ -5,6 +5,9 @@
     <RootNamespace>AnyaAssistant.UiBridge</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="..\AnyaAssistant.Runtime\AnyaAssistant.Runtime.csproj" />
+    <PackageReference Include="Vosk" Version="0.3.38" />
+    <PackageReference Include="NAudio.WinMM" Version="2.2.1" />
     <ProjectReference Include="..\AnyaAssistant.Abstractions\AnyaAssistant.Abstractions.csproj" />
     <ProjectReference Include="..\AnyaAssistant.Application\AnyaAssistant.Application.csproj" />
   </ItemGroup>

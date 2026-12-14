@@ -1,18 +1,14 @@
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using AnyaAssistant.Infrastructure.Security;
 using System.Text.Json;
 using AnyaAssistant.Abstractions.Interfaces;
-using AnyaAssistant.Abstractions.Models;
 using AnyaAssistant.Application.Agent;
-using AnyaAssistant.Application.Permissions;
-using AnyaAssistant.Application.Plugins;
 using AnyaAssistant.Application.Tools;
 using AnyaAssistant.Application.Workspaces;
 using AnyaAssistant.Brains.CommandOnly;
 using AnyaAssistant.Brains.Local;
 using AnyaAssistant.Infrastructure.Persistence;
-using AnyaAssistant.Platform.Applications;
-using AnyaAssistant.Plugins.Code.Tools;
-using AnyaAssistant.Plugins.System.Tools;
-using AnyaAssistant.Plugins.Web.Tools;
 
 namespace AnyaAssistant.Studio;
 
@@ -21,11 +17,13 @@ public sealed record Reply(string Text, string[] Actions);
 
 public sealed class StudioSession : IDisposable
 {
-    public const string Model = "gpt-oss:20b";
-    private readonly HttpClient _client = new(new HttpClientHandler { AllowAutoRedirect = false })
-        { BaseAddress = new Uri("http://127.0.0.1:11434/"), Timeout = TimeSpan.FromMinutes(4) };
-    private readonly PluginLoader _plugins;
-    private readonly ToolRegistry _registry = new();
+    private readonly ServiceProvider _services;
+    private readonly IBrain _brain;
+    private readonly HttpClient? _local;
+    public string Mode { get; }
+    public string Model { get; }
+    public void AuditRejection() => Store.Audit("ui.message", "Rejected");
+    private readonly ToolRegistry _registry;
     private readonly string _directory;
     private readonly string _profile;
     private readonly ReviewedWriter _writer;
@@ -42,43 +40,30 @@ public sealed class StudioSession : IDisposable
         Directory.CreateDirectory(_directory);
         _profile = Path.Combine(_directory, "profile.json");
         User = File.Exists(_profile) ? JsonSerializer.Deserialize<Profile>(File.ReadAllText(_profile)) ?? new() : new();
-        Workspace = new WorkspaceManager().OpenOrCreate(workspace ?? Path.Combine(_directory, "Workspace"));
+        var configPath = Environment.GetEnvironmentVariable("ANYA_CONFIG");
+        var config = new ConfigurationBuilder()
+            .SetBasePath(AppContext.BaseDirectory)
+            .AddJsonFile(configPath == null ? "appsettings.json" : Path.GetFullPath(configPath),
+                optional: configPath == null)
+            .AddEnvironmentVariables("ANYA_").Build();
+        Workspace = new WorkspaceManager().OpenOrCreate(workspace ?? config["Workspace:Root"] ?? Path.Combine(_directory, "Workspace"));
         _writer = new(Workspace);
-        ITool[] tools = [new OpenAppTool(ApplicationCatalog.CreateForWindows()), new OpenYouTubeTool(), new GetDateTimeTool(),
-            new GetSystemInfoTool(), new ListProcessesTool(), new GetEnvironmentTool(), new ListFilesTool(Workspace),
-            new ReadFileTool(Workspace), new SearchFilesTool(Workspace), _writer, new WebFetchTool()];
-        foreach (var tool in tools) _registry.Register(tool);
-        if (Uri.TryCreate(Environment.GetEnvironmentVariable("ANYA_WebSearch__Endpoint"), UriKind.Absolute, out var endpoint))
-            _registry.Register(new WebSearchTool(new SearXngSearchProvider(_client, endpoint)));
-        _plugins = new PluginLoader(Path.Combine(AppContext.BaseDirectory, "plugins"));
-        foreach (var error in _plugins.LoadInto(_registry).Failures) Console.Error.WriteLine(error.Message);
-    }
-
-    public async Task<bool> Online()
-    {
-        try
-        {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-            using var doc = JsonDocument.Parse(await _client.GetStringAsync("api/tags", timeout.Token));
-            return doc.RootElement.GetProperty("models").EnumerateArray().Any(m => m.GetProperty("name").GetString() == Model);
-        }
-        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or JsonException) { return false; }
-    }
-
-    public string Phase { get; private set; } = "idle";
-    public async Task Warmup(CancellationToken token)
-    {
-        Phase = "loading";
-        try
-        {
-            using var response = await _client.PostAsJsonAsync("api/generate",
-                new { model = Model, keep_alive = "45m", stream = false }, token);
-            Phase = response.IsSuccessStatusCode ? "ready" : "offline";
-        }
-        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or ObjectDisposedException)
-        {
-            Phase = "offline";
-        }
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<ISecretStore, WindowsSecretStore>();
+        RuntimeServices.Add(services, config, Workspace, _writer);
+        _services = services.BuildServiceProvider();
+        _registry = _services.GetRequiredService<ToolRegistry>();
+        _brain = _services.GetRequiredService<IBrain>();
+        Mode = _brain is CommandOnlyBrain ? "CommandOnly" : _brain is LocalOllamaBrain ? "Local" : "Cloud";
+        var profile = Mode == "CommandOnly" ? config["Brain:Fallback"]?.Trim().ToLowerInvariant() : Mode.ToLowerInvariant();
+        Model = string.IsNullOrEmpty(profile) ? "" : config[$"Brain:{profile}:Model"] ?? "";
+        if (profile == "local")
+            _local = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
+            {
+                BaseAddress = new Uri(config["Brain:Local:Endpoint"] ?? "http://localhost:11434/"),
+                Timeout = TimeSpan.FromMinutes(4)
+            };
     }
 
     public string[] Chats => Store.ChatNames();
@@ -100,7 +85,7 @@ public sealed class StudioSession : IDisposable
                 case "/chat": return Update(User with { Chat = value });
                 case "/forget": return Update(new Profile(Chat: User.Chat));
                 case "/tools": return new(string.Join("\n", Tools), []);
-                case "/status": return new($"{Model} · {(await Online() ? "доступна" : "нет связи")}\n{Workspace}", []);
+                case "/status": return new($"{Mode} {Model}\n{Workspace}", []);
                 case "/history": return new(string.Join("\n", History.Select(h => $"Вы › {h.Question}\nАня › {h.Answer}")), []);
                 case "/undo":
                     if (UndoPath == null) return new("Нет правок для отмены.", []);
@@ -117,18 +102,17 @@ public sealed class StudioSession : IDisposable
                 Store.Save(text, hello);
                 return new(hello, []);
             }
-            if (!LiveChat.IsCommand(normalized) && !LiveChat.NeedsTools(normalized, Tools) && parts[0] != "/write")
+            if (_local != null && !LiveChat.IsCommand(normalized) && !LiveChat.NeedsTools(normalized, Tools) && parts[0] != "/write")
             {
                 using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
                 deadline.CancelAfter(TimeSpan.FromMinutes(4));
-                var answer = await LiveChat.Stream(_client, text, User, History, onText, deadline.Token);
-                Phase = "ready";
+                var answer = await LiveChat.Stream(_local, text, User, History, onText, deadline.Token, Model);
                 Store.Save(text, answer);
                 return new(answer, []);
             }
             if (parts[0] == "/agent" && value.Length != 0) text = value;
-            var local = new LocalOllamaBrain(_client, Model);
-            var agent = new AgentService(new Router(local, User), _registry, new PermissionService(new RiskClassifier()), store: Store);
+            var agent = new AgentService(_brain, _registry, _services.GetRequiredService<IPermissionService>(),
+                _services.GetRequiredService<AgentOptions>(), Store);
             async ValueTask<AgentConfirmation> Decision(ToolCallResult pending, CancellationToken ct)
                 => new(!pending.RequiresExplicitConfirmation && await confirm(pending.ConfirmationPrompt).WaitAsync(ct));
             if (parts[0] == "/write")
@@ -139,7 +123,7 @@ public sealed class StudioSession : IDisposable
                     { path = args[0], content = args[1], overwrite = true }), Decision, token);
                 return new(call.Status == ToolCallStatus.Executed ? "Сохранено. Для отмены введите /undo." : call.Reason, [call.ToolName + " · " + call.Status]);
             }
-            var response = await agent.ProcessAsync(text, Decision, token);
+            var response = await agent.ProcessAsync(LiveChat.IsCommand(normalized) ? normalized : text, Decision, token);
             return new(response.IterationLimitReached ? "Достигнут лимит шагов. Проверьте выполненные действия." : response.BrainText,
                 response.ToolCalls.Select(t => t.ToolName + " · " + t.Status).ToArray());
         }
@@ -156,32 +140,10 @@ public sealed class StudioSession : IDisposable
         return new($"Сохранено · чат «{profile.Chat}»", []);
     }
 
-    private sealed class Router(IBrain model, Profile user) : IBrain
-    {
-        public Task<BrainResponse> ProcessAsync(BrainRequest request, CancellationToken token = default)
-        {
-            var text = LiveChat.Normalize(request.Message);
-            if (LiveChat.IsCommand(text))
-                return new CommandOnlyBrain().ProcessAsync(new BrainRequest
-                {
-                    Message = text, ToolResults = request.ToolResults, PreviousToolCalls = request.PreviousToolCalls
-                }, token);
-            return model.ProcessAsync(new BrainRequest
-            {
-                Message = $"Ты Аня. Ответь по-русски. Имя пользователя (не изменяй написание): {user.Name}. Предпочтения: {user.Preferences}\nЗапрос: {request.Message}",
-                History = request.History.TakeLast(4).Select(t => new Turn(Clip(t.Question), Clip(t.Answer))).ToArray(),
-                AvailableTools = request.AvailableTools, PreviousToolCalls = request.PreviousToolCalls,
-                ToolResults = request.ToolResults.Select(r => new ToolResultInfo
-                    { ToolName = r.ToolName, Status = r.Status, Content = r.Content.Length > 2400 ? r.Content[..2400] + "…" : r.Content }).ToArray()
-            }, token);
-        }
-        private static string Clip(string text) => text.Length > 450 ? text[..450] + "…" : text;
-    }
-
     public void Dispose()
     {
-        _client.Dispose();
-        _plugins.Dispose();
+        _local?.Dispose();
+        _services.Dispose();
         _gate.Dispose();
     }
 }

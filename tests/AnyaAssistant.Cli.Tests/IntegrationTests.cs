@@ -133,15 +133,13 @@ public sealed class IntegrationTests : IDisposable
     [TestMethod]
     public async Task BridgeRejectsUnknownTypesAndAnswersTime()
     {
-        var registry = new ToolRegistry();
-        registry.Register(new GetDateTimeTool());
-        var agent = new AgentService(new CommandOnlyBrain(), registry, new PermissionService(new RiskClassifier()));
+        using var session = new AnyaAssistant.Studio.StudioSession(_temp.FullName);
         var messages = new List<string>();
-        var bridge = new ChatBridge(agent, messages.Add);
-        await bridge.ReceiveAsync("""{"type":"unknown","text":"время"}""");
-        await bridge.ReceiveAsync("""{"type":"ask","text":"время"}""");
+        using var bridge = new ChatBridge(session, messages.Add, "test");
+        await bridge.ReceiveAsync("""{"channel":"test","id":1,"type":"unknown","text":"время"}""");
+        await bridge.ReceiveAsync("""{"channel":"test","id":2,"type":"ask","text":"время"}""");
         using var response = JsonDocument.Parse(messages.Single());
-        Assert.Contains("Местное время", response.RootElement.GetProperty("text").GetString()!);
+        Assert.Contains("Местное время", response.RootElement.GetProperty("data").GetProperty("text").GetString()!);
     }
 
     [TestMethod]

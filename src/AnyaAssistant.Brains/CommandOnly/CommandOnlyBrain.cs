@@ -9,7 +9,7 @@ namespace AnyaAssistant.Brains.CommandOnly;
 /// Режим без ИИ. Определяет намерение («открой …») и предлагает вызов инструмента.
 /// Каталога приложений здесь нет: название ищет IApplicationCatalog внутри инструмента.
 /// </summary>
-public sealed class CommandOnlyBrain : IBrain
+public sealed class CommandOnlyBrain(IApplicationCatalog? catalog = null, IBrain? fallback = null) : IBrain
 {
     public Task<BrainResponse> ProcessAsync(
         BrainRequest request,
@@ -19,9 +19,16 @@ public sealed class CommandOnlyBrain : IBrain
         cancellationToken.ThrowIfCancellationRequested();
 
         // Агент прерывает пакет на первом подтверждении. Продолжаем только после успеха.
-        var completed = request.ToolResults.Count;
-        var summary = string.Join(Environment.NewLine, request.ToolResults.Select(DescribeToolResult));
-        if (completed > 0 && request.ToolResults[^1].Status != "Executed")
+        var completed = request.ToolResults.Count(r => r.ToolName != ToolNames.FindSite);
+        if (request.ToolResults.LastOrDefault() is { ToolName: ToolNames.FindSite, Status: "Executed" } found)
+            return Task.FromResult(new BrainResponse
+            {
+                Text = "Проверьте найденный адрес.",
+                ToolCalls = [new ToolCallRequest { ToolName = ToolNames.OpenSite,
+                    Arguments = JsonSerializer.Serialize(new { url = found.Content }) }]
+            });
+        var summary = string.Join(Environment.NewLine, request.ToolResults.Where(r => r.ToolName != ToolNames.FindSite || r.Status != "Executed").Select(DescribeToolResult));
+        if (request.ToolResults.Count > 0 && request.ToolResults[^1].Status != "Executed")
         {
             return Task.FromResult(new BrainResponse
             {
@@ -45,16 +52,17 @@ public sealed class CommandOnlyBrain : IBrain
         {
             return Task.FromResult(new BrainResponse
             {
-                Text = "Доступны команды «Открой <приложение>», «Запусти <приложение>», «Открой YouTube», «Сколько времени?». Например, «Открой мне ChatGPT и ещё калькулятор»."
+                Text = "Доступны команды «Открой <приложение>», «Запусти <приложение>», «Открой сайт <название или домен>», «Сколько времени?». Например, «Открой мне ChatGPT и ещё калькулятор»."
             });
         }
 
-        var commands = TextCommandParser.Parse(normalized);
+        var commands = TextCommandParser.Parse(normalized, catalog);
         if (commands.Count == 0)
         {
+            if (fallback != null) return fallback.ProcessAsync(request, cancellationToken);
             return Task.FromResult(new BrainResponse
             {
-                Text = "Уточни команду. Укажи до четырёх действий, например «Открой ChatGPT и блокнот»."
+                Text = "Команда не распознана. Уточни команду. Укажи до четырёх действий, например «Открой ChatGPT и блокнот»."
             });
         }
 
@@ -95,8 +103,8 @@ public sealed class CommandOnlyBrain : IBrain
             return "Не удалось прочитать местное время.";
         }
 
-        if (result is { Status: "Executed", ToolName: ToolNames.OpenYouTube })
-            return "Открываю YouTube в браузере.";
+        if (result is { Status: "Executed", ToolName: ToolNames.OpenSite })
+            return "Открываю сайт в браузере.";
 
         return result.Status switch
         {

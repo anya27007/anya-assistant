@@ -7,6 +7,7 @@
     <Version>0.5.0</Version>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="..\AnyaAssistant.Runtime\AnyaAssistant.Runtime.csproj" />
     <ProjectReference Include="..\AnyaAssistant.Abstractions\AnyaAssistant.Abstractions.csproj" />
     <ProjectReference Include="..\AnyaAssistant.Application\AnyaAssistant.Application.csproj" />
     <ProjectReference Include="..\AnyaAssistant.Brains\AnyaAssistant.Brains.csproj" />

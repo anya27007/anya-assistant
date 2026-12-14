@@ -6,8 +6,11 @@ $ErrorActionPreference = 'Stop'
 $Destination = [IO.Path]::GetFullPath($Destination)
 if (Test-Path -LiteralPath $Destination) { throw "Choose an empty, new destination: $Destination" }
 $project = Join-Path $PSScriptRoot 'src\AnyaAssistant.Desktop'
-dotnet build $project -c Release --no-incremental -p:DebugType=None -p:DebugSymbols=false
-if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
+$cli = Join-Path $PSScriptRoot 'src\AnyaAssistant.Cli'
+function Publish-AnyaHost($ProjectPath, $Folder) {
+    dotnet publish $ProjectPath -o $Folder -c Release --no-self-contained -p:DebugType=None -p:DebugSymbols=false
+    if ($LASTEXITCODE -ne 0) { throw 'Publish failed' }
+}
 $cache = Join-Path $PSScriptRoot 'artifacts'
 New-Item -ItemType Directory -Force -Path $cache | Out-Null
 if (!$ModelZip) {
@@ -25,13 +28,13 @@ if (!(Test-Path -LiteralPath $license)) {
 }
 $bin = Join-Path $Destination 'app'
 New-Item -ItemType Directory -Force -Path $bin | Out-Null
-Get-ChildItem -Path (Join-Path $project 'bin\Release\net10.0') -Exclude '*.pdb','vosk-model-small-ru-0.22','*.WebView2','plugins' |
-    Copy-Item -Destination $bin -Recurse
+Publish-AnyaHost $project $bin
+Publish-AnyaHost $cli $bin
 Expand-Archive -LiteralPath $ModelZip -DestinationPath $bin
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'LICENSES') -Destination $Destination -Recurse
 Copy-Item -LiteralPath $license -Destination (Join-Path $Destination 'LICENSES')
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'docs\STUDIO.md') -Destination (Join-Path $Destination 'README.txt')
-foreach ($launch in @{'Desktop'='anya-assistant-desktop.exe'; 'Website'='anya-studio.exe --open'; 'Console'='anya-studio.exe --console'}.GetEnumerator()) {
+foreach ($launch in @{'Desktop'='anya-assistant-desktop.exe'; 'Console'='anya-assistant.exe --studio'}.GetEnumerator()) {
     $cmd = @('@echo off','cd /d "%~dp0app"',$launch.Value,'if errorlevel 1 pause')
     Set-Content -Path (Join-Path $Destination ($launch.Key + '.cmd')) -Value $cmd -Encoding Ascii
 }

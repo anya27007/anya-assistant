@@ -11,6 +11,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\AnyaAssistant.Abstractions\AnyaAssistant.Abstractions.csproj" />
-    <ProjectReference Include="..\..\src\AnyaAssistant.Studio\AnyaAssistant.Studio.csproj" />
+    <ProjectReference Include="..\..\src\AnyaAssistant.UiBridge\AnyaAssistant.UiBridge.csproj" />
   </ItemGroup>
 </Project>

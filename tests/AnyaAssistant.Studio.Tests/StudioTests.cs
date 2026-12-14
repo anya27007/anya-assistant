@@ -79,23 +79,20 @@ public sealed class StudioTests : IDisposable
     }
 
     [TestMethod]
-    public async Task LocalServerSharesTheEmbeddedPageAndCommandApi()
+    public async Task BridgeRejectsInvalidMessagesWithoutExecutingThem()
     {
-        await using var app = StudioWeb.Create(data: _temp.FullName);
-        await app.StartAsync();
-        try
-        {
-            using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
-            Assert.Contains("Аня", await client.GetStringAsync("/"));
-            client.DefaultRequestHeaders.Add("X-Anya", "studio");
-            client.DefaultRequestHeaders.Add("Origin", app.Urls.Single());
-            using var response = await client.PostAsync("/api/ask",
-                new StringContent("""{"text":"время"}""", System.Text.Encoding.UTF8, "application/json"));
-            response.EnsureSuccessStatusCode();
-            using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-            Assert.Contains("Местное время", json.RootElement.GetProperty("text").GetString()!);
-        }
-        finally { await app.StopAsync(); }
+        using var session = new StudioSession(_temp.FullName);
+        var messages = new List<string>();
+        using var bridge = new AnyaAssistant.UiBridge.ChatBridge(session, messages.Add, "test");
+        foreach (var input in new[] {
+            "?", "[]", new string('x', 17000),
+            """{"channel":"test","id":1,"type":"ask","text":true}""",
+            """{"channel":"test","id":1,"type":"ask","text":"время","extra":1}""",
+            """{"channel":"test","id":1,"type":"ask","text":"время","text":"время"}""",
+            """{"channel":"bad","id":1,"type":"ask","text":"время"}""" })
+            await bridge.ReceiveAsync(input);
+        Assert.IsEmpty(messages);
+        Assert.IsEmpty(session.History);
     }
 
     private static Task<bool> Deny(string _) => Task.FromResult(false);

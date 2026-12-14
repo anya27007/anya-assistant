@@ -1,11 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <RootNamespace>AnyaAssistant.Desktop</RootNamespace>
     <OutputType>WinExe</OutputType>
     <PlatformTarget>x64</PlatformTarget>
     <AssemblyName>anya-assistant-desktop</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="..\AnyaAssistant.Runtime\AnyaAssistant.Runtime.csproj" />
+    <ProjectReference Include="..\AnyaAssistant.Application\AnyaAssistant.Application.csproj" />
+    <ProjectReference Include="..\AnyaAssistant.UiBridge\AnyaAssistant.UiBridge.csproj" />
+    <EmbeddedResource Include="WebUI\*" />
     <PackageReference Include="Photino.NET" Version="4.0.16" />
-    <ProjectReference Include="..\AnyaAssistant.Studio\AnyaAssistant.Studio.csproj" />
   </ItemGroup>
 </Project>

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using AnyaAssistant.Abstractions.Interfaces;
 using AnyaAssistant.Abstractions.Models;
 using AnyaAssistant.Abstractions.Tools;
 
@@ -13,7 +14,7 @@ internal static class TextCommandParser
 
     internal sealed record Command(string Description, ToolCallRequest Call);
 
-    public static IReadOnlyList<Command> Parse(string message)
+    public static IReadOnlyList<Command> Parse(string message, IApplicationCatalog? catalog = null)
     {
         if (message.Length > 512)
             return [];
@@ -51,14 +52,25 @@ internal static class TextCommandParser
             if (name.Length is 0 or > 64 || !name.Any(char.IsLetterOrDigit))
                 return [];
 
-            // Vosk иногда разбивает название на два слова.
-            if (Regex.IsMatch(name, @"^(?:сайт )?(?:ю ?т(?:уб|ьюб|юб)|you ?tube|(?:www\.)?youtube\.com)(?: пожалуйста)?$"))
+            var site = name.StartsWith("сайт ", StringComparison.Ordinal);
+            if (site) name = name[5..].Trim();
+            const string suffix = " пожалуйста";
+            if (name.EndsWith(suffix, StringComparison.Ordinal)) name = name[..^suffix.Length].Trim();
+            if (name.Length == 0) return [];
+
+            var domain = !name.Contains(' ') && name.Contains('.') && !name.EndsWith(".exe", StringComparison.Ordinal);
+            var trySite = prefix is "открой " or "open " or null;
+            if (site || play || (trySite && (domain || catalog?.Find(name, 1).Count == 0)))
             {
-                commands.Add(new("Открыть YouTube", new ToolCallRequest { ToolName = ToolNames.OpenYouTube }));
+                var url = name.Contains("://") ? name : "https://" + name;
+                commands.Add(new($"Открыть сайт «{name}»", new ToolCallRequest
+                {
+                    ToolName = domain ? ToolNames.OpenSite : ToolNames.FindSite,
+                    Arguments = domain ? JsonSerializer.Serialize(new { url }) : JsonSerializer.Serialize(new { query = name })
+                }));
                 canOmitVerb = true;
                 continue;
             }
-            if (play) return [];
 
             commands.Add(new($"Открыть «{name}»", new ToolCallRequest
             {

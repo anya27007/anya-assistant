@@ -13,9 +13,9 @@
 | Plugins.Code | Tools содержит файловые операции и DirectoryLease для Windows |
 | Plugins.Web | Tools содержит HTTPS-клиент, проверку адресов и адаптер SearXNG |
 | Cli | Hosting/ServiceRegistration собирает зависимости, Input разбирает аргументы, Commands выполняет команды, Ui/ChatWindow реализует чат |
-| UiBridge | ChatBridge принимает JSON-сообщения ask и decision, отправляет reply и confirm |
-| Studio | StudioSession, консоль, Kestrel, Vosk и общий WebUI. См. [STUDIO.md](STUDIO.md) |
-| Desktop | Program запускает Photino с локальным сервером Studio |
+| UiBridge | ChatBridge проверяет размер, тип и схему сообщений. Передаёт вопросы, ответы, решения и голосовые события |
+| Runtime | RuntimeServices регистрирует общие сервисы, StudioSession управляет чатами и профилем для Console.cmd и Desktop.cmd |
+| Desktop | Photino открывает встроенный HTML. Обработчик app:// выдаёт ресурсы из сборки |
 
 ## Хранение
 
