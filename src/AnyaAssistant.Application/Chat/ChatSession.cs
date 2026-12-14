@@ -23,10 +23,11 @@ public sealed class ChatSession : IDisposable
     private readonly IPermissionService _permissions;
     private readonly AgentOptions _options;
     private readonly bool _saveHistory;
-    private readonly HttpClient? _local;
+    private HttpClient? _local;
     private readonly IUndoableWriter? _writer;
     private readonly ICloudRuntime? _cloud;
     private readonly ISearchRuntime? _search;
+    private readonly IBrainRuntime? _brains;
     private readonly SemaphoreSlim _gate = new(1);
 
     public ChatSession(
@@ -43,7 +44,8 @@ public sealed class ChatSession : IDisposable
         IUndoableWriter? writer = null,
         string? initialChat = null,
         ICloudRuntime? cloudRuntime = null,
-        ISearchRuntime? searchRuntime = null)
+        ISearchRuntime? searchRuntime = null,
+        IBrainRuntime? brainRuntime = null)
     {
         ArgumentNullException.ThrowIfNull(storage);
         ArgumentNullException.ThrowIfNull(brain);
@@ -61,6 +63,7 @@ public sealed class ChatSession : IDisposable
         _writer = writer;
         _cloud = cloudRuntime;
         _search = searchRuntime;
+        _brains = brainRuntime;
         Mode = mode;
         Model = model;
         Workspace = workspace;
@@ -152,6 +155,7 @@ public sealed class ChatSession : IDisposable
                     return new("Правка отменена.", ["studio.undo"]);
                 case "/cloud": return CloudCommand(value);
                 case "/search": return SearchCommand(value);
+                case "/mode": return ModeCommand(value);
                 case "/help": return new("/chat сменить чат /history история /name имя /memory предпочтения /forget сброс профиля\n/tools инструменты /agent запрос агенту /status состояние /cloud облако /write записать текст /undo отмена /exit выход", []);
             }
             if (parts[0].StartsWith('/') && parts[0] is not "/agent" and not "/write")
@@ -163,7 +167,7 @@ public sealed class ChatSession : IDisposable
                 Store.Save(text, hello);
                 return new(hello, []);
             }
-            if (_local != null && !ChatIntent.IsCommand(normalized) && !ChatIntent.NeedsTools(normalized, Tools) && parts[0] != "/write")
+            if (Mode == BrainModes.Local && _local != null && !ChatIntent.IsCommand(normalized) && !ChatIntent.NeedsTools(normalized, Tools) && parts[0] != "/write")
             {
                 using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
                 deadline.CancelAfter(TimeSpan.FromMinutes(4));
@@ -211,7 +215,7 @@ public sealed class ChatSession : IDisposable
             if (!string.IsNullOrWhiteSpace(apiKey))
                 _cloud.SaveKey(settings.Provider, settings.Endpoint, apiKey.Trim());
             _brain = _cloud.CreateBrain();
-            Mode = "Cloud";
+            Mode = BrainModes.Cloud;
             Model = settings.Model;
             string keyState = _cloud.Load().HasKey ? "сохранён" : "не найден";
             return new($"Облако: {settings.Provider}, модель {settings.Model}.\nАдрес: {settings.Endpoint}\nКлюч API: {keyState}.", []);
@@ -221,6 +225,48 @@ public sealed class ChatSession : IDisposable
         {
             return new(exception.Message, []);
         }
+    }
+
+    /// <summary>Переключает режим CommandOnly / Local Ollama / Cloud API без перезапуска.</summary>
+    public Reply ConfigureMode(string mode)
+    {
+        if (_brains == null)
+            return new("Переключение режимов недоступно в этом режиме.", []);
+        try
+        {
+            string normalized = BrainModes.Normalize(mode);
+            IBrain brain = _brains.CreateBrain(normalized);
+            if (normalized == BrainModes.Local && _local == null)
+                _local = _brains.CreateLocalChatClient();
+            _brain = brain;
+            Mode = normalized;
+            Model = _brains.ModelFor(normalized);
+            string model = string.IsNullOrWhiteSpace(Model) ? "" : $", модель: {Model}";
+            return new($"Режим переключён: {BrainModes.DisplayName(Mode)}{model}.", []);
+        }
+        catch (Exception exception) when (
+            exception is InvalidOperationException or ArgumentException
+                or NotSupportedException or System.ComponentModel.Win32Exception)
+        {
+            return new(exception.Message, []);
+        }
+    }
+
+    private Reply ModeCommand(string value)
+    {
+        string[] parts = value.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (parts.Length == 0)
+        {
+            string mode = string.IsNullOrWhiteSpace(Model)
+                ? Mode
+                : $"{Mode} ({Model})";
+            return new(
+                $"Режим: {mode}\nДоступные режимы: {string.Join(", ", BrainModes.All)}\n/mode <CommandOnly|Local|Cloud> — переключить режим.",
+                []);
+        }
+        if (parts.Length != 1)
+            return new("Использование: /mode [CommandOnly|Local|Cloud]", []);
+        return ConfigureMode(parts[0]);
     }
 
     /// <summary>Сохраняет выбранный провайдер веб-поиска. Изменение применяется со следующего запроса.</summary>

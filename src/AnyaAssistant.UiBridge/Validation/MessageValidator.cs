@@ -76,6 +76,10 @@ internal static class MessageValidator
                 HasCloudField(root, "endpoint", 0, 500, out var searchEndpoint):
                 message = new SearchMessage(id, searchProvider!, searchEndpoint!);
                 return true;
+            case "mode" when count == 4 &&
+                HasCloudField(root, "mode", 1, 32, out var mode):
+                message = new ModeMessage(id, mode!);
+                return true;
             default:
                 return false;
         }
@@ -94,7 +98,7 @@ internal static class MessageValidator
         return type.GetString() switch
         {
             "ready" or "state" or "voice" or "stop" or "cancel" => root.EnumerateObject().Count() == 3,
-            "ask" or "speak" => root.EnumerateObject().Count() == 4,
+            "ask" or "speak" or "mode" => root.EnumerateObject().Count() == 4,
             "decision" or "search" => root.EnumerateObject().Count() == 5,
             "cloud" => root.EnumerateObject().Count() == 7,
             _ => false

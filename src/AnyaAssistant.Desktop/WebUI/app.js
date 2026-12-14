@@ -192,6 +192,7 @@ async function refresh(history = false) {
     state = await api('state');
     $('#title').textContent = state.user.chat;
     $('#status').textContent = [state.mode,state.model].filter(Boolean).join(' · ');
+    if ($('#mode').value !== state.mode) $('#mode').value = state.mode;
     $('#undo').disabled = !state.undoPath;
     $('#undo').title = state.undoPath || 'Нет правок в этом сеансе';
     if (!state.voice) show('Голосовая модель не установлена. Доступен ввод с клавиатуры.');
@@ -290,6 +291,20 @@ async function ask(text, silent=false, spoken=false) {
 $('#compose').onsubmit=e=>{e.preventDefault();ask(box.value);};
 $('#send').onclick=e=>{if(controller){e.preventDefault();controller.abort();}};
 box.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();ask(box.value);}};
+$('#mode').onchange=async e=>{
+    if(!state || controller || recording) { e.target.value=state?.mode || 'CommandOnly'; return; }
+    const desired=e.target.value;
+    if(desired===state.mode) return;
+    e.target.disabled=true;
+    try {
+        const saved=await api('mode',{mode:desired});
+        show(saved.text || '');
+        await refresh();
+    } catch(err) {
+        e.target.value=state.mode;
+        show(err.message);
+    } finally { e.target.disabled=false; }
+};
 $('#menu').onclick=()=>drawer('menu');
 $('#title').onclick=$('#transcript').onclick=excerpt.onclick=()=>drawer('history');
 $('#keyboard').onclick=()=>{drawer('history');box.focus();};

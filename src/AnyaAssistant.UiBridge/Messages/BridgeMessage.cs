@@ -23,3 +23,5 @@ internal sealed record SpeakMessage(int Id, string Text) : BridgeMessage(Id);
 internal sealed record CloudMessage(int Id, string Provider, string Endpoint, string Model, string Key) : BridgeMessage(Id);
 
 internal sealed record SearchMessage(int Id, string Provider, string Endpoint) : BridgeMessage(Id);
+
+internal sealed record ModeMessage(int Id, string Mode) : BridgeMessage(Id);

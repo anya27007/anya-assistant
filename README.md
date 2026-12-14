@@ -101,6 +101,12 @@ SQLite пишет только именованные чаты и при `ANYA_S
 перезапуска; конфиг `WebSearch:Provider` / `WebSearch:Endpoint` /
 `WebSearch:AllowInsecureHttp` по-прежнему может задать провайдера явно.
 
+Режим работы (`CommandOnly`, `Local` Ollama, `Cloud` API) переключается без
+перезапуска: в WebUI выпадающим списком в шапке, командой чата
+`/mode <CommandOnly|Local|Cloud>` или сообщением моста `mode`. Для `Local`
+нужен `Brain:Local:Model` (и при необходимости `Brain:Local:Endpoint`), для
+`Cloud` — настроенный профиль и ключ API.
+
 ## Соответствие ТЗ
 
 Документы DOCX описывают целевую архитектуру, фактические компоненты

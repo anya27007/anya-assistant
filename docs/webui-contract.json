@@ -54,6 +54,10 @@
       "properties": ["channel", "id", "type", "provider", "endpoint"],
       "provider": { "type": "string", "minLength": 1, "maxLength": 32 },
       "endpoint": { "type": "string", "minLength": 0, "maxLength": 500 }
+    },
+    "mode": {
+      "properties": ["channel", "id", "type", "mode"],
+      "mode": { "type": "string", "minLength": 1, "maxLength": 32, "enum": ["CommandOnly", "Local", "Cloud"] }
     }
   },
   "hostToClientEvents": {
@@ -91,12 +95,13 @@
     },
     "cloud": { "text": "string", "cloud": "{provider, endpoint, model, hasKey} or null" },
     "search": { "text": "string", "search": "{provider, endpoint, allowInsecureHttp} or null" },
+    "mode": { "text": "string", "mode": "CommandOnly | Local | Cloud", "model": "string" },
     "voice": { "text": "string" },
     "speak": "base64 Int16 PCM mono 22050 Hz"
   },
   "slashCommands": [
     "/name", "/memory", "/chat", "/forget", "/tools", "/status", "/history",
-    "/undo", "/help", "/cloud", "/search", "/agent", "/write"
+    "/undo", "/help", "/cloud", "/search", "/mode", "/agent", "/write"
   ],
   "toolNames": [
     "system.get_datetime",

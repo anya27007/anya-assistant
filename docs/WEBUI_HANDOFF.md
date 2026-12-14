@@ -37,7 +37,7 @@ src/AnyaAssistant.UiBridge/
     IBridgeHandler.cs     контракт обработчика сообщения
     BridgeHandlerDispatcher.cs  выбор обработчика и exclusive-режима
     BridgeHandlerContext.cs     контекст запроса (сессия, emit, confirm, cancel)
-    StateHandler.cs / CloudHandler.cs / SearchHandler.cs / AskHandler.cs / VoiceHandler.cs / SpeakHandler.cs
+    StateHandler.cs / CloudHandler.cs / SearchHandler.cs / ModeHandler.cs / AskHandler.cs / VoiceHandler.cs / SpeakHandler.cs
   Microphone.cs           запись голоса
   Voice.cs                Vosk-распознавание
   Speaker.cs              синтез речи Windows
@@ -103,6 +103,7 @@ tests/AnyaAssistant.Studio.Tests/
 | `speak` | `text`: непустая строка, ≤ 600 | Синтезировать русскую речь; возвращает base64 PCM. |
 | `cloud` | `provider` 1..32, `endpoint` 0..500, `model` 0..200, `key` 0..512 | Сохранить настройки облака и, если хватает данных, переключиться на Cloud. |
 | `search` | `provider` 1..32 (`bing`/`searxng`), `endpoint` 0..500 | Сохранить провайдера веб-поиска в `search.json`; для `searxng` нужен адрес. |
+| `mode` | `mode` 1..32 (`CommandOnly`/`Local`/`Cloud`) | Переключить режим мозга без перезапуска. |
 
 Примеры:
 
@@ -112,6 +113,7 @@ tests/AnyaAssistant.Studio.Tests/
 {"channel":"<64 hex>","id":3,"type":"decision","key":"8d1a...","allow":true}
 {"channel":"<64 hex>","id":4,"type":"cloud","provider":"openrouter","endpoint":"https://openrouter.ai/api/v1/chat/completions","model":"openai/gpt-4o-mini","key":"sk-or-..."}
 {"channel":"<64 hex>","id":5,"type":"search","provider":"searxng","endpoint":"https://searx.example.com"}
+{"channel":"<64 hex>","id":6,"type":"mode","mode":"Cloud"}
 ```
 
 ### Исходящие события (хост → клиент)
@@ -166,11 +168,14 @@ tests/AnyaAssistant.Studio.Tests/
   или русская ошибка; ключ API в ответе не возвращается.
 - `search`: `{"text": "...", "search": { "provider": "...", "endpoint": "...", "allowInsecureHttp": false }}`.
   В `text` — результат выбора провайдера или ошибка.
+- `mode`: `{"text": "...", "mode": "CommandOnly|Local|Cloud", "model": "..."}`.
+  В `text` — результат переключения или ошибка; `mode`/`model` — фактическое
+  состояние после попытки (при ошибке остаётся прежний режим).
 - `voice`: `{"text": "распознанная фраза"}`.
 - `speak`: строка base64 с 16-битным PCM (22050 Гц, моно) — декодировать в
   `Int16Array` и проигрывать через Web Audio.
-- `state`/`cloud`/`search` не меняют `id` confirmation-ожиданий: подтверждение
-  всегда привязано к `id` исходного `ask`.
+- `state`/`cloud`/`search`/`mode` не меняют `id` confirmation-ожиданий:
+  подтверждение всегда привязано к `id` исходного `ask`.
 
 ## Возможности backend, которые доступны WebUI
 
@@ -190,6 +195,8 @@ tests/AnyaAssistant.Studio.Tests/
 - `/cloud` — статус облака; `/cloud use <openai|openrouter|custom> <модель> [адрес]`;
   `/cloud clear-key`;
 - `/search` — статус провайдера поиска; `/search use <bing|searxng> [адрес]`;
+- `/mode` — статус режима; `/mode <CommandOnly|Local|Cloud>` — переключить
+  CommandOnly / Local Ollama / Cloud API;
 - `/agent <запрос>` — принудительно отправить запрос агенту;
 - `/write <путь> <текст>` — записать файл в рабочей папке (запрос `confirm`);
 - `/exit` — обрабатывается консолью, в WebUI не является командой выхода;

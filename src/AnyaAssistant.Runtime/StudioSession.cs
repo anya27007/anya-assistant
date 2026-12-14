@@ -99,6 +99,9 @@ public sealed class StudioSession : IDisposable
     public Reply ConfigureSearch(string provider, string? endpoint)
         => _session.ConfigureSearch(provider, endpoint);
 
+    public Reply ConfigureMode(string mode)
+        => _session.ConfigureMode(mode);
+
     /// <summary>Сохраняет настройки OpenAI-совместимого облака и применяет их в текущем сеансе.</summary>
     public Reply ConfigureCloud(string provider, string? endpoint, string model, string? apiKey)
         => _session.ConfigureCloud(provider, endpoint, model, apiKey);

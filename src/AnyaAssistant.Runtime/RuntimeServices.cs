@@ -7,9 +7,6 @@ using AnyaAssistant.Application.Permissions;
 using AnyaAssistant.Application.Plugins;
 using AnyaAssistant.Application.Tools;
 using AnyaAssistant.Application.Workspaces;
-using AnyaAssistant.Brains.Cloud;
-using AnyaAssistant.Brains.CommandOnly;
-using AnyaAssistant.Brains.Local;
 using AnyaAssistant.Platform.Applications;
 using AnyaAssistant.Platform.Files;
 using AnyaAssistant.Platform.Process;
@@ -84,7 +81,11 @@ public static class RuntimeServices
         services.AddSingleton<ICloudRuntime>(p => new CloudRuntime(
             resolvedDirectory, configuration,
             p.GetRequiredService<ISecretStore>(), p.GetRequiredService<HttpClient>()));
-        services.AddSingleton<IBrain>(p => CreateBrain(p, configuration));
+        services.AddSingleton<IBrainRuntime>(p => new BrainRuntime(
+            configuration, p.GetRequiredService<IApplicationCatalog>(),
+            p.GetRequiredService<HttpClient>(), p.GetRequiredService<ICloudRuntime>()));
+        services.AddSingleton<IBrain>(p => p.GetRequiredService<IBrainRuntime>()
+            .CreateBrain(BrainModes.Normalize(configuration["Brain:Provider"])));
         services.AddSingleton<RiskClassifier> ();
         services.AddSingleton<IPermissionService, PermissionService> ();
         services.AddSingleton (_ => new PluginLoader (
@@ -147,30 +148,16 @@ public static class RuntimeServices
         ToolRegistry registry = provider.GetRequiredService<ToolRegistry>();
         IPermissionService permissions = provider.GetRequiredService<IPermissionService>();
         AgentOptions options = provider.GetRequiredService<AgentOptions>();
-        string mode = brain is CommandOnlyBrain ? "CommandOnly" : brain is LocalOllamaBrain ? "Local" : "Cloud";
-        string profile = mode == "CommandOnly"
-            ? configuration["Brain:Fallback"]?.Trim().ToLowerInvariant() ?? string.Empty
-            : mode.ToLowerInvariant();
+        IBrainRuntime brains = provider.GetRequiredService<IBrainRuntime>();
+        string mode = BrainModes.Normalize(configuration["Brain:Provider"]);
         ICloudRuntime cloud = provider.GetRequiredService<ICloudRuntime>();
-        string model = string.IsNullOrEmpty(profile)
-            ? string.Empty
-            : profile == "cloud"
-                ? cloud.Load().Model
-                : configuration[$"Brain:{profile}:Model"] ?? string.Empty;
-        HttpClient? local = null;
-        if (profile == "local")
-        {
-            local = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
-            {
-                BaseAddress = new Uri(configuration["Brain:Local:Endpoint"] ?? "http://localhost:11434/"),
-                Timeout = TimeSpan.FromMinutes(4)
-            };
-        }
+        string model = brains.ModelFor(mode);
+        HttpClient? local = mode == BrainModes.Local ? brains.CreateLocalChatClient() : null;
 
         ISearchRuntime search = provider.GetRequiredService<ISearchRuntime>();
         return new ChatSession(
             new FileChatSessionStorage(directory), brain, registry, permissions, options,
-            mode, model, workspaceRoot, persist, local, writer, configuration["Session:Name"], cloud, search);
+            mode, model, workspaceRoot, persist, local, writer, configuration["Session:Name"], cloud, search, brains);
     }
 
     private static bool PluginsEnabled (IConfiguration configuration) =>
@@ -186,70 +173,4 @@ public static class RuntimeServices
             : Path.GetFullPath (configuredDirectory);
     }
 
-    private static IBrain CreateBrain (
-        IServiceProvider provider,
-        IConfiguration configuration, string? selected = null)
-    {
-        string mode = selected ?? configuration["Brain:Provider"]?.Trim () ?? string.Empty;
-
-        if (mode.Length == 0
-            || mode.Equals ("command-only", StringComparison.OrdinalIgnoreCase)
-            || mode.Equals ("commandonly", StringComparison.OrdinalIgnoreCase)
-            || mode.Equals ("command", StringComparison.OrdinalIgnoreCase))
-        {
-            var fallback = configuration["Brain:Fallback"]?.Trim().ToLowerInvariant();
-            IBrain? model = fallback switch
-            {
-                null or "" => null,
-                "local" or "cloud" => CreateBrain(provider, configuration, fallback),
-                _ => throw new InvalidOperationException("Brain:Fallback допускает local или cloud.")
-            };
-            return new CommandOnlyBrain(provider.GetRequiredService<IApplicationCatalog>(), model);
-        }
-
-        HttpClient httpClient = provider.GetRequiredService<HttpClient> ();
-
-        if (mode.Equals ("local", StringComparison.OrdinalIgnoreCase))
-        {
-            string model = RequireSetting (configuration, "Brain:Local:Model");
-            Uri? endpoint = ParseEndpoint (configuration["Brain:Local:Endpoint"], "Brain:Local:Endpoint");
-
-            return new LocalOllamaBrain (httpClient, model, endpoint);
-        }
-
-        if (mode.Equals ("cloud", StringComparison.OrdinalIgnoreCase))
-        {
-            return provider.GetRequiredService<ICloudRuntime>().CreateBrain();
-        }
-
-        throw new InvalidOperationException (
-            $"Неизвестный режим мозга: {mode}. Допустимо: command-only, local, cloud.");
-    }
-
-    private static string RequireSetting (IConfiguration configuration, string key)
-    {
-        string? value = configuration[key];
-
-        if (string.IsNullOrWhiteSpace (value))
-        {
-            throw new InvalidOperationException ($"Не задана настройка {key}.");
-        }
-
-        return value.Trim ();
-    }
-
-    private static Uri? ParseEndpoint (string? value, string key)
-    {
-        if (string.IsNullOrWhiteSpace (value))
-        {
-            return null;
-        }
-
-        if (!Uri.TryCreate (value, UriKind.Absolute, out Uri? endpoint))
-        {
-            throw new InvalidOperationException ($"{key} должен быть абсолютным URI: {value}");
-        }
-
-        return endpoint;
-    }
 }

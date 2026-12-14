@@ -156,6 +156,34 @@ public sealed class ChatSessionTests
     }
 
     [Fact]
+    public async Task ConfigureModeSwitchesBrainAndModelAndReportsErrors()
+    {
+        FakeStorage storage = new();
+        FakeBrainRuntime runtime = new();
+        using ChatSession session = Create(storage, brainRuntime: runtime);
+
+        Reply local = await session.Ask("/mode local", Deny, default);
+        Assert.Contains("Local", local.Text);
+        Assert.Equal("Local", session.Mode);
+        Assert.Equal("Local-model", session.Model);
+        Assert.Equal("Local", runtime.LastMode);
+
+        Reply cloud = session.ConfigureMode("cloud");
+        Assert.Contains("Cloud", cloud.Text);
+        Assert.Equal("Cloud", session.Mode);
+        Assert.Equal("Cloud-model", session.Model);
+        Assert.Equal("Cloud", runtime.LastMode);
+
+        Reply invalid = session.ConfigureMode("unknown");
+        Assert.Contains("Неизвестный режим", invalid.Text);
+        Assert.Equal("Cloud", session.Mode);
+
+        Reply status = await session.Ask("/mode", Deny, default);
+        Assert.Contains("CommandOnly", status.Text);
+        Assert.Contains("Cloud", status.Text);
+    }
+
+    [Fact]
     public async Task CloudCommandsExplainMissingRuntime()
     {
         FakeStorage storage = new();
@@ -209,7 +237,8 @@ public sealed class ChatSessionTests
         FakeBrain? brain = null,
         bool saveHistory = false,
         string? initialChat = null,
-        FakeCloud? cloud = null)
+        FakeCloud? cloud = null,
+        FakeBrainRuntime? brainRuntime = null)
     {
         ToolRegistry registry = new();
         registry.Register(new EchoTool());
@@ -225,7 +254,24 @@ public sealed class ChatSessionTests
             "/workspace",
             saveHistory,
             initialChat: initialChat,
-            cloudRuntime: cloud);
+            cloudRuntime: cloud,
+            brainRuntime: brainRuntime);
+    }
+
+    private sealed class FakeBrainRuntime : IBrainRuntime
+    {
+        public IReadOnlyList<string> AvailableModes => BrainModes.All;
+        public string? LastMode { get; private set; }
+
+        public IBrain CreateBrain(string mode)
+        {
+            LastMode = BrainModes.Normalize(mode);
+            return new FakeBrain();
+        }
+
+        public string ModelFor(string mode) => BrainModes.Normalize(mode) + "-model";
+
+        public HttpClient? CreateLocalChatClient() => null;
     }
 
     private static Task<bool> Deny(string _) => Task.FromResult(false);

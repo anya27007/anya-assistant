@@ -2,7 +2,7 @@
 :root{color-scheme:dark;--pink:#ff94bc;--ink:#0c0b0e;--line:#ffffff16;--soft:#ada8b1}
 body{margin:0;background:var(--ink);color:#f6f2f5;font:16px/1.5 "Segoe UI",sans-serif;overflow:hidden}
 [hidden],.defs{display:none!important}
-button,input,textarea{font:inherit;color:inherit}
+button,input,textarea,select{font:inherit;color:inherit}
 button{border:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:11px;background:none;padding:10px;border-radius:12px;transition:color .16s,background .16s,transform .16s}
 button:hover{background:#ffffff0c;color:white}button:active{transform:scale(.96)}button:disabled{opacity:.37;cursor:default}
 button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--pink);outline-offset:4px}
@@ -12,6 +12,8 @@ header{height:76px;padding:0 3vw;color:var(--soft);border-bottom:1px solid #ffff
 header div{gap:18px}header strong{font-weight:600;letter-spacing:-1px;color:#fff;font-size:26px}
 #title{position:absolute;left:50%;transform:translateX(-50%);max-width:33vw;display:block;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;font-weight:500;font-size:14px}
 #status,footer{font-size:13px}
+#mode{font:inherit;font-size:12px;color:var(--soft);background:#242227;border:1px solid var(--line);border-radius:10px;padding:6px 8px;cursor:pointer}
+#mode:focus-visible{outline:2px solid var(--pink);outline-offset:4px}
 #status:before{content:"";display:inline-block;width:7px;height:7px;margin:0 9px 2px 0;border-radius:50%;background:#aaa3aa}
 #status.ready:before{background:var(--pink);box-shadow:0 0 13px #ff75a9}
 main{height:calc(100dvh - 76px);display:grid;grid-template-rows:1fr auto auto auto;position:relative}
