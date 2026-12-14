@@ -81,6 +81,8 @@ public static class RuntimeServices
         services.AddSingleton<ICloudRuntime>(p => new CloudRuntime(
             resolvedDirectory, configuration,
             p.GetRequiredService<ISecretStore>(), p.GetRequiredService<HttpClient>()));
+        services.AddSingleton(p => new ChatSettingsService(
+            p.GetRequiredService<ICloudRuntime>(), p.GetRequiredService<ISearchRuntime>()));
         services.AddSingleton<IBrainRuntime>(p => new BrainRuntime(
             configuration, p.GetRequiredService<IApplicationCatalog>(),
             p.GetRequiredService<HttpClient>(), p.GetRequiredService<ICloudRuntime>()));
@@ -155,9 +157,11 @@ public static class RuntimeServices
         HttpClient? local = mode == BrainModes.Local ? brains.CreateLocalChatClient() : null;
 
         ISearchRuntime search = provider.GetRequiredService<ISearchRuntime>();
+        ChatSettingsService settings = provider.GetRequiredService<ChatSettingsService>();
         return new ChatSession(
             new FileChatSessionStorage(directory), brain, registry, permissions, options,
-            mode, model, workspaceRoot, persist, local, writer, configuration["Session:Name"], cloud, search, brains);
+            mode, model, workspaceRoot, persist, local, writer, configuration["Session:Name"],
+            cloud, search, brains, settings);
     }
 
     private static bool PluginsEnabled (IConfiguration configuration) =>

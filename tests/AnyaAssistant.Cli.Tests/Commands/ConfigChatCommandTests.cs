@@ -143,7 +143,7 @@ public sealed class ConfigChatCommandTests
             .AddInMemoryCollection(new Dictionary<string, string?>())
             .Build();
         var settings = new CliSettings(true, false, true, Path.GetTempPath(), LogLevel.Information);
-        return new ConfigChatCommand(configuration, settings, cloud, search);
+        return new ConfigChatCommand(configuration, settings, new ChatSettingsService(cloud, search));
     }
 
     private static ChatCommandContext Context(FakeHost host, params string[] arguments) =>

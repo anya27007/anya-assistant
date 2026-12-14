@@ -28,6 +28,7 @@ public sealed class ChatSession : IDisposable
     private readonly ICloudRuntime? _cloud;
     private readonly ISearchRuntime? _search;
     private readonly IBrainRuntime? _brains;
+    private readonly ChatSettingsService _settingsService;
     private readonly SemaphoreSlim _gate = new(1);
 
     public ChatSession(
@@ -45,7 +46,8 @@ public sealed class ChatSession : IDisposable
         string? initialChat = null,
         ICloudRuntime? cloudRuntime = null,
         ISearchRuntime? searchRuntime = null,
-        IBrainRuntime? brainRuntime = null)
+        IBrainRuntime? brainRuntime = null,
+        ChatSettingsService? settingsService = null)
     {
         ArgumentNullException.ThrowIfNull(storage);
         ArgumentNullException.ThrowIfNull(brain);
@@ -64,6 +66,7 @@ public sealed class ChatSession : IDisposable
         _cloud = cloudRuntime;
         _search = searchRuntime;
         _brains = brainRuntime;
+        _settingsService = settingsService ?? new ChatSettingsService(cloudRuntime, searchRuntime);
         Mode = mode;
         Model = model;
         Workspace = workspace;
@@ -155,7 +158,7 @@ public sealed class ChatSession : IDisposable
                     return new("Правка отменена.", ["studio.undo"]);
                 case "/cloud": return CloudCommand(value);
                 case "/search": return SearchCommand(value);
-                case "/config": return ConfigCommand(value);
+                case "/config": return _settingsService.Configure(value, Mode, Model, ConfigureMode);
                 case "/mode": return ModeCommand(value);
                 case "/help": return new("/chat сменить чат /history история /name имя /memory предпочтения /forget сброс профиля\n/tools инструменты /agent запрос агенту /status состояние /cloud облако /write записать текст /undo отмена /exit выход", []);
             }
@@ -274,152 +277,7 @@ public sealed class ChatSession : IDisposable
 
     /// <summary>Сохраняет ключ API в выбранный облачный профиль без вывода ключа в ответ или историю.</summary>
     public Reply ConfigureApiKey(string apiKey)
-    {
-        if (_cloud == null) return new("Облачный профиль недоступен в этом режиме.", []);
-        try
-        {
-            string key = apiKey.Trim();
-            if (key.Length is 0 or > 512 || key.Any(char.IsControl))
-                return new("Некорректный ключ API.", []);
-            CloudSettings current = _cloud.Load();
-            _cloud.SaveKey(current.Provider, current.Endpoint, key);
-            string text = $"Ключ API сохранён для {current.Provider} ({current.Endpoint}).";
-            if (Mode == BrainModes.Cloud)
-            {
-                Reply switched = ConfigureMode(BrainModes.Cloud);
-                text += "\n" + switched.Text;
-            }
-            else
-            {
-                text += "\nПереключить режим: /mode Cloud";
-            }
-            return new(text, []);
-        }
-        catch (Exception exception) when (
-            exception is InvalidOperationException or ArgumentException
-                or NotSupportedException or System.ComponentModel.Win32Exception)
-        {
-            return new(exception.Message, []);
-        }
-    }
-
-    private Reply ConfigCommand(string value)
-    {
-        string[] tokens = value.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (tokens.Length > 0 && tokens[0].Equals("set-key", StringComparison.OrdinalIgnoreCase))
-        {
-            if (tokens.Length != 2)
-                return new("Использование: /config set-key <ключ>", []);
-            return ConfigureApiKey(tokens[1]);
-        }
-
-        string[] parts = value.Split(' ', 3, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (parts.Length == 0 || parts[0].Equals("show", StringComparison.OrdinalIgnoreCase))
-        {
-            var lines = new List<string>
-            {
-                $"Режим: {Mode} ({Model})",
-                $"Поиск: {_search?.Load().Provider ?? "(недоступен)"}"
-            };
-            if (_cloud != null)
-            {
-                try
-                {
-                    CloudSettings cloud = _cloud.Load();
-                    lines.Add($"Облако: {cloud.Provider} {cloud.Model} {cloud.Endpoint}");
-                    lines.Add($"Ключ API: {(cloud.HasKey ? "установлен" : "не задан")}");
-                }
-                catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
-                {
-                    lines.Add("Облако: " + exception.Message);
-                }
-            }
-            lines.Add("Команды: /config cloud <провайдер> <модель> [endpoint]; /config set <ключ> <значение>");
-            return new(string.Join("\n", lines), []);
-        }
-
-        try
-        {
-            if (parts[0].Equals("cloud", StringComparison.OrdinalIgnoreCase) && parts.Length is 2 or 3)
-            {
-                // /config cloud <провайдер> <модель> [endpoint] разбивается на 3 части.
-                return new("Использование: /config set Brain:Cloud:Model <модель> или /cloud use <провайдер> <модель> [endpoint]", []);
-            }
-
-            if (!parts[0].Equals("set", StringComparison.OrdinalIgnoreCase) || parts.Length < 3)
-                return new("Использование: /config [show], /config set <ключ> <значение>", []);
-
-            string key = parts[1].Trim().ToLowerInvariant();
-            string setting = parts[2].Trim();
-            switch (key)
-            {
-                case "brain:provider":
-                    return ConfigureMode(setting);
-                case "brain:cloud:provider":
-                case "brain:cloud:endpoint":
-                case "brain:cloud:model":
-                    return ConfigureCloudSetting(key, setting);
-                case "brain:cloud:apikey":
-                    return ConfigureApiKey(setting);
-                case "websearch:provider":
-                case "websearch:endpoint":
-                    return ConfigureSearchSetting(key, setting);
-                default:
-                    return new("Ключ не поддерживается в чате: " + parts[1], []);
-            }
-        }
-        catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
-        {
-            return new(exception.Message, []);
-        }
-    }
-
-    private Reply ConfigureCloudSetting(string key, string value)
-    {
-        if (_cloud == null) return new("Облако не подключено.", []);
-        CloudSettings current = _cloud.Load();
-        string provider = current.Provider;
-        string endpoint = current.Endpoint;
-        string model = current.Model;
-        if (key == "brain:cloud:provider")
-        {
-            provider = CloudProfiles.NormalizeProvider(value);
-            endpoint = provider == CloudProfiles.Custom ? string.Empty : CloudProfiles.DefaultEndpoint(provider);
-            if (provider == CloudProfiles.Custom && string.IsNullOrWhiteSpace(endpoint))
-                return new("Для custom используйте /cloud use custom <модель> <https://...>", []);
-        }
-        else if (key == "brain:cloud:endpoint")
-        {
-            endpoint = value;
-        }
-        else
-        {
-            model = value;
-        }
-        CloudSettings saved = _cloud.Save(provider, string.IsNullOrWhiteSpace(endpoint) ? null : endpoint, model);
-        string text = $"Облако сохранено: {saved.Provider}, модель {saved.Model}, {saved.Endpoint}.";
-        if (Mode == BrainModes.Cloud)
-        {
-            Reply switched = ConfigureMode(BrainModes.Cloud);
-            text += "\n" + switched.Text;
-        }
-        return new(text, []);
-    }
-
-    private Reply ConfigureSearchSetting(string key, string value)
-    {
-        if (_search == null) return new("Поиск не подключён.", []);
-        SearchSettings current = _search.Load();
-        if (key == "websearch:provider")
-        {
-            SearchSettings saved = _search.Save(value, SearchProviders.NeedsEndpoint(value) ? current.Endpoint : null);
-            return new($"Поиск: {saved.Provider}, {saved.Endpoint}", []);
-        }
-        if (!SearchProviders.NeedsEndpoint(current.Provider))
-            return new("Сначала задайте /config set WebSearch:Provider searxng.", []);
-        SearchSettings result = _search.Save(current.Provider, value);
-        return new($"Поиск: {result.Provider}, {result.Endpoint}", []);
-    }
+        => _settingsService.SaveApiKey(apiKey, Mode, ConfigureMode);
 
     /// <summary>Сохраняет выбранный провайдер веб-поиска. Изменение применяется со следующего запроса.</summary>
     public Reply ConfigureSearch(string provider, string? endpoint)
@@ -493,7 +351,7 @@ public sealed class ChatSession : IDisposable
         }
 
         if (parts[0].Equals("set-key", StringComparison.OrdinalIgnoreCase) && parts.Length == 2)
-            return ConfigureApiKey(parts[1]);
+            return _settingsService.SaveApiKey(parts[1], Mode, ConfigureMode);
 
         if (parts[0].Equals("clear-key", StringComparison.OrdinalIgnoreCase) && parts.Length == 1)
         {
