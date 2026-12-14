@@ -70,7 +70,7 @@ public static class RuntimeServices
 
         services.AddSingleton<SearchRuntime>(p => new SearchRuntime(
             resolvedDirectory, configuration,
-            p.GetRequiredService<HttpClient>(), p.GetRequiredService<WebFetchTool>()));
+            p.GetRequiredService<HttpClient>()));
         services.AddSingleton<ISearchRuntime>(p => p.GetRequiredService<SearchRuntime>());
         services.AddSingleton<IWebSearchProvider>(p => p.GetRequiredService<SearchRuntime>());
         services.AddSingleton<ITool, WebSearchTool>();

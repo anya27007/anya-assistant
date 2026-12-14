@@ -24,7 +24,6 @@ public sealed class SearchRuntime : ISearchRuntime, IWebSearchProvider, ISearchR
     private readonly string _filePath;
     private readonly IConfiguration _configuration;
     private readonly HttpClient _httpClient;
-    private readonly WebFetchTool _fetchTool;
     private readonly object _sync = new();
     private IWebSearchProvider? _provider;
     private string? _providerKey;
@@ -32,17 +31,14 @@ public sealed class SearchRuntime : ISearchRuntime, IWebSearchProvider, ISearchR
     public SearchRuntime(
         string dataDirectory,
         IConfiguration configuration,
-        HttpClient httpClient,
-        WebFetchTool fetchTool)
+        HttpClient httpClient)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(dataDirectory);
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(httpClient);
-        ArgumentNullException.ThrowIfNull(fetchTool);
         _filePath = Path.Combine(dataDirectory, "search.json");
         _configuration = configuration;
         _httpClient = httpClient;
-        _fetchTool = fetchTool;
     }
 
     public IReadOnlyList<string> AvailableProviders => SearchProviders.All;
@@ -118,7 +114,7 @@ public sealed class SearchRuntime : ISearchRuntime, IWebSearchProvider, ISearchR
                 return _provider;
             _provider = settings.Provider switch
             {
-                SearchProviders.Bing => new BingRssProvider(_fetchTool),
+                SearchProviders.Bing => new BingRssProvider(_httpClient),
                 SearchProviders.SearXng => new SearXngSearchProvider(
                     _httpClient,
                     new Uri(settings.Endpoint),

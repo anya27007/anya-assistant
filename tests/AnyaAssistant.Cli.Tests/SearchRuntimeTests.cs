@@ -86,8 +86,7 @@ public sealed class SearchRuntimeTests : IDisposable
     private SearchRuntime Create(IConfiguration configuration, HttpMessageHandler? handler = null)
     {
         var client = new HttpClient(handler ?? new JsonHandler());
-        var fetch = new WebFetchTool(new HttpClient(handler ?? new JsonHandler()));
-        return new SearchRuntime(_temp.FullName, configuration, client, fetch);
+        return new SearchRuntime(_temp.FullName, configuration, client);
     }
 
     private static IConfiguration Configuration(Dictionary<string, string?> values) =>

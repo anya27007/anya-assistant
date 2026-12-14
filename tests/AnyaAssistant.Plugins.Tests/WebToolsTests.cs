@@ -302,7 +302,7 @@ public sealed class WebToolsTests
             """<?xml version="1.0"?><rss><channel><item><title>T</title><link>https://example.com/a</link></item></channel></rss>""",
             "application/rss+xml");
         using var client = new HttpClient(handler);
-        var provider = new BingRssProvider(new WebFetchTool(client), new Uri("https://8.8.8.8/search"));
+        var provider = new BingRssProvider(client, new Uri("https://8.8.8.8/search"));
 
         var described = provider.DescribeRequestUri("dotnet web", 5);
 
@@ -318,7 +318,7 @@ public sealed class WebToolsTests
     public async Task BingProvider_WrapsFetchErrorsWithSearXngHint()
     {
         using var client = new HttpClient(new StatusHandler(global::System.Net.HttpStatusCode.ServiceUnavailable));
-        var provider = new BingRssProvider(new WebFetchTool(client), new Uri("https://8.8.8.8/search"));
+        var provider = new BingRssProvider(client, new Uri("https://8.8.8.8/search"));
 
         var exception = await Assert.ThrowsAnyAsync<InvalidOperationException>(() => provider.SearchAsync("dotnet", 5));
         Assert.Contains("Bing", exception.Message);
@@ -332,7 +332,7 @@ public sealed class WebToolsTests
             "<!-- captcha --><html><body>Проверка captcha</body></html>",
             "application/rss+xml");
         using var client = new HttpClient(handler);
-        var provider = new BingRssProvider(new WebFetchTool(client), new Uri("https://8.8.8.8/search"));
+        var provider = new BingRssProvider(client, new Uri("https://8.8.8.8/search"));
 
         var exception = await Assert.ThrowsAnyAsync<InvalidOperationException>(() => provider.SearchAsync("dotnet", 5));
         Assert.Contains("HTML", exception.Message);
@@ -417,7 +417,7 @@ public sealed class WebToolsTests
             """<?xml version="1.0"?><rss><channel><item><title>T</title><link>https://example.com/a</link><description>D</description></item></channel></rss>""";
         var handler = new FakeHttpHandler(rss, "application/rss+xml");
         using var client = new HttpClient(handler);
-        var provider = new BingRssProvider(new WebFetchTool(client), new Uri("https://8.8.8.8/search"));
+        var provider = new BingRssProvider(client, new Uri("https://8.8.8.8/search"));
 
         var results = await provider.SearchAsync("dotnet web", 5);
 
@@ -435,7 +435,7 @@ public sealed class WebToolsTests
     {
         var handler = new FakeHttpHandler(body, mediaType);
         using var client = new HttpClient(handler);
-        var provider = new BingRssProvider(new WebFetchTool(client), new Uri("https://8.8.8.8/search"));
+        var provider = new BingRssProvider(client, new Uri("https://8.8.8.8/search"));
 
         var exception = await Assert.ThrowsAnyAsync<InvalidOperationException>(() => provider.SearchAsync("dotnet", 5));
         Assert.Contains("SearXNG", exception.Message);
@@ -446,7 +446,7 @@ public sealed class WebToolsTests
     {
         var handler = new FakeHttpHandler("<?xml version=\"1.0\"?><html></html>", "application/xml");
         using var client = new HttpClient(handler);
-        var provider = new BingRssProvider(new WebFetchTool(client), new Uri("https://8.8.8.8/search"));
+        var provider = new BingRssProvider(client, new Uri("https://8.8.8.8/search"));
 
         var exception = await Assert.ThrowsAnyAsync<InvalidOperationException>(() => provider.SearchAsync("dotnet", 5));
         Assert.Contains("RSS", exception.Message);
