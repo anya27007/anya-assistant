@@ -8,8 +8,8 @@
     <ProjectReference Include="..\AnyaAssistant.Runtime\AnyaAssistant.Runtime.csproj" />
     <EmbeddedResource Include="silero.py" LogicalName="silero.py" />
     <InternalsVisibleTo Include="AnyaAssistant.Studio.Tests" />
-    <PackageReference Include="Vosk" Version="0.3.38" />
-    <PackageReference Include="NAudio.WinMM" Version="2.2.1" />
+    <PackageReference Include="Vosk" />
+    <PackageReference Include="NAudio.WinMM" />
     <ProjectReference Include="..\AnyaAssistant.Abstractions\AnyaAssistant.Abstractions.csproj" />
     <ProjectReference Include="..\AnyaAssistant.Application\AnyaAssistant.Application.csproj" />
   </ItemGroup>

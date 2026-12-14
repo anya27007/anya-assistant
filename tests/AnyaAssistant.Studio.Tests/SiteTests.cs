@@ -3,17 +3,22 @@ using AnyaAssistant.Abstractions.Interfaces;
 using AnyaAssistant.Abstractions.Models;
 using AnyaAssistant.Abstractions.Tools;
 using AnyaAssistant.Application.Agent;
+using AnyaAssistant.Application.Chat;
 using AnyaAssistant.Application.Permissions;
 using AnyaAssistant.Application.Tools;
 using AnyaAssistant.Brains.CommandOnly;
 using AnyaAssistant.Plugins.Web.Tools;
-using Microsoft.VisualStudio.TestTools.UnitTesting;
+using AnyaAssistant.Runtime;
+using Xunit;
 
 namespace AnyaAssistant.Studio.Tests;
 
-[TestClass]
-public sealed class SiteTests
+public sealed class SiteTests : IDisposable
 {
+    public SiteTests() => TestIsolation.ClearAnyaEnvironment();
+
+    public void Dispose() => TestIsolation.ClearAnyaEnvironment();
+
     private sealed class Search : IWebSearchProvider
     {
         public string? Query { get; private set; }
@@ -35,13 +40,13 @@ public sealed class SiteTests
     }
 
     private static Task CheckHost(string host, CancellationToken token) =>
-        host == "bad.example.com" ? throw new ArgumentException() : Task.CompletedTask;
+        host == "bad.example.com" ? throw new ArgumentException("Недопустимый хост.") : Task.CompletedTask;
 
-    [TestMethod]
-    [DataRow("а не открой мне ютуб", "ютуб")]
-    [DataRow("Аня, открой сайт новостей", "новостей")]
-    [DataRow("открой сайт блокнот", "блокнот")]
-    [DataRow("включи музыку пожалуйста", "музыку")]
+    [Theory]
+    [InlineData("а не открой мне ютуб", "ютуб")]
+    [InlineData("Аня, открой сайт новостей", "новостей")]
+    [InlineData("открой сайт блокнот", "блокнот")]
+    [InlineData("включи музыку пожалуйста", "музыку")]
     public async Task SearchThenOpenOnlyConfirmedFirstPublicResult(string text, string query)
     {
         var provider = new Search();
@@ -54,50 +59,50 @@ public sealed class SiteTests
         await agent.ProcessAsync(LiveChat.Normalize(text), (request, _) =>
         {
             prompts.Add(request.ConfirmationPrompt);
-            Assert.IsEmpty(opened);
+            Assert.Empty(opened);
             return ValueTask.FromResult(new AgentConfirmation(true));
         });
-        Assert.AreEqual(query, provider.Query);
-        Assert.AreEqual(2, prompts.Count);
+        Assert.Equal(query, provider.Query);
+        Assert.Equal(2, prompts.Count);
         Assert.Contains(query, prompts[0]);
-        Assert.AreEqual("https://first.example.org/news", opened.Single());
+        Assert.Equal("https://first.example.org/news", opened.Single());
         Assert.Contains(opened.Single(), prompts[1]);
     }
 
-    [TestMethod]
-    [DataRow("открой блокнот", ToolNames.OpenApp)]
-    [DataRow("запусти программа", ToolNames.OpenApp)]
-    [DataRow("запусти studio.net", ToolNames.OpenApp)]
-    [DataRow("открой example.org", ToolNames.OpenSite)]
-    [DataRow("открой сайт новый портал", ToolNames.FindSite)]
+    [Theory]
+    [InlineData("открой блокнот", ToolNames.OpenApp)]
+    [InlineData("запусти программа", ToolNames.OpenApp)]
+    [InlineData("запусти studio.net", ToolNames.OpenApp)]
+    [InlineData("открой example.org", ToolNames.OpenSite)]
+    [InlineData("открой сайт новый портал", ToolNames.FindSite)]
     public async Task RoutesAppsAndSites(string message, string tool)
     {
         var result = await new CommandOnlyBrain(new Catalog()).ProcessAsync(new BrainRequest { Message = message });
-        Assert.AreEqual(tool, result.ToolCalls.Single().ToolName);
+        Assert.Equal(tool, result.ToolCalls.Single().ToolName);
     }
 
-    [TestMethod]
-    [DataRow("http://example.org")]
-    [DataRow("https://localhost/")]
-    [DataRow("https://127.0.0.1/")]
-    [DataRow("file:///test")]
-    [DataRow("https://user@example.org")]
-    [DataRow("https://example.org:8080")]
+    [Theory]
+    [InlineData("http://example.org")]
+    [InlineData("https://localhost/")]
+    [InlineData("https://127.0.0.1/")]
+    [InlineData("file:///test")]
+    [InlineData("https://user@example.org")]
+    [InlineData("https://example.org:8080")]
     public void RejectsUnsafeAddresses(string url)
     {
-        var tool = new OpenSiteTool(_ => Assert.Fail());
+        var tool = new OpenSiteTool(_ => throw new Xunit.Sdk.XunitException("OpenSite should not be constructed"));
         Assert.Throws<ArgumentException>(() => tool.PrepareAction(JsonSerializer.Serialize(new { url })));
     }
 
-    [TestMethod]
+    [Fact]
     public async Task DefaultModeDoesNotSilentlySearchOrContactAI()
     {
         var directory = Directory.CreateTempSubdirectory();
         try
         {
-            using var session = new StudioSession(directory.FullName);
-            Assert.AreEqual("CommandOnly", session.Mode);
-            var unknown = await session.Ask("расскажи историю", _ => throw new AssertFailedException(), default);
+            using var session = new StudioSession(directory.FullName, catalog: new Catalog());
+            Assert.Equal("CommandOnly", session.Mode);
+            var unknown = await session.Ask("расскажи историю", _ => throw new Xunit.Sdk.XunitException("Confirmation must not be requested"), default);
             Assert.Contains("не распознана", unknown.Text);
             var denied = await session.Ask("открой сайт тест и блокнот", _ => Task.FromResult(false), default);
             Assert.Contains("Denied", denied.Actions.Single());

@@ -10,6 +10,6 @@
     <ProjectReference Include="..\AnyaAssistant.Application\AnyaAssistant.Application.csproj" />
     <ProjectReference Include="..\AnyaAssistant.UiBridge\AnyaAssistant.UiBridge.csproj" />
     <EmbeddedResource Include="WebUI\*" />
-    <PackageReference Include="Photino.NET" Version="4.0.16" />
+    <PackageReference Include="Photino.NET" />
   </ItemGroup>
 </Project>

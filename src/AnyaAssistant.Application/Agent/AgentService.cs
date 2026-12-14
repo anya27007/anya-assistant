@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using AnyaAssistant.Abstractions.Enums;
 using AnyaAssistant.Abstractions.Interfaces;
 using AnyaAssistant.Abstractions.Models;
+using AnyaAssistant.Abstractions.Tools;
 using AnyaAssistant.Application.Tools;
 
 namespace AnyaAssistant.Application.Agent;
@@ -13,6 +14,12 @@ namespace AnyaAssistant.Application.Agent;
 /// </summary>
 public sealed class AgentService
 {
+    private const int MaxPromptArgumentsLength = 500;
+
+    private const string LocalContentWarning =
+        "⚠ В этой сессии уже читались локальные файлы. "
+        + "Проверьте URL/запрос на утечку данных: не отправляйте содержимое файлов во внешнюю сеть.";
+
     private readonly IConversationStore? _store;
     private readonly TimeProvider _clock;
     private readonly object _pendingLock = new();
@@ -29,6 +36,11 @@ public sealed class AgentService
     private readonly ToolRegistry _toolRegistry;
     private readonly IPermissionService _permissionService;
     private readonly int _maxIterations;
+    private readonly TimeSpan _toolTimeout;
+
+    // «Заражение» сессии: после успешного чтения/поиска локальных файлов
+    // сетевые вызовы повышаются до Dangerous. Состояние живёт вместе с AgentService.
+    private int _localContentRead;
 
     private readonly ConcurrentDictionary<Guid, PendingConfirmation>
         _pendingConfirmations = new();
@@ -48,12 +60,20 @@ public sealed class AgentService
             ?? throw new ArgumentNullException(nameof(permissionService));
 
         _maxIterations = options?.MaxIterations ?? AgentOptions.DefaultMaxIterations;
+        _toolTimeout = options?.ToolExecutionTimeout ?? TimeSpan.FromSeconds(60);
 
         if (_maxIterations < 1)
         {
             throw new ArgumentOutOfRangeException(
                 nameof(options),
                 "MaxIterations должен быть не меньше 1.");
+        }
+
+        if (_toolTimeout <= TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(options),
+                "ToolExecutionTimeout должен быть больше нуля.");
         }
     }
 
@@ -132,13 +152,18 @@ public sealed class AgentService
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                if (_toolRegistry.Get(toolCall.ToolName)?.RiskLevel is RiskLevel.Dangerous or RiskLevel.Critical
+                // Повторный запрос того же действия проверяем по эффективному риску:
+                // «заражённый» сетевой вызов тоже нельзя повторить без нового решения.
+                var tool = _toolRegistry.Get(toolCall.ToolName);
+                if (tool is not null
+                    && GetEffectiveRisk(tool, toolCall.Arguments) is RiskLevel.Dangerous or RiskLevel.Critical
                     && !approvals.Add((toolCall.ToolName, toolCall.Arguments)))
                 {
                     lastText = "Повторный запрос того же действия остановлен.";
                     stop = true;
                     break;
                 }
+
                 var result = await ProcessToolCallAsync(
                     toolCall,
                     cancellationToken);
@@ -205,8 +230,6 @@ public sealed class AgentService
             }
         }
 
-        foreach (var call in results)
-            _store?.Audit(call.ToolName, call.Status.ToString());
         if (!limitReached && results.All(r => r.Status != ToolCallStatus.PendingConfirmation))
             _store?.Save(message, lastText);
 
@@ -255,7 +278,6 @@ public sealed class AgentService
         if (result.Status != ToolCallStatus.PendingConfirmation
             || confirmationHandler is null)
         {
-            _store?.Audit(result.ToolName, result.Status.ToString());
             return result;
         }
 
@@ -267,13 +289,11 @@ public sealed class AgentService
             result,
             cancellationToken);
 
-        var final = await ConfirmAsync (
+        return await ConfirmAsync (
             confirmationId,
             decision.Confirmed,
             decision.Explicit,
             cancellationToken);
-        _store?.Audit(final.ToolName, final.Status.ToString());
-        return final;
     }
 
     /// <summary>
@@ -316,54 +336,48 @@ public sealed class AgentService
 
         if (!confirmed)
         {
-            return new ToolCallResult
-            {
-                ToolName = pending.Tool.Name,
-                Status = ToolCallStatus.Denied,
-                Reason = "Пользователь отклонил действие."
-            };
+            return Denied(pending.Tool.Name, "Пользователь отклонил действие.");
         }
 
         var currentTool = _toolRegistry.Get(pending.Tool.Name);
 
         if (!ReferenceEquals(currentTool, pending.Tool))
         {
-            return new ToolCallResult
-            {
-                ToolName = pending.Tool.Name,
-                Status = ToolCallStatus.Denied,
-                Reason = "Зарегистрированный инструмент изменился."
-            };
+            return Denied(
+                pending.Tool.Name,
+                "Зарегистрированный инструмент изменился.");
         }
 
         var permissionResult = _permissionService.CheckPermission(
             new PermissionRequest
             {
                 ToolName = pending.Tool.Name,
-                RiskLevel = pending.Tool.RiskLevel
+                RiskLevel = pending.EffectiveRisk
             });
 
         if (permissionResult.Decision == PermissionDecision.Deny)
         {
-            return new ToolCallResult
-            {
-                ToolName = pending.Tool.Name,
-                Status = ToolCallStatus.Denied,
-                Reason = permissionResult.Reason
-            };
+            return Denied(pending.Tool.Name, permissionResult.Reason);
         }
 
         if (pending.PreparedAction is not null)
         {
             try
             {
-                var result = await pending.PreparedAction.ExecuteAsync(cancellationToken);
-                return new ToolCallResult
+                var result = await ExecuteWithTimeoutAsync(
+                    pending.PreparedAction.ExecuteAsync,
+                    cancellationToken);
+
+                MarkLocalContentRead(pending.Tool);
+
+                var executed = new ToolCallResult
                 {
                     ToolName = pending.Tool.Name,
                     Status = ToolCallStatus.Executed,
                     Result = result ?? string.Empty
                 };
+                _store?.Audit(executed.ToolName, executed.Status.ToString());
+                return executed;
             }
             catch (OperationCanceledException)
             {
@@ -371,12 +385,7 @@ public sealed class AgentService
             }
             catch (Exception exception)
             {
-                return new ToolCallResult
-                {
-                    ToolName = pending.Tool.Name,
-                    Status = ToolCallStatus.Failed,
-                    Reason = exception.Message
-                };
+                return Failed(pending.Tool.Name, exception.Message);
             }
         }
 
@@ -384,6 +393,30 @@ public sealed class AgentService
             pending.Tool,
             pending.Arguments,
             cancellationToken);
+    }
+
+    private ToolCallResult Denied(string toolName, string reason)
+    {
+        var result = new ToolCallResult
+        {
+            ToolName = toolName,
+            Status = ToolCallStatus.Denied,
+            Reason = reason
+        };
+        _store?.Audit(result.ToolName, result.Status.ToString());
+        return result;
+    }
+
+    private ToolCallResult Failed(string toolName, string reason)
+    {
+        var result = new ToolCallResult
+        {
+            ToolName = toolName,
+            Status = ToolCallStatus.Failed,
+            Reason = reason
+        };
+        _store?.Audit(result.ToolName, result.Status.ToString());
+        return result;
     }
 
     private static ToolCallResult NotFoundConfirmation() => new()
@@ -419,11 +452,17 @@ public sealed class AgentService
 
         try
         {
+            ToolArgumentValidator.Validate(
+                toolCall.Arguments,
+                tool.ParametersJsonSchema);
+
+            var effectiveRisk = GetEffectiveRisk(tool, toolCall.Arguments);
+
             var permissionResult = _permissionService.CheckPermission(
                 new PermissionRequest
                 {
                     ToolName = tool.Name,
-                    RiskLevel = tool.RiskLevel
+                    RiskLevel = effectiveRisk
                 });
 
             switch (permissionResult.Decision)
@@ -439,16 +478,12 @@ public sealed class AgentService
                     return RegisterPendingConfirmation(
                         tool,
                         toolCall.Arguments,
-                        permissionResult);
+                        permissionResult,
+                        effectiveRisk);
 
                 case PermissionDecision.Deny:
                 default:
-                    return new ToolCallResult
-                    {
-                        ToolName = tool.Name,
-                        Status = ToolCallStatus.Denied,
-                        Reason = permissionResult.Reason
-                    };
+                    return Denied(tool.Name, permissionResult.Reason);
             }
         }
         catch (OperationCanceledException)
@@ -457,19 +492,15 @@ public sealed class AgentService
         }
         catch (Exception exception)
         {
-            return new ToolCallResult
-            {
-                ToolName = tool.Name,
-                Status = ToolCallStatus.Failed,
-                Reason = exception.Message
-            };
+            return Failed(tool.Name, exception.Message);
         }
     }
 
     private ToolCallResult RegisterPendingConfirmation(
         ITool tool,
         string arguments,
-        PermissionResult permissionResult)
+        PermissionResult permissionResult,
+        RiskLevel effectiveRisk)
     {
         // Если инструмент не может описать действие (например, приложение не найдено),
         // исключение уходит наверх и вызов завершается как Failed. Пользователя
@@ -487,7 +518,15 @@ public sealed class AgentService
         }
         else
         {
-            prompt = $"Выполнить инструмент «{tool.Name}»?";
+            // Защита плагинов: даже без IConfirmationDescriber пользователь видит,
+            // что именно будет выполнено.
+            prompt = $"Выполнить инструмент «{tool.Name}»?"
+                + $"\nАргументы: {FormatArgumentsForPrompt(arguments)}";
+        }
+
+        if (Volatile.Read(ref _localContentRead) != 0 && IsNetworkTool(tool.Name))
+        {
+            prompt += Environment.NewLine + LocalContentWarning;
         }
 
         var requiresExplicit =
@@ -509,6 +548,7 @@ public sealed class AgentService
                     Arguments = arguments,
                     Prompt = prompt,
                     RequiresExplicit = requiresExplicit,
+                    EffectiveRisk = effectiveRisk,
                     PreparedAction = preparedAction
                 });
         }
@@ -531,16 +571,20 @@ public sealed class AgentService
     {
         try
         {
-            var result = await tool.ExecuteAsync(
-                arguments,
+            var result = await ExecuteWithTimeoutAsync(
+                token => tool.ExecuteAsync(arguments, token),
                 cancellationToken);
 
-            return new ToolCallResult
+            MarkLocalContentRead(tool);
+
+            var executed = new ToolCallResult
             {
                 ToolName = tool.Name,
                 Status = ToolCallStatus.Executed,
                 Result = result ?? string.Empty
             };
+            _store?.Audit(executed.ToolName, executed.Status.ToString());
+            return executed;
         }
         catch (OperationCanceledException)
         {
@@ -548,12 +592,102 @@ public sealed class AgentService
         }
         catch (Exception exception)
         {
-            return new ToolCallResult
+            return Failed(tool.Name, exception.Message);
+        }
+    }
+
+    private async Task<string> ExecuteWithTimeoutAsync(
+        Func<CancellationToken, Task<string>> action,
+        CancellationToken cancellationToken)
+    {
+        using var timeout = new CancellationTokenSource(_toolTimeout);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(
+            cancellationToken,
+            timeout.Token);
+
+        try
+        {
+            // WaitAsync гарантирует возврат по таймауту, даже если инструмент
+            // игнорирует переданный CancellationToken.
+            return await action(linked.Token).WaitAsync(linked.Token);
+        }
+        catch (OperationCanceledException) when (
+            !cancellationToken.IsCancellationRequested
+            && timeout.IsCancellationRequested)
+        {
+            throw new TimeoutException(
+                $"Инструмент не ответил за {_toolTimeout.TotalSeconds:0.#} секунд и был остановлен.");
+        }
+    }
+
+    private static string FormatArgumentsForPrompt(string arguments)
+    {
+        var text = string.IsNullOrWhiteSpace(arguments) ? "{}" : arguments;
+
+        if (text.Length <= MaxPromptArgumentsLength)
+        {
+            return text;
+        }
+
+        var cut = MaxPromptArgumentsLength;
+        if (char.IsHighSurrogate(text[cut - 1]))
+        {
+            cut--;
+        }
+
+        return text[..cut] + "…";
+    }
+
+    private static bool IsLocalContentTool(string toolName) =>
+        toolName == ToolNames.ReadFile || toolName == ToolNames.SearchFiles;
+
+    private static bool IsNetworkTool(string toolName) =>
+        toolName == ToolNames.WebFetch || toolName == ToolNames.WebSearch;
+
+    private static RiskLevel EvaluateArgumentRisk(ITool tool, string arguments)
+    {
+        RiskLevel risk = tool.RiskLevel;
+
+        if (tool is IRiskEvaluator evaluator)
+        {
+            try
             {
-                ToolName = tool.Name,
-                Status = ToolCallStatus.Failed,
-                Reason = exception.Message
-            };
+                RiskLevel evaluated = evaluator.EffectiveRiskFor(arguments);
+                if (evaluated > risk)
+                {
+                    risk = evaluated;
+                }
+            }
+            catch (Exception exception) when (exception is ArgumentException
+                or System.Text.Json.JsonException)
+            {
+                // Некорректные аргументы отклонит валидатор схемы либо сам инструмент.
+                // Здесь важно не уронить цикл проверки повторов.
+            }
+        }
+
+        return risk;
+    }
+
+    private RiskLevel GetEffectiveRisk(ITool tool, string arguments)
+    {
+        var risk = EvaluateArgumentRisk(tool, arguments);
+
+        if (Volatile.Read(ref _localContentRead) != 0
+            && IsNetworkTool(tool.Name)
+            && risk < RiskLevel.Dangerous)
+        {
+            return RiskLevel.Dangerous;
+        }
+
+        return risk;
+    }
+
+    private void MarkLocalContentRead(ITool tool)
+    {
+        if (IsLocalContentTool(tool.Name))
+        {
+            Volatile.Write(ref _localContentRead, 1);
         }
     }
 }

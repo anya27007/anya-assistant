@@ -1,22 +1,23 @@
 using System.Text;
-using AnyaAssistant.Studio;
-using Microsoft.VisualStudio.TestTools.UnitTesting;
+using System.Text.Json;
+using AnyaAssistant.Application.Chat;
+using AnyaAssistant.Runtime;
+using Xunit;
 
 namespace AnyaAssistant.Studio.Tests;
 
-[TestClass]
-public sealed class VoiceTests
+public sealed class VoiceTests : IDisposable
 {
-    [TestMethod]
+    [Fact]
     public void BrightVoiceShortensPcmAndPreservesSilence()
     {
         var output = AnyaAssistant.UiBridge.VoiceStyle.Apply(new byte[22050 * 2]);
-        Assert.AreEqual(0, output.Length % 2);
-        Assert.AreEqual(1 / 1.10, output.Length / 44100d, .0001);
-        Assert.IsTrue(output.All(value => value == 0));
+        Assert.Equal(0, output.Length % 2);
+        Assert.Equal(1 / 1.10, output.Length / 44100d, .0001);
+        Assert.True(output.All(value => value == 0));
     }
 
-    [TestMethod]
+    [Fact]
     public void BrightVoicePreservesAudibleSignal()
     {
         var input = Enumerable.Range(0, 22050)
@@ -26,31 +27,31 @@ public sealed class VoiceTests
         int rises = 0;
         for (int i = 1; i < samples.Length; i++)
             if (samples[i-1] <= 0 && samples[i] > 0) rises++;
-        Assert.IsTrue(rises is >= 219 and <= 222);
+        Assert.True(rises is >= 219 and <= 222);
     }
 
-    [TestMethod]
+    [Fact]
     public void NeuralVoiceRequiresInstalledPackageAndRemembersSelection()
     {
         var folder = Directory.CreateTempSubdirectory();
         try
         {
             using var missing = new AnyaAssistant.UiBridge.NeuralSpeech(folder.FullName);
-            Assert.AreEqual("windows", missing.Selected);
+            Assert.Equal("windows", missing.Selected);
             var scripts = folder.CreateSubdirectory("env").CreateSubdirectory("Scripts");
             File.WriteAllBytes(Path.Combine(scripts.FullName, "python.exe"), []);
             File.WriteAllBytes(Path.Combine(folder.FullName, "v5_6_ru.pt"), []);
             using var installed = new AnyaAssistant.UiBridge.NeuralSpeech(folder.FullName);
-            Assert.AreEqual("kseniya", installed.Selected);
+            Assert.Equal("kseniya", installed.Selected);
             installed.Select("baya");
             Assert.Throws<ArgumentException>(() => installed.Select("../test"));
             using var reopened = new AnyaAssistant.UiBridge.NeuralSpeech(folder.FullName);
-            Assert.AreEqual("baya", reopened.Selected);
+            Assert.Equal("baya", reopened.Selected);
         }
         finally { folder.Delete(true); }
     }
 
-    [TestMethod]
+    [Fact]
     public async Task BridgeRejectsUnexpectedSpeaker()
     {
         var folder = Directory.CreateTempSubdirectory();
@@ -61,10 +62,14 @@ public sealed class VoiceTests
             using var bridge = new AnyaAssistant.UiBridge.ChatBridge(session, messages.Add, "test");
             await bridge.ReceiveAsync("""{"channel":"test","id":1,"type":"selectVoice","speaker":"unknown"}""");
             await bridge.ReceiveAsync("""{"channel":"test","id":2,"type":"selectVoice","speaker":"xenia","other":1}""");
-            Assert.IsEmpty(messages);
+            Assert.Empty(messages);
         }
         finally { folder.Delete(true); }
     }
+
+    public VoiceTests() => TestIsolation.ClearAnyaEnvironment();
+
+    public void Dispose() => TestIsolation.ClearAnyaEnvironment();
 
     private sealed class StreamHandler(string body) : HttpMessageHandler
     {
@@ -72,7 +77,16 @@ public sealed class VoiceTests
             => Task.FromResult(new HttpResponseMessage { Content = new StringContent(body, Encoding.UTF8) });
     }
 
-    [TestMethod]
+    private sealed class CapturingHandler(string body, List<string> requests) : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            requests.Add(await request.Content!.ReadAsStringAsync(token));
+            return new HttpResponseMessage { Content = new StringContent(body, Encoding.UTF8) };
+        }
+    }
+
+    [Fact]
     public async Task RepliesStreamOnlyVisibleContent()
     {
         const string data = """
@@ -87,11 +101,11 @@ public sealed class VoiceTests
             chunks.Add(chunk);
             return Task.CompletedTask;
         }, default);
-        CollectionAssert.AreEqual(new[] { "При", "вет!" }, chunks);
-        Assert.AreEqual("Привет!", output);
+        Assert.Equal(new[] { "При", "вет!" }, chunks);
+        Assert.Equal("Привет!", output);
     }
 
-    [TestMethod]
+    [Fact]
     public async Task BrokenStreamDoesNotCountAsCompletedReply()
     {
         using var client = new HttpClient(new StreamHandler("""{"message":{"content":"часть"}}"""))
@@ -99,25 +113,48 @@ public sealed class VoiceTests
         await Assert.ThrowsAsync<IOException>(() => LiveChat.Stream(client, "тест", new Profile(), [], null, default));
     }
 
-    [TestMethod]
+    [Fact]
     public async Task CommonVoiceCommandsBypassModel()
     {
         var folder = Directory.CreateTempSubdirectory();
         try
         {
-            using var session = new StudioSession(folder.FullName);
+            using var session = new StudioSession(folder.FullName, catalog: new EmptyCatalog());
             var reply = await session.Ask("привет а не сколько сейчас времени", _ => Task.FromResult(false), default);
             Assert.Contains("Местное время", reply.Text);
-            Assert.AreEqual(1, reply.Actions.Length);
+            Assert.Equal(1, reply.Actions.Length);
         }
         finally { folder.Delete(true); }
     }
 
-    [TestMethod]
-    [DataRow("прочитай заметки", true)]
-    [DataRow("/agent распечатай список", true)]
-    [DataRow("расскажи сказку", false)]
-    [DataRow("вызови sample.hello", true)]
+    [Theory]
+    [InlineData("прочитай заметки", true)]
+    [InlineData("/agent распечатай список", true)]
+    [InlineData("расскажи сказку", false)]
+    [InlineData("вызови sample.hello", true)]
     public void ToolRouting(string message, bool expected)
-        => Assert.AreEqual(expected, LiveChat.NeedsTools(message, ["sample.hello"]));
+        => Assert.Equal(expected, LiveChat.NeedsTools(message, ["sample.hello"]));
+
+    [Theory]
+    [InlineData("gpt-oss:20b", true)]
+    [InlineData("GPT-OSS:120b", true)]
+    [InlineData("llama3.2:3b", false)]
+    [InlineData("qwen3:8b", false)]
+    [InlineData("", false)]
+    public void SupportsThinkingOnlyForGptOss(string model, bool expected)
+        => Assert.Equal(expected, LiveChat.SupportsThinking(model));
+
+    [Fact]
+    public async Task StreamSendsThinkOnlyForGptOss()
+    {
+        var requests = new List<string>();
+        using var client = new HttpClient(new CapturingHandler(
+            """{"message":{"content":"ок"},"done":true}""", requests)) { BaseAddress = new Uri("http://localhost/") };
+        await LiveChat.Stream(client, "тест", new Profile(), [], null, default, "gpt-oss:20b");
+        await LiveChat.Stream(client, "тест", new Profile(), [], null, default, "llama3.2:3b");
+        using (var doc = JsonDocument.Parse(requests[0]))
+            Assert.Equal("low", doc.RootElement.GetProperty("think").GetString());
+        using (var doc = JsonDocument.Parse(requests[1]))
+            Assert.False(doc.RootElement.TryGetProperty("think", out _));
+    }
 }

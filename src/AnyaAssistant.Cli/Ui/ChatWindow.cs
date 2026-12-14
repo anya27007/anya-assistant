@@ -3,6 +3,7 @@
 using System.Text;
 
 using AnyaAssistant.Cli.Commands;
+using AnyaAssistant.Cli.Hosting;
 
 using SharpConsoleUI;
 using SharpConsoleUI.Builders;
@@ -15,7 +16,7 @@ namespace AnyaAssistant.Cli.Ui;
 /// <summary>
 /// Окно интерактивного чата на SharpConsoleUI
 /// </summary>
-internal sealed class ChatWindow : IChatCommandHost
+internal sealed class ChatWindow : IChatCommandHost, IDisposable
 {
     private const string BaseHint = "enter — отправить   / — команды";
     private const string SuggestionHint = "↑↓ — выбор   enter — подставить   esc — скрыть";
@@ -84,6 +85,7 @@ internal sealed class ChatWindow : IChatCommandHost
     private bool _isWelcome = true;
     private bool _isClosed;
     private bool _disposed;
+    private bool _resourcesDisposed;
 
     /// <summary>Создаёт окно чата.</summary>
     public ChatWindow(
@@ -157,7 +159,7 @@ internal sealed class ChatWindow : IChatCommandHost
 
         _history.SetRoleStyle(ChatRole.Assistant, new ChatRoleStyle
         {
-            Markdown = false,
+            Markdown = true,
             ShowHeader = false,
             HeaderStyle = CollapsibleHeaderStyle.Borderless,
             Background = background,
@@ -283,6 +285,18 @@ internal sealed class ChatWindow : IChatCommandHost
         _windowSystem.Shutdown(0);
     }
 
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        if (_resourcesDisposed)
+            return;
+
+        _resourcesDisposed = true;
+        _disposed = true;
+        _sendCts?.Dispose();
+        _history.Dispose();
+    }
+
     internal static bool KeepDraft(bool sending, bool confirming) => sending && !confirming;
 
     private void HandleEntered(string rawText)
@@ -340,22 +354,18 @@ internal sealed class ChatWindow : IChatCommandHost
         IReadOnlyList<IChatCommand> commands = _commands.ExtractCommands(text);
         if (commands.Count > 0)
         {
+            string arguments = ExtractCommandArguments(text);
             foreach (IChatCommand command in commands)
             {
-                await RunCommandAsync(command).ConfigureAwait(false);
+                await RunCommandAsync(command, arguments).ConfigureAwait(false);
                 if (_disposed || _isClosed)
                     return;
             }
             return;
         }
 
-        if (text.StartsWith('/'))
-        {
-            WriteSystemMessage($"Неизвестная команда: {text}. Введите /help, чтобы увидеть список команд.");
-            SetHint(NotFoundHint);
-            return;
-        }
-
+        // Остальные slash-команды (/name, /chat, /history, /undo, /write, /agent и т.п.)
+        // принадлежат единому ChatSession в Application и обрабатываются через backend.
         await SendToBackendAsync(text).ConfigureAwait(false);
     }
 
@@ -539,7 +549,16 @@ internal sealed class ChatWindow : IChatCommandHost
             Explicit: explicitlyConfirmed));
     }
 
-    private async Task RunCommandAsync(IChatCommand command)
+    private static string ExtractCommandArguments(string text)
+    {
+        string trimmed = text.TrimStart();
+        int index = 0;
+        while (index < trimmed.Length && !char.IsWhiteSpace(trimmed[index]))
+            index++;
+        return index >= trimmed.Length ? string.Empty : trimmed[(index + 1)..].Trim();
+    }
+
+    private async Task RunCommandAsync(IChatCommand command, string arguments = "")
     {
         _isSending = true;
         using CancellationTokenSource cts = new();
@@ -547,7 +566,7 @@ internal sealed class ChatWindow : IChatCommandHost
 
         try
         {
-            ChatCommandContext context = new(this, _commands.Commands);
+            ChatCommandContext context = new(this, _commands.Commands, arguments);
             await command.ExecuteAsync(context, cts.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
@@ -590,7 +609,7 @@ internal sealed class ChatWindow : IChatCommandHost
 
         if (_suggestions.Count == 0)
         {
-            _suggestionList.Text = Markup($"[#808080]команда не найдена: {MarkupParser.Escape(token)}[/]");
+            _suggestionList.Text = Markup($"[#808080]команда не найдена: {MarkupParser.Escape(TerminalText.Sanitize(token))}[/]");
             _suggestionList.Visible = true;
             SetHint(NotFoundHint);
             return;
@@ -618,9 +637,9 @@ internal sealed class ChatWindow : IChatCommandHost
 
             markup.Append("[#F472B6] [/]");
             markup.Append('[').Append(nameStyle).Append("] ")
-                .Append(MarkupParser.Escape(command.Name)).Append(" [/]");
+                .Append(MarkupParser.Escape(TerminalText.Sanitize(command.Name))).Append(" [/]");
             markup.Append('[').Append(descriptionStyle).Append("]  ")
-                .Append(MarkupParser.Escape(command.Description)).Append(" [/]");
+                .Append(MarkupParser.Escape(TerminalText.Sanitize(command.Description))).Append(" [/]");
             if (index + 1 < visibleCount)
                 markup.AppendLine();
         }
@@ -700,11 +719,15 @@ internal sealed class ChatWindow : IChatCommandHost
         if (_isWelcome)
             ApplyLayout(welcome: false);
 
-        // Пользовательский текст не должен интерпретироваться как markup.
-        string content = MarkupParser.Escape(text);
+        // Ответы ассистента рендерятся как Markdown средствами SharpConsoleUI.
+        // Остальные роли экранируем, чтобы пользовательский ввод не попал в markup.
+        string sanitized = TerminalText.Sanitize(text);
+        string content = role == ChatRole.Assistant
+            ? sanitized
+            : MarkupParser.Escape(sanitized);
 
-        if (_history.MessageIds.Count() >= MaxEntries)
-            _history.RemoveMessage(_history.MessageIds.First());
+        if (_history.MessageIds.Count >= MaxEntries)
+            _history.RemoveMessage(_history.MessageIds[0]);
         _history.AddMessage(role, content);
     }
 
@@ -720,7 +743,7 @@ internal sealed class ChatWindow : IChatCommandHost
         if (_disposed)
             return;
 
-        _statusItem.Label = Markup($"[#808080]{MarkupParser.Escape(text)}[/]");
+        _statusItem.Label = Markup($"[#808080]{MarkupParser.Escape(TerminalText.Sanitize(text))}[/]");
     }
 
     public void CancelCurrentRequest()

@@ -27,6 +27,8 @@ internal static class WindowsApplicationSources
 
         if (OperatingSystem.IsWindows())
         {
+            // Приложения Магазина идут после ярлыков «Пуска», но раньше папок установки.
+            sources.Add(new WindowsStoreApplicationSource());
             sources.Add(new RegistryApplicationSource());
         }
 

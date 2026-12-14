@@ -7,6 +7,8 @@ namespace AnyaAssistant.Application.Workspaces;
 public sealed class WorkspaceManager
 {
     /// <summary>Возвращает полный путь корня. Папка должна существовать.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static",
+        Justification = "Экземплярный API менеджера рабочей области.")]
     public string OpenExisting(string path)
     {
         var root = Normalize(path);
@@ -22,6 +24,8 @@ public sealed class WorkspaceManager
     }
 
     /// <summary>Возвращает полный путь корня. Создаёт папку, если её нет.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static",
+        Justification = "Экземплярный API менеджера рабочей области.")]
     public string OpenOrCreate(string path)
     {
         var root = Normalize(path);

@@ -90,14 +90,190 @@ function drawer(which) {
     $('#shade').hidden = !which;
     log.scrollTop = log.scrollHeight;
 }
+function mdInline(text, parent) {
+    let buffer = '';
+    const flush = () => { if (buffer) { parent.append(document.createTextNode(buffer)); buffer = ''; } };
+    let i = 0;
+    while (i < text.length) {
+        const ch = text[i];
+        if (ch === '\\' && i + 1 < text.length && '*_`~[]()#'.includes(text[i + 1])) {
+            buffer += text[i + 1]; i += 2; continue;
+        }
+        if (ch === '`') {
+            const end = text.indexOf('`', i + 1);
+            if (end > i) {
+                flush(); parent.append(element('code', text.slice(i + 1, end)));
+                i = end + 1; continue;
+            }
+        }
+        if ((ch === '*' || ch === '_') && text[i + 1] === ch) {
+            const marker = ch + ch;
+            const end = text.indexOf(marker, i + 2);
+            if (end > i + 1) {
+                flush(); const strong = document.createElement('strong');
+                mdInline(text.slice(i + 2, end), strong); parent.append(strong);
+                i = end + 2; continue;
+            }
+        }
+        if (ch === '~' && text[i + 1] === '~') {
+            const end = text.indexOf('~~', i + 2);
+            if (end > i + 1) {
+                flush(); const del = document.createElement('del');
+                mdInline(text.slice(i + 2, end), del); parent.append(del);
+                i = end + 2; continue;
+            }
+        }
+        if (ch === '*' || ch === '_') {
+            const end = text.indexOf(ch, i + 1);
+            if (end > i + 1) {
+                flush(); const em = document.createElement('em');
+                mdInline(text.slice(i + 1, end), em); parent.append(em);
+                i = end + 1; continue;
+            }
+        }
+        if (ch === '[') {
+            const labelEnd = text.indexOf('](', i + 1);
+            const urlEnd = labelEnd > 0 ? text.indexOf(')', labelEnd + 2) : -1;
+            if (labelEnd > 0 && urlEnd > labelEnd + 2) {
+                const label = text.slice(i + 1, labelEnd);
+                const href = text.slice(labelEnd + 2, urlEnd);
+                flush();
+                if (/^https?:\/\//i.test(href)) {
+                    const a = element('a', label);
+                    a.href = href; a.title = href; a.target = '_blank'; a.rel = 'noopener noreferrer';
+                    parent.append(a);
+                } else parent.append(document.createTextNode(label));
+                i = urlEnd + 1; continue;
+            }
+        }
+        buffer += ch; i++;
+    }
+    flush();
+}
+function mdBlockStart(line) {
+    const t = line.trim();
+    return !t || /^```/.test(t) || /^#{1,6}\s/.test(t) || /^(\-{3,}|\*{3,}|_{3,})$/.test(t) ||
+        /^>/.test(t) || /^\s*[-*+]\s+/.test(line) || /^\s*\d+[.)]\s+/.test(line);
+}
+function mdTableRow(line) {
+    const t = line.trim();
+    if (!t.includes('|')) return null;
+    const inner = t.replace(/^\|/, '').replace(/\|$/, '');
+    const cells = inner.split('|').map(cell => cell.trim());
+    return cells.length >= 2 ? cells : null;
+}
+function mdTableSeparator(line) {
+    const cells = mdTableRow(line);
+    return !!cells && cells.every(cell => /^:?-{2,}:?$/.test(cell));
+}
+function mdIsTableStart(lines, index) {
+    return index + 1 < lines.length && mdTableRow(lines[index]) && mdTableSeparator(lines[index + 1]);
+}
+function mdAppendLines(text, parent) {
+    const lines = text.split('\n');
+    for (let i = 0; i < lines.length; i++) {
+        if (i) parent.append(document.createElement('br'));
+        mdInline(lines[i], parent);
+    }
+}
+function renderMarkdownInto(target, value) {
+    target.replaceChildren();
+    const lines = String(value ?? '').replace(/\r\n?/g, '\n').split('\n');
+    let i = 0;
+    while (i < lines.length) {
+        const line = lines[i], trimmed = line.trim();
+        if (!trimmed) { i++; continue; }
+        if (trimmed.startsWith('```')) {
+            i++;
+            const code = [];
+            while (i < lines.length && !lines[i].trim().startsWith('```')) code.push(lines[i++]);
+            if (i < lines.length) i++;
+            const pre = document.createElement('pre'), codeEl = document.createElement('code');
+            const lang = trimmed.slice(3).trim();
+            if (lang) codeEl.dataset.lang = lang;
+            codeEl.textContent = code.join('\n');
+            pre.append(codeEl); target.append(pre); continue;
+        }
+        const heading = line.match(/^(#{1,6})\s+(.*)$/);
+        if (heading) {
+            const h = document.createElement('h' + heading[1].length);
+            mdInline(heading[2], h); target.append(h); i++; continue;
+        }
+        if (/^([-*_])\1{2,}$/.test(trimmed)) {
+            target.append(document.createElement('hr')); i++; continue;
+        }
+        if (trimmed.startsWith('>')) {
+            const quote = document.createElement('blockquote');
+            const parts = [];
+            while (i < lines.length && lines[i].trim().startsWith('>')) {
+                parts.push(lines[i].trim().slice(1).trimStart()); i++;
+            }
+            mdAppendLines(parts.join('\n'), quote);
+            target.append(quote); continue;
+        }
+        if (/^\s*[-*+]\s+/.test(line)) {
+            const list = document.createElement('ul');
+            while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i])) {
+                const item = document.createElement('li');
+                mdInline(lines[i].replace(/^\s*[-*+]\s+/, ''), item);
+                list.append(item); i++;
+            }
+            target.append(list); continue;
+        }
+        if (/^\s*\d+[.)]\s+/.test(line)) {
+            const list = document.createElement('ol'), start = parseInt(line.trim(), 10);
+            if (Number.isFinite(start) && start !== 1) list.start = start;
+            while (i < lines.length && /^\s*\d+[.)]\s+/.test(lines[i])) {
+                const item = document.createElement('li');
+                mdInline(lines[i].replace(/^\s*\d+[.)]\s+/, ''), item);
+                list.append(item); i++;
+            }
+            target.append(list); continue;
+        }
+        if (mdIsTableStart(lines, i)) {
+            const headers = mdTableRow(lines[i]);
+            i += 2;
+            const wrap = document.createElement('div'); wrap.className = 'md-table-wrap';
+            const table = document.createElement('table');
+            const thead = document.createElement('thead'), headRow = document.createElement('tr');
+            for (const cell of headers) {
+                const th = document.createElement('th');
+                mdInline(cell, th); headRow.append(th);
+            }
+            thead.append(headRow); table.append(thead);
+            const tbody = document.createElement('tbody');
+            while (i < lines.length && lines[i].trim() && lines[i].includes('|') && !mdBlockStart(lines[i])) {
+                const cells = mdTableRow(lines[i]);
+                if (!cells) break;
+                const row = document.createElement('tr');
+                for (let col = 0; col < headers.length; col++) {
+                    const td = document.createElement('td');
+                    mdInline(cells[col] ?? '', td); row.append(td);
+                }
+                tbody.append(row); i++;
+            }
+            table.append(tbody); wrap.append(table); target.append(wrap); continue;
+        }
+        const paragraph = document.createElement('p'), paraLines = [line];
+        i++;
+        while (i < lines.length && !mdBlockStart(lines[i]) && !mdIsTableStart(lines, i)) paraLines.push(lines[i++]);
+        mdAppendLines(paraLines.join('\n'), paragraph);
+        target.append(paragraph);
+    }
+}
 function bubble(text, mine, actions = []) {
     const node = document.createElement('article');
     if (mine) node.className = 'mine';
     else node.append(element('strong','Аня'));
-    const content = element('span',text);
+    const content = mine ? element('span', text) : document.createElement('div');
+    if (!mine) content.className = 'md';
     node.append(content);
     $('#messages').append(node);
-    const update = value => { content.textContent=value; log.scrollTop=log.scrollHeight; };
+    const update = value => {
+        if (mine) content.textContent = value;
+        else renderMarkdownInto(content, value);
+        log.scrollTop = log.scrollHeight;
+    };
     const finish = (value, tools) => {
         if (tools?.length) node.append(element('small',tools.join(' · ')));
         if (!mine) {
@@ -211,6 +387,7 @@ async function refresh(history = false) {
     $('#speaker').value = state.speaker;
     $('#title').textContent = state.user.chat;
     $('#status').textContent = [state.mode,state.model].filter(Boolean).join(' · ');
+    if ($('#mode').value !== state.mode) $('#mode').value = state.mode;
     $('#undo').disabled = !state.undoPath;
     $('#undo').title = state.undoPath || 'Нет правок в этом сеансе';
     if (!state.voice) show('Голосовая модель не установлена. Доступен ввод с клавиатуры.');
@@ -235,10 +412,24 @@ function dialog(title, text, fields = [], submit = 'Сохранить') {
     $('#body').replaceChildren(document.createTextNode(text));
     $('#accept').hidden = !submit;
     $('#accept').textContent = submit;
-    const inputs = fields.map(([label, value, max]) => {
-        const input = document.createElement(max > 100 ? 'textarea' : 'input');
-        input.value = value; input.maxLength = max;
-        if (max > 100) input.rows = 5;
+    const inputs = fields.map(field => {
+        const [label, value, max, kind, placeholder] = field;
+        let input;
+        if (Array.isArray(kind)) {
+            input = document.createElement('select');
+            for (const option of kind) {
+                const item = document.createElement('option');
+                item.value = option; item.textContent = option;
+                input.append(item);
+            }
+            input.value = value;
+        } else {
+            input = document.createElement(max > 100 && kind !== 'input' ? 'textarea' : 'input');
+            if (kind === 'password') input.type = 'password';
+            input.value = value ?? ''; input.maxLength = max;
+            if (placeholder) input.placeholder = placeholder;
+            if (input.tagName === 'TEXTAREA') input.rows = 5;
+        }
         const caption = element('label', label);
         caption.append(input); $('#body').append(caption);
         return input;
@@ -295,6 +486,20 @@ async function ask(text, silent=false, spoken=false) {
 $('#compose').onsubmit=e=>{e.preventDefault();ask(box.value);};
 $('#send').onclick=e=>{if(controller){e.preventDefault();controller.abort();}};
 box.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();ask(box.value);}};
+$('#mode').onchange=async e=>{
+    if(!state || controller || recording) { e.target.value=state?.mode || 'CommandOnly'; return; }
+    const desired=e.target.value;
+    if(desired===state.mode) return;
+    e.target.disabled=true;
+    try {
+        const saved=await api('mode',{mode:desired});
+        show(saved.text || '');
+        await refresh();
+    } catch(err) {
+        e.target.value=state.mode;
+        show(err.message);
+    } finally { e.target.disabled=false; }
+};
 $('#menu').onclick=()=>drawer('menu');
 $('#title').onclick=$('#transcript').onclick=excerpt.onclick=()=>drawer('history');
 $('#keyboard').onclick=()=>{drawer('history');box.focus();};
@@ -308,9 +513,36 @@ $('#new').onclick = async () => {
 $('#prefs').onclick = async () => {
     if (!state || controller || recording) return;
     loop(false);
-    const result = await dialog('Память и профиль','Эти данные и история чатов хранятся на вашем ПК. Очистите поля, чтобы сбросить профиль.',[
-        ['Как к вам обращаться',state.user.name,60],['Что Ане стоит помнить',state.user.preferences,500]]);
-    if (result) { await ask('/name ' + result[0],true); await ask('/memory ' + result[1],true); }
+    const cloud = state.cloud || {provider:'openai',endpoint:'',model:'',hasKey:false};
+    const search = state.search || {provider:'google',endpoint:''};
+    const result = await dialog('Память, профиль и облако','Профиль и история чатов хранятся на вашем ПК. Несекретные настройки облака сохраняются в cloud.json, ключ API — в диспетчере учётных данных Windows. Провайдер поиска сохраняется в search.json.',[
+        ['Как к вам обращаться',state.user.name,60],['Что Ане стоит помнить',state.user.preferences,500],
+        ['Облачный провайдер',cloud.provider,32,['openai','openrouter','custom']],
+        ['Модель облака',cloud.model,200,'input','openrouter: openai/gpt-4o-mini'],
+        ['Адрес API (необязательно; для custom обязателен)',cloud.endpoint,500,'input','https://openrouter.ai/api/v1/chat/completions'],
+        ['Ключ API (оставьте пустым, чтобы не менять)', '',512,'password',cloud.hasKey?'Ключ сохранён':'Вставьте ключ API'],
+        ['Провайдер поиска',search.provider,32,['google','bing','searxng']],
+        ['Адрес SearXNG (для Google и Bing не нужен)',search.endpoint||'',500,'input','https://searx.example.com']]);
+    if (!result) return;
+    await ask('/name ' + result[0],true); await ask('/memory ' + result[1],true);
+    const [provider, model, endpoint, key, searchProvider, searchEndpoint] = result.slice(2);
+    const changed = !state.cloud || provider !== cloud.provider || model !== (cloud.model || '')
+        || endpoint !== (cloud.endpoint || '') || key.length > 0;
+    if (changed) {
+        try {
+            const saved = await api('cloud',{provider, endpoint, model, key});
+            show(saved.text);
+        } catch (e) { show(e.message); }
+    }
+    const searchChanged = !state.search || searchProvider !== (search.provider || 'google')
+        || (searchEndpoint || '') !== (search.endpoint || '');
+    if (searchChanged) {
+        try {
+            const saved = await api('search',{provider:searchProvider, endpoint:searchEndpoint});
+            show(saved.text);
+        } catch (e) { show(e.message); }
+    }
+    if (changed || searchChanged) await refresh();
 };
 $('#tools').onclick = () => state && dialog('Инструменты','Рабочая папка\n'+state.workspace+'\n\n'+state.tools.join('\n')+'\n\nДля записи введите /write заметка.txt текст. Веб-запросы обращаются к внешним сайтам.',[],null);
 async function listen() {

@@ -4,15 +4,13 @@ using System.Web;
 namespace AnyaAssistant.Plugins.Web.Tools;
 
 /// <summary>Получает адреса от Google, не переходя на найденные сайты.</summary>
-public sealed class GoogleSiteProvider : IWebSearchProvider, IDisposable
+public sealed class GoogleSiteProvider : IWebSearchProvider, ISearchRequestDescriber
 {
     private readonly HttpClient _client;
-    public GoogleSiteProvider() : this(new HttpClient(new HttpClientHandler
-    {
-        AllowAutoRedirect = false,
-        UseCookies = false
-    })) { }
-    internal GoogleSiteProvider(HttpClient client) => _client = client;
+    public GoogleSiteProvider(HttpClient client) => _client = client;
+
+    public Uri DescribeRequestUri(string query, int maxResults) =>
+        new($"https://www.google.com/search?btnI=1&hl=ru&q={Uri.EscapeDataString(query.Trim())}");
 
     public async Task<IReadOnlyList<WebSearchResult>> SearchAsync(string query, int maxResults,
         CancellationToken cancellationToken = default)
@@ -47,7 +45,7 @@ public sealed class GoogleSiteProvider : IWebSearchProvider, IDisposable
         await TryGoogleAsync(async token =>
         {
             // «Мне повезёт» возвращает первый результат в Location. Клиент не следует редиректам.
-            using (var response = await _client.GetAsync($"https://www.google.com/search?btnI=1&hl=ru&q={encoded}", HttpCompletionOption.ResponseHeadersRead, token))
+            using (var response = await _client.GetAsync(DescribeRequestUri(query, maxResults), HttpCompletionOption.ResponseHeadersRead, token))
             {
                 if ((int)response.StatusCode is >= 300 and < 400 && response.Headers.Location is { } location)
                 {
@@ -89,6 +87,4 @@ public sealed class GoogleSiteProvider : IWebSearchProvider, IDisposable
         if (results.Count < maxResults) results.Add(new("Google", search, ""));
         return results;
     }
-
-    public void Dispose() => _client.Dispose();
 }

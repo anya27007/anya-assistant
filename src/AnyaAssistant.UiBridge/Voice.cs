@@ -11,6 +11,8 @@ public sealed class Voice : IDisposable
         Vosk.Vosk.SetLogLevel(-1);
         return new Model(PathToModel);
     });
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static",
+        Justification = "Экземплярный API голосового моста.")]
     public bool Available => Directory.Exists(PathToModel);
     public string Transcribe(byte[] audio)
     {

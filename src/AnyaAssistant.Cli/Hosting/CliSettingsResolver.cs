@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using AnyaAssistant.Application.Chat;
 using AnyaAssistant.Cli.Input;
 
 using Microsoft.Extensions.Configuration;
@@ -40,11 +41,13 @@ internal static class CliSettingsResolver
         ArgumentNullException.ThrowIfNull (options);
         ArgumentNullException.ThrowIfNull (configuration);
 
-        string dataDirectory = options.DataDirectory
-            ?? configuration["DataDirectory"]
-            ?? Path.Combine (
-                Environment.GetFolderPath (Environment.SpecialFolder.LocalApplicationData),
-                "AnyaAssistant");
+        string? configuredDataDirectory = options.DataDirectory;
+        if (string.IsNullOrWhiteSpace (configuredDataDirectory))
+        {
+            configuredDataDirectory = configuration["DataDirectory"];
+        }
+
+        string dataDirectory = ChatSession.ResolveDataDirectory (configuredDataDirectory);
 
         string? configuredLogLevel = configuration["LogLevel"];
         string logLevelText = options.RequestedLogLevel

@@ -1,0 +1,35 @@
+<Project>
+  <!--
+    Central Package Management. All projects target net10.0.
+
+    Version policy: keep one coherent 10.0.x band for the Microsoft.Extensions.*
+    stack and EF Core. EF Core 10.0.x is built against
+    Microsoft.Extensions.* 10.0.x; mixing it with 11.0.0 is unsupported.
+    Bump the whole 10.0.x group together, not individual packages.
+  -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Runtime / host -->
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.Json" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Logging" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Debug" Version="10.0.16" />
+
+    <!-- UI, voice, web, terminal -->
+    <PackageVersion Include="Photino.NET" Version="4.0.16" />
+    <PackageVersion Include="Vosk" Version="0.3.38" />
+    <PackageVersion Include="NAudio.WinMM" Version="2.2.1" />
+    <PackageVersion Include="AngleSharp" Version="1.9.1" />
+    <PackageVersion Include="SharpConsoleUI" Version="2.11.1" />
+
+    <!-- Tests -->
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+    <PackageVersion Include="xunit" Version="2.9.3" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.4" />
+  </ItemGroup>
+</Project>

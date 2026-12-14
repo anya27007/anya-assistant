@@ -25,7 +25,9 @@ CliInvocation invocation = parseResult.Invocation;
 
 try
 {
-    await using ServiceProvider provider = ServiceRegistration.Build (invocation.Options);
+    await using ServiceProvider provider = ServiceRegistration.Build (
+        invocation.Options,
+        warnOnDefaultWorkspace: invocation.Action is not (CliAction.Help or CliAction.Version));
 
     return await provider
         .GetRequiredService<CliApplication> ()

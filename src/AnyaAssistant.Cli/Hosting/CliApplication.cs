@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-using System.Reflection;
-
 using AnyaAssistant.Cli.Commands;
 using AnyaAssistant.Cli.Input;
 
@@ -159,25 +157,9 @@ internal sealed class CliApplication
         return exitCode;
     }
 
-    private static string CurrentVersion ()
-    {
-        Assembly assembly = typeof (CliApplication).Assembly;
-
-        string? informational = assembly
-            .GetCustomAttribute<AssemblyInformationalVersionAttribute> ()
-            ?.InformationalVersion;
-
-        if (!string.IsNullOrWhiteSpace (informational))
-        {
-            return informational;
-        }
-
-        return assembly.GetName ().Version?.ToString () ?? "0.0.0";
-    }
-
     private void WriteVersion ()
     {
-        string version = CurrentVersion ();
+        string version = CommandInfo.CurrentVersion ();
 
         if (_settings.Json)
         {
@@ -262,7 +244,7 @@ internal sealed class CliApplication
 
         foreach (CliOptionDescriptor option in CliOptionCatalog.All)
         {
-            Console.Out.WriteLine (FormatOption (option));
+            Console.Out.WriteLine (TerminalText.Sanitize (FormatOption (option)));
         }
 
         Console.Out.WriteLine (FormatHelpLine (
@@ -297,7 +279,7 @@ internal sealed class CliApplication
         => descriptor.Name switch
         {
             "--config" or "--data-dir" => "<path>",
-            "--log-level" => "<trace|debug|info|warn|error>",
+            "--log-level" => "<trace|debug|info|warn|error|critical|none>",
             _ => "<value>"
         };
 }

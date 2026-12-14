@@ -5,7 +5,7 @@ namespace AnyaAssistant.Platform.Applications;
 /// <summary>Нормализация названий и русские псевдонимы для поиска приложений.</summary>
 public static class ApplicationNames
 {
-    private static readonly IReadOnlyDictionary<string, string> Aliases =
+    private static readonly Dictionary<string, string> Aliases =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["чаджбд"] = "chatgpt",

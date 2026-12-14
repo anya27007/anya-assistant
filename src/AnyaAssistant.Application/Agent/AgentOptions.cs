@@ -6,4 +6,10 @@ public sealed class AgentOptions
 
     /// <summary>Максимум обращений к Brain за один запрос пользователя.</summary>
     public int MaxIterations { get; init; } = DefaultMaxIterations;
+
+    /// <summary>
+    /// Предельное время выполнения одного инструмента. По истечении вызов
+    /// завершается как Failed, чтобы зависший плагин не блокировал агента.
+    /// </summary>
+    public TimeSpan ToolExecutionTimeout { get; init; } = TimeSpan.FromSeconds(60);
 }

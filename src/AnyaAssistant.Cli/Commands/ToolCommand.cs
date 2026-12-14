@@ -86,7 +86,7 @@ internal sealed class ToolCommand : ICliCommand, ICliCommandJsonResult
             case ToolCallStatus.Executed:
                 if (!string.IsNullOrWhiteSpace (result.Result))
                 {
-                    context.Out.WriteLine (result.Result);
+                    context.Out.WriteLine (TerminalText.Sanitize (result.Result));
                 }
 
                 return 0;
@@ -97,10 +97,10 @@ internal sealed class ToolCommand : ICliCommand, ICliCommandJsonResult
                 return 1;
 
             default:
-                context.Error.WriteLine (
+                context.Error.WriteLine (TerminalText.Sanitize (
                     string.IsNullOrWhiteSpace (result.Reason)
                         ? $"Инструмент «{result.ToolName}» не выполнен."
-                        : result.Reason);
+                        : result.Reason));
                 return 1;
         }
     }

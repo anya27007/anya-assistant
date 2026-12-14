@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using AnyaAssistant.Cli.Hosting;
+
 namespace AnyaAssistant.Cli.Commands;
 
 /// <summary>
@@ -46,7 +48,8 @@ internal sealed class CliCommandRouter
 
         if (command is null)
         {
-            context.Error.WriteLine ($"Неизвестная команда: {commandName}. См. --help.");
+            context.Error.WriteLine (
+                TerminalText.Sanitize ($"Неизвестная команда: {commandName}. См. --help."));
             return ValueTask.FromResult (2);
         }
 

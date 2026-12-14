@@ -54,6 +54,8 @@ public abstract class WebToolBase : ITool
         return result;
     }
 
+    private static readonly JsonSerializerOptions IndentedJson = new() { WriteIndented = true };
+
     protected static string ToJson<T>(T value) =>
-        JsonSerializer.Serialize(value, new JsonSerializerOptions { WriteIndented = true });
+        JsonSerializer.Serialize(value, IndentedJson);
 }

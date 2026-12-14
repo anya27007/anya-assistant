@@ -68,9 +68,9 @@ internal sealed class AskCommand : ICliCommand, ICliCommandJsonResult
                 _ => activity.Status
             };
 
-            context.Out.WriteLine($"Инструмент «{activity.ToolName}»: {status}.");
+            context.Out.WriteLine(TerminalText.Sanitize ($"Инструмент «{activity.ToolName}»: {status}."));
 
-            string detail = activity.Detail?.Trim() ?? string.Empty;
+            string detail = TerminalText.Sanitize (activity.Detail?.Trim () ?? string.Empty);
             if (detail.Length > 0)
             {
                 context.Out.WriteLine(detail);
@@ -79,7 +79,7 @@ internal sealed class AskCommand : ICliCommand, ICliCommandJsonResult
 
         if (!string.IsNullOrWhiteSpace(reply.Text))
         {
-            context.Out.WriteLine(reply.Text);
+            context.Out.WriteLine(TerminalMarkdown.Render(reply.Text, settings.UseColor));
         }
 
         if (reply.IterationLimitReached)

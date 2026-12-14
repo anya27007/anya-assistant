@@ -7,11 +7,9 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
 namespace AnyaAssistant.Cli.Tests.Hosting;
-
-[TestClass]
 public sealed class CliSettingsResolverTests
 {
-    [TestMethod]
+    [Fact]
     public void Resolve_ArgumentOverridesConfiguration ()
     {
         CliOptions options = new () { DataDirectory = "from-argument" };
@@ -21,10 +19,10 @@ public sealed class CliSettingsResolverTests
             BuildConfiguration (("DataDirectory", "from-config")),
             outputRedirected: false);
 
-        Assert.AreEqual ("from-argument", settings.DataDirectory);
+        Assert.Equal ("from-argument", settings.DataDirectory);
     }
 
-    [TestMethod]
+    [Fact]
     public void Resolve_EnvironmentOverridesAppSettings ()
     {
         string? previous = Environment.GetEnvironmentVariable ("ANYA_DataDirectory");
@@ -46,7 +44,7 @@ public sealed class CliSettingsResolverTests
                 configuration,
                 outputRedirected: false);
 
-            Assert.AreEqual ("from-environment", settings.DataDirectory);
+            Assert.Equal ("from-environment", settings.DataDirectory);
         }
         finally
         {
@@ -54,7 +52,7 @@ public sealed class CliSettingsResolverTests
         }
     }
 
-    [TestMethod]
+    [Fact]
     public void Resolve_ConfigurationOverridesDefault ()
     {
         CliSettings settings = CliSettingsResolver.Resolve (
@@ -62,10 +60,10 @@ public sealed class CliSettingsResolverTests
             BuildConfiguration (("DataDirectory", "from-config")),
             outputRedirected: false);
 
-        Assert.AreEqual ("from-config", settings.DataDirectory);
+        Assert.Equal ("from-config", settings.DataDirectory);
     }
 
-    [TestMethod]
+    [Fact]
     public void Resolve_DefaultUsedWhenNothingConfigured ()
     {
         CliSettings settings = CliSettingsResolver.Resolve (
@@ -76,7 +74,57 @@ public sealed class CliSettingsResolverTests
         Assert.Contains ("AnyaAssistant", settings.DataDirectory);
     }
 
-    [TestMethod]
+    [Fact]
+    public void Resolve_AnyaDataEnvironmentIsUsedWhenNothingConfigured ()
+    {
+        string? previousData = Environment.GetEnvironmentVariable ("ANYA_DATA");
+        string? previousStudio = Environment.GetEnvironmentVariable ("ANYA_STUDIO_DATA");
+
+        try
+        {
+            Environment.SetEnvironmentVariable ("ANYA_DATA", "from-anya-data");
+            Environment.SetEnvironmentVariable ("ANYA_STUDIO_DATA", "from-studio-data");
+
+            CliSettings settings = CliSettingsResolver.Resolve (
+                new CliOptions (),
+                BuildConfiguration (),
+                outputRedirected: false);
+
+            Assert.Equal ("from-anya-data", settings.DataDirectory);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable ("ANYA_DATA", previousData);
+            Environment.SetEnvironmentVariable ("ANYA_STUDIO_DATA", previousStudio);
+        }
+    }
+
+    [Fact]
+    public void Resolve_AnyaStudioDataEnvironmentIsLegacyAlias ()
+    {
+        string? previousData = Environment.GetEnvironmentVariable ("ANYA_DATA");
+        string? previousStudio = Environment.GetEnvironmentVariable ("ANYA_STUDIO_DATA");
+
+        try
+        {
+            Environment.SetEnvironmentVariable ("ANYA_DATA", null);
+            Environment.SetEnvironmentVariable ("ANYA_STUDIO_DATA", "from-studio-data");
+
+            CliSettings settings = CliSettingsResolver.Resolve (
+                new CliOptions (),
+                BuildConfiguration (),
+                outputRedirected: false);
+
+            Assert.Equal ("from-studio-data", settings.DataDirectory);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable ("ANYA_DATA", previousData);
+            Environment.SetEnvironmentVariable ("ANYA_STUDIO_DATA", previousStudio);
+        }
+    }
+
+    [Fact]
     public void Resolve_LogLevelArgumentOverridesConfiguration ()
     {
         CliOptions options = new () { RequestedLogLevel = "warn" };
@@ -86,15 +134,19 @@ public sealed class CliSettingsResolverTests
             BuildConfiguration (("LogLevel", "error")),
             outputRedirected: false);
 
-        Assert.AreEqual (LogLevel.Warning, settings.LogLevel);
+        Assert.Equal (LogLevel.Warning, settings.LogLevel);
     }
 
-    [TestMethod]
-    [DataRow ("trace", LogLevel.Trace)]
-    [DataRow ("debug", LogLevel.Debug)]
-    [DataRow ("info", LogLevel.Information)]
-    [DataRow ("warn", LogLevel.Warning)]
-    [DataRow ("error", LogLevel.Error)]
+    [Theory]
+    [InlineData ("trace", LogLevel.Trace)]
+    [InlineData ("debug", LogLevel.Debug)]
+    [InlineData ("info", LogLevel.Information)]
+    [InlineData ("information", LogLevel.Information)]
+    [InlineData ("warn", LogLevel.Warning)]
+    [InlineData ("warning", LogLevel.Warning)]
+    [InlineData ("error", LogLevel.Error)]
+    [InlineData ("critical", LogLevel.Critical)]
+    [InlineData ("none", LogLevel.None)]
     public void Resolve_LogLevelNamesAreMapped (string value, LogLevel expected)
     {
         CliSettings settings = CliSettingsResolver.Resolve (
@@ -102,10 +154,10 @@ public sealed class CliSettingsResolverTests
             BuildConfiguration (("LogLevel", value)),
             outputRedirected: false);
 
-        Assert.AreEqual (expected, settings.LogLevel);
+        Assert.Equal (expected, settings.LogLevel);
     }
 
-    [TestMethod]
+    [Fact]
     public void Resolve_RedirectedOutputDisablesColor ()
     {
         CliSettings settings = CliSettingsResolver.Resolve (
@@ -113,10 +165,10 @@ public sealed class CliSettingsResolverTests
             BuildConfiguration (),
             outputRedirected: true);
 
-        Assert.IsFalse (settings.UseColor);
+        Assert.False (settings.UseColor);
     }
 
-    [TestMethod]
+    [Fact]
     public void Resolve_NoColorOptionDisablesColor ()
     {
         CliOptions options = new () { NoColor = true };
@@ -126,10 +178,10 @@ public sealed class CliSettingsResolverTests
             BuildConfiguration (),
             outputRedirected: false);
 
-        Assert.IsFalse (settings.UseColor);
+        Assert.False (settings.UseColor);
     }
 
-    [TestMethod]
+    [Fact]
     public void Resolve_NoColorEnvironmentDisablesColor ()
     {
         string? previous = Environment.GetEnvironmentVariable ("NO_COLOR");
@@ -143,7 +195,7 @@ public sealed class CliSettingsResolverTests
                 BuildConfiguration (),
                 outputRedirected: false);
 
-            Assert.IsFalse (settings.UseColor);
+            Assert.False (settings.UseColor);
         }
         finally
         {
@@ -151,7 +203,7 @@ public sealed class CliSettingsResolverTests
         }
     }
 
-    [TestMethod]
+    [Fact]
     public void Resolve_ColorEnabledByDefault ()
     {
         string? previous = Environment.GetEnvironmentVariable ("NO_COLOR");
@@ -165,7 +217,7 @@ public sealed class CliSettingsResolverTests
                 BuildConfiguration (),
                 outputRedirected: false);
 
-            Assert.IsTrue (settings.UseColor);
+            Assert.True (settings.UseColor);
         }
         finally
         {
@@ -173,7 +225,7 @@ public sealed class CliSettingsResolverTests
         }
     }
 
-    [TestMethod]
+    [Fact]
     public void Resolve_ConfigurationJsonEnablesJson ()
     {
         CliSettings settings = CliSettingsResolver.Resolve (
@@ -181,17 +233,20 @@ public sealed class CliSettingsResolverTests
             BuildConfiguration (("Json", "true")),
             outputRedirected: false);
 
-        Assert.IsTrue (settings.Json);
+        Assert.True (settings.Json);
     }
 
-    [TestMethod]
+    [Fact]
     public void Resolve_InvalidConfiguredLogLevelThrows ()
     {
         InvalidOperationException exception = Assert.Throws<InvalidOperationException> (
-            () => CliSettingsResolver.Resolve (
-                new CliOptions (),
-                BuildConfiguration (("LogLevel", "verbose")),
-                outputRedirected: false));
+            () =>
+            {
+                CliSettingsResolver.Resolve (
+                    new CliOptions (),
+                    BuildConfiguration (("LogLevel", "verbose")),
+                    outputRedirected: false);
+            });
 
         Assert.Contains ("verbose", exception.Message);
     }

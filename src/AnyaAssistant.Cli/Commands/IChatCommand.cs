@@ -9,7 +9,8 @@ namespace AnyaAssistant.Cli.Commands;
 /// <param name="Commands">Все зарегистрированные команды чата.</param>
 internal sealed record ChatCommandContext (
     IChatCommandHost Host,
-    IReadOnlyList<IChatCommand> Commands);
+    IReadOnlyList<IChatCommand> Commands,
+    string Arguments = "");
 
 /// <summary>
 /// Команда чата, которая вводится в поле ввода с префиксом <c>/</c>.
@@ -21,6 +22,12 @@ internal interface IChatCommand
 
     /// <summary>Короткое описание для подсказки в выпадающем меню и справки.</summary>
     string Description { get; }
+
+    /// <summary>
+    /// Команда обрабатывается ChatSession через backend, а не локально в CLI.
+    /// Нужна для подсказок и /help без перехвата подтверждений и потока ввода.
+    /// </summary>
+    bool HandledByBackend => false;
 
     /// <summary>
     /// Выполняет команду.

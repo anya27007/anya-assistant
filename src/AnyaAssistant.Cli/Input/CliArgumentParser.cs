@@ -22,6 +22,8 @@ internal sealed class CliArgumentParser
     /// </summary>
     /// <param name="args">Аргументы без имени исполняемого файла.</param>
     /// <returns>Результат разбора и распознанные глобальные опции.</returns>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static",
+        Justification = "Экземплярный API парсера, используется хостами через DI.")]
     public CliParseResult Parse (IReadOnlyList<string> args)
     {
         CliOptions options = new ();
@@ -149,14 +151,14 @@ internal sealed class CliArgumentParser
             return Fail ("Первый аргумент пустой.", options);
         }
 
-        IReadOnlyList<string> rest = positional.Count > 1
+        string[] rest = positional.Count > 1
             ? positional.Skip (1).ToArray ()
             : EmptyArguments;
 
         switch (first)
         {
             case "chat":
-                if (rest.Count > 0)
+                if (rest.Length > 0)
                 {
                     return Fail ("Команда chat не принимает аргументов.", options);
                 }
@@ -167,7 +169,7 @@ internal sealed class CliArgumentParser
                     options);
 
             case "help":
-                if (rest.Count > 0)
+                if (rest.Length > 0)
                 {
                     return Fail ("Команда help не принимает аргументов.", options);
                 }
@@ -178,7 +180,7 @@ internal sealed class CliArgumentParser
                     options);
 
             case "version":
-                if (rest.Count > 0)
+                if (rest.Length > 0)
                 {
                     return Fail ("Команда version не принимает аргументов.", options);
                 }

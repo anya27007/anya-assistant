@@ -1,4 +1,5 @@
-using AnyaAssistant.Studio;
+using System.Runtime.InteropServices;
+using AnyaAssistant.Runtime;
 using AnyaAssistant.UiBridge;
 using Photino.NET;
 
@@ -6,8 +7,24 @@ namespace AnyaAssistant.Desktop;
 
 internal static class Program
 {
+    private const uint MbIconError = 0x00000010;
+    private const uint MbTopMost = 0x00040000;
+
     [STAThread]
     private static int Main(string[] args)
+    {
+        try
+        {
+            return Run(args);
+        }
+        catch (Exception error)
+        {
+            ReportStartupFailure(error);
+            return 1;
+        }
+    }
+
+    private static int Run(string[] args)
     {
         using var session = new StudioSession();
         var assets = new EmbeddedUi();
@@ -30,4 +47,39 @@ internal static class Program
         window.WaitForClose();
         return check && !ready ? 1 : 0;
     }
+
+    /// <summary>
+    /// WinExe не должен завершаться молча: пишем журнал в общий каталог данных
+    /// и показываем простое окно с путём к нему. Ошибки самого отчёта не важнее запуска.
+    /// </summary>
+    private static void ReportStartupFailure(Exception error)
+    {
+        var logPath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "AnyaAssistant", "desktop-error.log");
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(logPath)!);
+            File.AppendAllText(logPath,
+                $"{DateTimeOffset.Now:O}{Environment.NewLine}{error}{Environment.NewLine}{Environment.NewLine}");
+        }
+        catch (Exception)
+        {
+            // Каталог или файл журнала недоступен — всё равно покажем окно.
+        }
+        try
+        {
+            _ = MessageBoxW(IntPtr.Zero,
+                "Не удалось запустить Аню." + Environment.NewLine + Environment.NewLine
+                + "Подробности в журнале:" + Environment.NewLine + logPath,
+                "Аня · Ошибка запуска", MbIconError | MbTopMost);
+        }
+        catch (Exception)
+        {
+            // Даже окно может быть недоступно (например, нет интерактивной сессии).
+        }
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern int MessageBoxW(IntPtr window, string text, string caption, uint type);
 }

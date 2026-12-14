@@ -1,20 +1,20 @@
 ﻿using AnyaAssistant.Abstractions.Enums;
 using AnyaAssistant.Abstractions.Models;
 using AnyaAssistant.Application.Permissions;
+using Xunit;
 
 namespace AnyaAssistant.Application.Tests;
 
-[TestClass]
 public sealed class PermissionServiceTests
 {
     private readonly PermissionService _permissionService =
         new(new RiskClassifier());
 
-    [TestMethod]
-    [DataRow(RiskLevel.Safe, PermissionDecision.Allow)]
-    [DataRow(RiskLevel.Moderate, PermissionDecision.Allow)]
-    [DataRow(RiskLevel.Dangerous, PermissionDecision.RequireConfirmation)]
-    [DataRow(RiskLevel.Critical, PermissionDecision.RequireExplicitConfirmation)]
+    [Theory]
+    [InlineData(RiskLevel.Safe, PermissionDecision.Allow)]
+    [InlineData(RiskLevel.Moderate, PermissionDecision.Allow)]
+    [InlineData(RiskLevel.Dangerous, PermissionDecision.RequireConfirmation)]
+    [InlineData(RiskLevel.Critical, PermissionDecision.RequireExplicitConfirmation)]
     public void CheckPermission_ReturnsExpectedDecision(
         RiskLevel riskLevel,
         PermissionDecision expectedDecision)
@@ -27,11 +27,11 @@ public sealed class PermissionServiceTests
 
         var result = _permissionService.CheckPermission(request);
 
-        Assert.AreEqual(expectedDecision, result.Decision);
-        Assert.IsFalse(string.IsNullOrWhiteSpace(result.Reason));
+        Assert.Equal(expectedDecision, result.Decision);
+        Assert.False(string.IsNullOrWhiteSpace(result.Reason));
     }
 
-    [TestMethod]
+    [Fact]
     public void CheckPermission_EmptyToolName_ReturnsDeny()
     {
         var request = new PermissionRequest
@@ -42,13 +42,13 @@ public sealed class PermissionServiceTests
 
         var result = _permissionService.CheckPermission(request);
 
-        Assert.AreEqual(PermissionDecision.Deny, result.Decision);
+        Assert.Equal(PermissionDecision.Deny, result.Decision);
     }
 
-    [TestMethod]
+    [Fact]
     public void CheckPermission_NullRequest_ThrowsArgumentNullException()
     {
-        Assert.ThrowsExactly<ArgumentNullException>(
+        Assert.Throws<ArgumentNullException>(
             () => _permissionService.CheckPermission(null!));
     }
 }

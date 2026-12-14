@@ -17,8 +17,6 @@ using AnyaAssistant.Plugins.Web.Tools;
 using AnyaAssistant.UiBridge;
 
 namespace AnyaAssistant.Cli.Tests;
-
-[TestClass]
 public sealed class IntegrationTests : IDisposable
 {
     private readonly DirectoryInfo _temp = Directory.CreateTempSubdirectory();
@@ -30,9 +28,9 @@ public sealed class IntegrationTests : IDisposable
             => Task.FromResult(reply());
     }
 
-    [TestMethod]
-    [DataRow(true)]
-    [DataRow(false)]
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
     public async Task ModelsRetryAndParseFencedJson(bool cloud)
     {
         var count = 0;
@@ -45,23 +43,23 @@ public sealed class IntegrationTests : IDisposable
         IBrain brain = cloud ? new CloudOpenAiCompatibleBrain(client, new Uri("https://example.org/"), "test", "test")
             : new LocalOllamaBrain(client, "test");
         var response = await brain.ProcessAsync(new BrainRequest { Message = "тест" });
-        Assert.AreEqual("готово", response.Text);
-        Assert.AreEqual(2, count);
+        Assert.Equal ("готово", response.Text);
+        Assert.Equal (2, count);
     }
 
-    [TestMethod]
-    [DataRow("192.88.99.1")]
-    [DataRow("[2001::1]")]
-    [DataRow("[2002::1]")]
-    [DataRow("[64:ff9b::1]")]
+    [Theory]
+    [InlineData("192.88.99.1")]
+    [InlineData("[2001::1]")]
+    [InlineData("[2002::1]")]
+    [InlineData("[64:ff9b::1]")]
     public async Task ReservedAddressesAreRejectedBeforeTransport(string address)
     {
-        using var client = new HttpClient(new Handler(() => throw new AssertFailedException()));
+        using var client = new HttpClient(new Handler(() => throw new InvalidOperationException()));
         await Assert.ThrowsAsync<ArgumentException>(() =>
             new WebFetchTool(client).ExecuteAsync(JsonSerializer.Serialize(new { url = $"https://{address}/" })));
     }
 
-    [TestMethod]
+    [Fact]
     public async Task HtmlIsDecodedAndCleaned()
     {
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
@@ -71,10 +69,10 @@ public sealed class IntegrationTests : IDisposable
                 Encoding.GetEncoding(1251), "text/html")
         }));
         var text = await new WebFetchTool(client).ExecuteAsync("""{"url":"https://1.1.1.1/"}""");
-        Assert.AreEqual("Привет мир", text);
+        Assert.Equal ("Привет мир", text);
     }
 
-    [TestMethod]
+    [Fact]
     public async Task LargeSearchResponseIsRejected()
     {
         using var client = new HttpClient(new Handler(() => new HttpResponseMessage
@@ -85,7 +83,7 @@ public sealed class IntegrationTests : IDisposable
         await Assert.ThrowsAsync<HttpRequestException>(() => provider.SearchAsync("test", 1));
     }
 
-    [TestMethod]
+    [Fact]
     public async Task RecursiveToolsSkipLinkedDirectories()
     {
         var root = _temp.CreateSubdirectory("workspace").FullName;
@@ -97,7 +95,7 @@ public sealed class IntegrationTests : IDisposable
             using var process = Process.Start(new ProcessStartInfo("cmd.exe", "/d /c mklink /J workspace\\junction other")
                 { WorkingDirectory = _temp.FullName, CreateNoWindow = true })!;
             await process.WaitForExitAsync();
-            Assert.AreEqual(0, process.ExitCode);
+            Assert.Equal (0, process.ExitCode);
         }
         else Directory.CreateSymbolicLink(link, other);
         try
@@ -116,7 +114,7 @@ public sealed class IntegrationTests : IDisposable
         public override DateTimeOffset GetUtcNow() => Now;
     }
 
-    [TestMethod]
+    [Fact]
     public async Task ExpiredWriteIsNotExecuted()
     {
         var clock = new Clock();
@@ -126,14 +124,14 @@ public sealed class IntegrationTests : IDisposable
         var pending = await agent.ExecuteToolAsync("code.write_file", """{"path":"test.txt","content":"test"}""", null);
         clock.Now = clock.Now.AddMinutes(6);
         var result = await agent.ConfirmAsync(pending.ConfirmationId!.Value, true);
-        Assert.AreEqual(ToolCallStatus.NotFound, result.Status);
-        Assert.IsFalse(File.Exists(Path.Combine(_temp.FullName, "test.txt")));
+        Assert.Equal (ToolCallStatus.NotFound, result.Status);
+        Assert.False (File.Exists(Path.Combine(_temp.FullName, "test.txt")));
     }
 
-    [TestMethod]
+    [Fact]
     public async Task BridgeRejectsUnknownTypesAndAnswersTime()
     {
-        using var session = new AnyaAssistant.Studio.StudioSession(_temp.FullName);
+        using var session = new AnyaAssistant.Runtime.StudioSession(_temp.FullName);
         var messages = new List<string>();
         using var bridge = new ChatBridge(session, messages.Add, "test");
         await bridge.ReceiveAsync("""{"channel":"test","id":1,"type":"unknown","text":"время"}""");
@@ -142,7 +140,7 @@ public sealed class IntegrationTests : IDisposable
         Assert.Contains("Местное время", response.RootElement.GetProperty("data").GetProperty("text").GetString()!);
     }
 
-    [TestMethod]
+    [Fact]
     public async Task CliLoadsRelativeConfigAndPersistsOnlySelectedSession()
     {
         File.WriteAllText(Path.Combine(_temp.FullName, "test.json"), """{"Session":{"Name":"first"}}""");
@@ -161,10 +159,10 @@ public sealed class IntegrationTests : IDisposable
         var output = child.StandardOutput.ReadToEndAsync();
         var error = child.StandardError.ReadToEndAsync();
         await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
-        Assert.AreEqual(0, child.ExitCode, await error);
+        Assert.True (child.ExitCode == 0, await error);
         using var json = JsonDocument.Parse(await output);
-        Assert.IsTrue(json.RootElement.GetProperty("ok").GetBoolean());
-        Assert.AreEqual("время", new ConversationStore(_temp.FullName, "first").Recent().Single().Question);
-        Assert.IsEmpty(new ConversationStore(_temp.FullName, "second").Recent());
+        Assert.True (json.RootElement.GetProperty("ok").GetBoolean());
+        Assert.Equal ("время", new ConversationStore(_temp.FullName, "first").Recent().Single().Question);
+        Assert.Empty (new ConversationStore(_temp.FullName, "second").Recent());
     }
 }

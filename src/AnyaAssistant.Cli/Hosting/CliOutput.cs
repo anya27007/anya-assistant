@@ -37,7 +37,7 @@ internal static class CliOutput
             return;
         }
 
-        Console.Error.WriteLine (error);
+        Console.Error.WriteLine (TerminalText.Sanitize (error));
         Console.Error.WriteLine ("См. --help.");
     }
 
@@ -61,7 +61,7 @@ internal static class CliOutput
             return;
         }
 
-        Console.Error.WriteLine (error);
+        Console.Error.WriteLine (TerminalText.Sanitize (error));
     }
 
     /// <summary>

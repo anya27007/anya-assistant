@@ -20,7 +20,7 @@ public sealed class CommandOnlyBrain(IApplicationCatalog? catalog = null, IBrain
 
         // Агент прерывает пакет на первом подтверждении. Продолжаем только после успеха.
         var completed = request.ToolResults.Count(r => r.ToolName != ToolNames.FindSite);
-        if (request.ToolResults.LastOrDefault() is { ToolName: ToolNames.FindSite, Status: "Executed" } found)
+        if (request.ToolResults.Count > 0 && request.ToolResults[^1] is { ToolName: ToolNames.FindSite, Status: "Executed" } found)
             return Task.FromResult(new BrainResponse
             {
                 Text = "Проверьте найденный адрес.",

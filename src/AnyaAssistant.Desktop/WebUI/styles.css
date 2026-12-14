@@ -2,7 +2,7 @@
 :root{color-scheme:dark;--pink:#ff94bc;--ink:#0c0b0e;--line:#ffffff16;--soft:#ada8b1}
 body{margin:0;background:var(--ink);color:#f6f2f5;font:16px/1.5 "Segoe UI",sans-serif;overflow:hidden}
 [hidden],.defs{display:none!important}
-button,input,textarea{font:inherit;color:inherit}
+button,input,textarea,select{font:inherit;color:inherit}
 button{border:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:11px;background:none;padding:10px;border-radius:12px;transition:color .16s,background .16s,transform .16s}
 button:hover{background:#ffffff0c;color:white}button:active{transform:scale(.96)}button:disabled{opacity:.37;cursor:default}
 button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--pink);outline-offset:4px}
@@ -12,6 +12,8 @@ header{height:76px;padding:0 3vw;color:var(--soft);border-bottom:1px solid #ffff
 header div{gap:18px}header strong{font-weight:600;letter-spacing:-1px;color:#fff;font-size:26px}
 #title{position:absolute;left:50%;transform:translateX(-50%);max-width:33vw;display:block;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;font-weight:500;font-size:14px}
 #status,footer{font-size:13px}
+#mode{font:inherit;font-size:12px;color:var(--soft);background:#242227;border:1px solid var(--line);border-radius:10px;padding:6px 8px;cursor:pointer}
+#mode:focus-visible{outline:2px solid var(--pink);outline-offset:4px}
 #status:before{content:"";display:inline-block;width:7px;height:7px;margin:0 9px 2px 0;border-radius:50%;background:#aaa3aa}
 #status.ready:before{background:var(--pink);box-shadow:0 0 13px #ff75a9}
 main{height:calc(100dvh - 76px);display:grid;grid-template-rows:1fr auto auto auto;position:relative}
@@ -45,9 +47,32 @@ h2{margin:0;font-weight:500;font-size:22px}
 #log{flex:1;overflow:auto;min-height:0;scrollbar-width:thin}
 article{white-space:pre-wrap;overflow-wrap:anywhere;margin:16px 0;line-height:1.65}
 article.mine{background:#30232b;padding:10px 16px;border-radius:18px 18px 3px;width:fit-content;margin-left:auto}
-article strong{display:block;color:var(--pink);margin-bottom:5px}
+article > strong{display:block;color:var(--pink);margin-bottom:5px}
 article button,article small{color:var(--soft);font-size:13px;padding:4px 0}
 article small{display:block}
+.md{white-space:normal}
+.md p{margin:0 0 10px}
+.md p:last-child{margin-bottom:0}
+.md h1,.md h2,.md h3,.md h4,.md h5,.md h6{color:var(--pink);line-height:1.3;margin:14px 0 8px;font-weight:600}
+.md h1{font-size:1.45em}.md h2{font-size:1.3em}.md h3{font-size:1.15em}.md h4,.md h5,.md h6{font-size:1em}
+.md h1:first-child,.md h2:first-child,.md h3:first-child{margin-top:0}
+.md ul,.md ol{margin:0 0 10px;padding-left:1.4em}
+.md li{margin:4px 0}
+.md code{font-family:Consolas,"Cascadia Mono",monospace;font-size:.92em;background:#ffffff12;border:1px solid var(--line);border-radius:6px;padding:1px 5px}
+.md pre{margin:10px 0;padding:12px 14px;background:#0a090c;border:1px solid var(--line);border-radius:12px;overflow:auto;line-height:1.5}
+.md pre code{background:none;border:0;border-radius:0;padding:0;font-size:.9em;white-space:pre}
+.md blockquote{margin:10px 0;padding:4px 0 4px 14px;border-left:3px solid var(--pink);color:var(--soft)}
+.md hr{border:0;border-top:1px solid var(--line);margin:14px 0}
+.md a{color:var(--pink);text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+.md strong{font-weight:600}
+.md del{opacity:.65}
+.md-table-wrap{overflow-x:auto;margin:10px 0;border:1px solid var(--line);border-radius:12px}
+.md table{border-collapse:collapse;width:100%;font-size:.94em}
+.md th,.md td{border-bottom:1px solid var(--line);border-right:1px solid var(--line);padding:7px 11px;text-align:left;vertical-align:top}
+.md th:last-child,.md td:last-child{border-right:0}
+.md tbody tr:last-child td{border-bottom:0}
+.md th{background:#ffffff0d;color:var(--pink);font-weight:600}
+.md tbody tr:nth-child(even) td{background:#ffffff05}
 #compose{border:1px solid #ffffff26;border-radius:19px;padding:8px;background:#222126;gap:10px}
 textarea,input{color:inherit;background:#242227;resize:none;border:0;width:100%;padding:10px;border-radius:10px}
 #compose textarea{background:none;outline:none}

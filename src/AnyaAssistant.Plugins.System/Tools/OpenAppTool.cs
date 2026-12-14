@@ -37,6 +37,15 @@ public sealed class OpenAppTool : SystemToolBase, IPreparedConfirmation
     public PreparedConfirmationAction PrepareAction(string arguments)
     {
         var app = Resolve(arguments);
+        var aumid = ApplicationLaunchTargets.GetAumid(app.Path);
+
+        return aumid is not null
+            ? PrepareStoreAction(app, aumid)
+            : PrepareFileAction(app);
+    }
+
+    private PreparedConfirmationAction PrepareFileAction(InstalledApplication app)
+    {
         var fullPath = Path.GetFullPath(app.Path);
         var file = new FileInfo(fullPath);
         if (!file.Exists)
@@ -66,6 +75,33 @@ public sealed class OpenAppTool : SystemToolBase, IPreparedConfirmation
 
                 _launcher.Launch(fullPath);
                 return Task.FromResult(Serialize(new { opened = true, application = appName, path = fullPath }));
+            });
+    }
+
+    private PreparedConfirmationAction PrepareStoreAction(InstalledApplication app, string aumid)
+    {
+        var target = ApplicationLaunchTargets.CreateAppsFolderTarget(aumid);
+        var appName = app.Name;
+
+        if (target is null)
+            throw new ArgumentException("Запись приложения не подходит для запуска.", nameof(app));
+
+        return new PreparedConfirmationAction(
+            $"Открыть приложение «{appName}»?\nПакет (AUMID): {aumid}",
+            cancellationToken =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                // AUMID — не файл: вместо хэша проверяем только корректность цели запуска.
+                if (!ApplicationLaunchTargets.IsAppsFolderTarget(target))
+                {
+                    throw new InvalidOperationException(
+                        "Цель запуска приложения Магазина изменилась. " +
+                        "Повторите поиск и подтвердите запуск заново.");
+                }
+
+                _launcher.Launch(target);
+                return Task.FromResult(Serialize(new { opened = true, application = appName, package = aumid }));
             });
     }
 
@@ -100,6 +136,10 @@ public sealed class OpenAppTool : SystemToolBase, IPreparedConfirmation
 
         var app = SelectMatch(query.Trim(), matches);
 
+        // Приложение Магазина запускается по AUMID, а не по файлу.
+        if (ApplicationLaunchTargets.IsAppsFolderTarget(app.Path))
+            return app;
+
         if (string.IsNullOrWhiteSpace(app.Path) ||
             !Path.IsPathFullyQualified(app.Path) ||
             !AllowedExtensions.Contains(Path.GetExtension(app.Path), StringComparer.OrdinalIgnoreCase))
@@ -113,7 +153,13 @@ public sealed class OpenAppTool : SystemToolBase, IPreparedConfirmation
         if (matches.Count == 1)
             return matches[0];
 
-        // Точное совпадение по имени выбирается без вопросов.
+        // Каталог ставит точное совпадение первым (с учётом псевдонимов и нормализации).
+        // Если такое совпадение единственное — берём его без уточнения.
+        if (matches[0].MatchKind == MatchKind.Exact
+            && matches.Count(m => m.MatchKind == MatchKind.Exact) == 1)
+            return matches[0];
+
+        // Запасной вариант: точное совпадение по отображаемому имени.
         var exact = matches.Where(m => string.Equals(m.Name, query, StringComparison.OrdinalIgnoreCase)).ToArray();
         if (exact.Length == 1)
             return exact[0];

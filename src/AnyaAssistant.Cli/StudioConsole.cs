@@ -1,5 +1,9 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 using System.Text;
-using AnyaAssistant.Studio;
+
+using AnyaAssistant.Cli.Hosting;
+using AnyaAssistant.Runtime;
 
 internal static class StudioConsole
 {
@@ -14,7 +18,7 @@ internal static class StudioConsole
         void Print(string text, ConsoleColor color)
         {
             Color(color == ConsoleColor.DarkGray ? gray : pink);
-            Console.WriteLine(text);
+            Console.WriteLine(TerminalText.Sanitize(text));
             Color(reset);
         }
         Print("  ◖●◗   А Н Я    ───    ГОЛОСОВАЯ СТУДИЯ", ConsoleColor.Magenta);
@@ -22,14 +26,14 @@ internal static class StudioConsole
         Print($"  {session.Workspace}", ConsoleColor.DarkGray);
         Task<bool> Confirm(string prompt)
         {
-            Print(prompt.Replace("\u001b", "") + "\nПодтвердите действие [да/нет]", ConsoleColor.Yellow);
+            Print(prompt + "\nПодтвердите действие [да/нет]", ConsoleColor.Yellow);
             return Task.FromResult(!Console.IsInputRedirected && Console.ReadLine()?.Trim().ToLowerInvariant() is "да" or "y");
         }
         Print("  Голосовой режим доступен в окне Photino.", ConsoleColor.DarkGray);
         while (true)
         {
             Color(gray);
-            Console.Write($"\n  {session.User.Chat.Replace("\u001b", "")}");
+            Console.Write($"\n  {TerminalText.Sanitize(session.User.Chat)}");
             Color(pink);
             Console.Write("  › ");
             Color(reset);
@@ -46,12 +50,15 @@ internal static class StudioConsole
                 var result = await session.Ask(line, Confirm, cancel.Token, chunk =>
                 {
                     if (!streamed) { Color(pink); Console.Write("  Аня  "); Color(reset); streamed = true; }
-                    Console.Write(chunk.Replace("\u001b", ""));
+                    Console.Write(TerminalText.Sanitize(chunk));
                     return Task.CompletedTask;
                 });
                 if (streamed) { Console.WriteLine(); continue; }
                 foreach (var action in result.Actions) Print("  ↳ " + action, ConsoleColor.DarkGray);
-                Print("  Аня  " + result.Text.Replace("\u001b", ""), ConsoleColor.Magenta);
+                Color(pink);
+                Console.Write("  Аня  ");
+                Color(reset);
+                Console.WriteLine(TerminalMarkdown.Render(result.Text, !Console.IsOutputRedirected));
             }
             catch (Exception e) { Print(SessionErrors.Error(e), ConsoleColor.Yellow); }
             finally { Console.CancelKeyPress -= onCancel; }

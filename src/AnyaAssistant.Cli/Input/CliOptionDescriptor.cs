@@ -36,7 +36,11 @@ internal static class CliOptionCatalog
     public const string EndOfOptionsDescription =
         "конец опций; остаток передаётся команде как есть";
 
-    private static readonly string[] LogLevels = ["trace", "debug", "info", "warn", "error"];
+    private static readonly string[] LogLevels =
+    [
+        "trace", "debug", "info", "information", "warn", "warning",
+        "error", "critical", "none"
+    ];
 
     /// <summary>Все глобальные опции в порядке вывода в справке.</summary>
     public static IReadOnlyList<CliOptionDescriptor> All { get; } =
@@ -46,7 +50,7 @@ internal static class CliOptionCatalog
         new ("--config", [], SetConfig, "путь к файлу конфигурации", true),
         new ("--no-config", [], SetNoConfig, "не читать appsettings.json", false),
         new ("--data-dir", [], SetDataDirectory, "каталог данных", true),
-        new ("--log-level", [], SetLogLevel, "уровень логирования (trace|debug|info|warn|error)", true),
+        new ("--log-level", [], SetLogLevel, "уровень логирования (trace|debug|info|warn|error|critical|none)", true),
         new ("--verbose", ["-v"], SetVerbose, "подробное логирование (debug)", false),
         new ("--quiet", ["-q"], SetQuiet, "только ошибки (error)", false),
         new ("--non-interactive", [], SetNonInteractive, "запретить интерактивный режим", false),
@@ -121,7 +125,7 @@ internal static class CliOptionCatalog
         if (Array.IndexOf (LogLevels, normalized) < 0)
         {
             return $"Недопустимый уровень логирования: {value ?? "(пусто)"}. "
-                + "Допустимо: trace, debug, info, warn, error.";
+                + "Допустимо: trace, debug, info, information, warn, warning, error, critical, none.";
         }
 
         options.RequestedLogLevel = normalized;

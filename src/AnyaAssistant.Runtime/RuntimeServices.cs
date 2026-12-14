@@ -2,14 +2,16 @@
 
 using AnyaAssistant.Abstractions.Interfaces;
 using AnyaAssistant.Application.Agent;
+using AnyaAssistant.Application.Chat;
 using AnyaAssistant.Application.Permissions;
 using AnyaAssistant.Application.Plugins;
 using AnyaAssistant.Application.Tools;
 using AnyaAssistant.Application.Workspaces;
-using AnyaAssistant.Brains.Cloud;
-using AnyaAssistant.Brains.CommandOnly;
-using AnyaAssistant.Brains.Local;
 using AnyaAssistant.Platform.Applications;
+using AnyaAssistant.Platform.Files;
+using AnyaAssistant.Platform.Process;
+using AnyaAssistant.Platform.Terminal;
+using AnyaAssistant.Plugins.Code.Git;
 using AnyaAssistant.Plugins.Code.Tools;
 using AnyaAssistant.Plugins.System.Tools;
 using AnyaAssistant.Plugins.Web.Tools;
@@ -18,21 +20,28 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace AnyaAssistant.Studio;
+namespace AnyaAssistant.Runtime;
 
 public static class RuntimeServices
 {
     public static void Add (
         ServiceCollection services,
-        IConfiguration configuration, string workspaceRoot, ReviewedWriter? writer = null)
+        IConfiguration configuration, string workspaceRoot, ReviewedWriter? writer = null,
+        IApplicationCatalog? catalog = null, string? dataDirectory = null, bool? saveHistory = null)
     {
-        services.AddSingleton (_ => new HttpClient (new HttpClientHandler { AllowAutoRedirect = false })
+        string resolvedDirectory = ChatSession.ResolveDataDirectory(dataDirectory);
+        ReviewedWriter effectiveWriter = writer ?? new ReviewedWriter(workspaceRoot);
+        services.AddSingleton (_ => new HttpClient (new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
         {
             Timeout = TimeSpan.FromMinutes(4)
         });
 
-        services.AddSingleton<IApplicationCatalog> (_ => ApplicationCatalog.CreateForWindows ());
+        services.AddSingleton<IApplicationCatalog> (_ => catalog ?? ApplicationCatalog.CreateForWindows ());
         services.AddSingleton<IApplicationLauncher, ProcessApplicationLauncher> ();
+        services.AddSingleton<IProcessRunner, ProcessRunner> ();
+        services.AddSingleton<ITerminalService> (p => new PlatformTerminal (p.GetRequiredService<IProcessRunner> ()));
+        services.AddSingleton<IFileSystemService, PlatformFileSystem> ();
+        services.AddSingleton<IGitService> (p => new GitClient (workspaceRoot, p.GetRequiredService<IProcessRunner> ()));
 
         services.AddSingleton<ITool, GetDateTimeTool> ();
         services.AddSingleton<ITool, GetEnvironmentTool> ();
@@ -47,38 +56,44 @@ public static class RuntimeServices
         services.AddSingleton<ITool> (_ => new ListFilesTool (workspaceRoot));
         services.AddSingleton<ITool> (_ => new ReadFileTool (workspaceRoot));
         services.AddSingleton<ITool> (_ => new SearchFilesTool (workspaceRoot));
-        services.AddSingleton<ITool>(_ => writer is null ? new WriteFileTool(workspaceRoot) : writer);
+        services.AddSingleton(effectiveWriter);
+        services.AddSingleton<IUndoableWriter>(effectiveWriter);
+        services.AddSingleton<ITool>(effectiveWriter);
+        services.AddSingleton<ITool>(_ => new EditFileTool(workspaceRoot));
+        services.AddSingleton<ITool>(p => new DeleteFileTool(workspaceRoot, p.GetRequiredService<IFileSystemService>()));
+        services.AddSingleton<ITool>(p => new GitStatusTool(workspaceRoot, p.GetRequiredService<IGitService>()));
+        services.AddSingleton<ITool>(p => new GitLogTool(workspaceRoot, p.GetRequiredService<IGitService>()));
+        services.AddSingleton<ITool>(p => new GitDiffTool(workspaceRoot, p.GetRequiredService<IGitService>()));
+        services.AddSingleton<ITool>(p => new GitBranchTool(workspaceRoot, p.GetRequiredService<IGitService>()));
+        services.AddSingleton<ITool>(p => new GitCommitTool(workspaceRoot, p.GetRequiredService<IGitService>()));
+        services.AddSingleton<ITool>(p => new RunCommandTool(p.GetRequiredService<ITerminalService>(), workspaceRoot));
 
-        string? searchEndpoint = configuration["WebSearch:Endpoint"];
-        if (!string.IsNullOrWhiteSpace (searchEndpoint))
-        {
-            if (!Uri.TryCreate (searchEndpoint, UriKind.Absolute, out Uri? endpoint))
-            {
-                throw new InvalidOperationException (
-                    $"WebSearch:Endpoint должен быть абсолютным URI: {searchEndpoint}");
-            }
+        services.AddSingleton<SearchRuntime>(p => new SearchRuntime(
+            resolvedDirectory, configuration,
+            p.GetRequiredService<HttpClient>()));
+        services.AddSingleton<ISearchRuntime>(p => p.GetRequiredService<SearchRuntime>());
+        services.AddSingleton<IWebSearchProvider>(p => p.GetRequiredService<SearchRuntime>());
+        services.AddSingleton<ITool, WebSearchTool>();
+        services.AddSingleton<ITool>(p => new FindSiteTool(
+            p.GetRequiredService<IWebSearchProvider>(),
+            () => SearchProviders.DisplayName(p.GetRequiredService<ISearchRuntime>().Load().Provider)));
 
-            bool allowInsecureHttp = bool.TryParse (
-                configuration["WebSearch:AllowInsecureHttp"],
-                out bool allowed)
-                && allowed;
-
-            services.AddSingleton<IWebSearchProvider>(p =>
-                new SearXngSearchProvider(p.GetRequiredService<HttpClient>(), endpoint, allowInsecureHttp));
-            services.AddSingleton<ITool, WebSearchTool>();
-        }
-        else
-            services.AddSingleton<IWebSearchProvider, GoogleSiteProvider>();
-
-        services.AddSingleton<ITool>(p => new FindSiteTool(p.GetRequiredService<IWebSearchProvider>(),
-            string.IsNullOrWhiteSpace(searchEndpoint) ? "Google" : "SearXNG"));
-
-        services.AddSingleton<IBrain>(p => CreateBrain(p, configuration));
+        services.AddSingleton<ICloudRuntime>(p => new CloudRuntime(
+            resolvedDirectory, configuration,
+            p.GetRequiredService<ISecretStore>(), p.GetRequiredService<HttpClient>()));
+        services.AddSingleton(p => new ChatSettingsService(
+            p.GetRequiredService<ICloudRuntime>(), p.GetRequiredService<ISearchRuntime>()));
+        services.AddSingleton<IBrainRuntime>(p => new BrainRuntime(
+            configuration, p.GetRequiredService<IApplicationCatalog>(),
+            p.GetRequiredService<HttpClient>(), p.GetRequiredService<ICloudRuntime>()));
+        services.AddSingleton<IBrain>(p => p.GetRequiredService<IBrainRuntime>()
+            .CreateBrain(BrainModes.Normalize(configuration["Brain:Provider"])));
         services.AddSingleton<RiskClassifier> ();
         services.AddSingleton<IPermissionService, PermissionService> ();
         services.AddSingleton (_ => new PluginLoader (
             ResolvePluginsDirectory (configuration),
-            PluginsEnabled (configuration)));
+            PluginsEnabled (configuration),
+            configuration["Plugins:Trusted"]));
 
         services.AddSingleton (provider =>
         {
@@ -115,6 +130,38 @@ public static class RuntimeServices
         // До четырёх команд по два шага (поиск, открытие) и итоговый ответ.
         services.AddSingleton(new AgentOptions { MaxIterations = 9 });
         services.AddSingleton<AgentService> ();
+
+        services.AddSingleton(provider => CreateChatSession(
+            provider, configuration, workspaceRoot, effectiveWriter, dataDirectory, saveHistory));
+    }
+
+    private static ChatSession CreateChatSession(
+        IServiceProvider provider,
+        IConfiguration configuration,
+        string workspaceRoot,
+        ReviewedWriter writer,
+        string? dataDirectory,
+        bool? saveHistory)
+    {
+        string directory = ChatSession.ResolveDataDirectory(dataDirectory);
+        bool persist = saveHistory ?? ChatSession.ReadSaveHistory();
+        LegacyDataMigration.Migrate(directory, persist);
+        IBrain brain = provider.GetRequiredService<IBrain>();
+        ToolRegistry registry = provider.GetRequiredService<ToolRegistry>();
+        IPermissionService permissions = provider.GetRequiredService<IPermissionService>();
+        AgentOptions options = provider.GetRequiredService<AgentOptions>();
+        IBrainRuntime brains = provider.GetRequiredService<IBrainRuntime>();
+        string mode = BrainModes.Normalize(configuration["Brain:Provider"]);
+        ICloudRuntime cloud = provider.GetRequiredService<ICloudRuntime>();
+        string model = brains.ModelFor(mode);
+        HttpClient? local = mode == BrainModes.Local ? brains.CreateLocalChatClient() : null;
+
+        ISearchRuntime search = provider.GetRequiredService<ISearchRuntime>();
+        ChatSettingsService settings = provider.GetRequiredService<ChatSettingsService>();
+        return new ChatSession(
+            new FileChatSessionStorage(directory), brain, registry, permissions, options,
+            mode, model, workspaceRoot, persist, local, writer, configuration["Session:Name"],
+            cloud, search, brains, settings);
     }
 
     private static bool PluginsEnabled (IConfiguration configuration) =>
@@ -130,83 +177,4 @@ public static class RuntimeServices
             : Path.GetFullPath (configuredDirectory);
     }
 
-    private static IBrain CreateBrain (
-        IServiceProvider provider,
-        IConfiguration configuration, string? selected = null)
-    {
-        string mode = selected ?? configuration["Brain:Provider"]?.Trim () ?? string.Empty;
-
-        if (mode.Length == 0
-            || mode.Equals ("command-only", StringComparison.OrdinalIgnoreCase)
-            || mode.Equals ("commandonly", StringComparison.OrdinalIgnoreCase)
-            || mode.Equals ("command", StringComparison.OrdinalIgnoreCase))
-        {
-            var fallback = configuration["Brain:Fallback"]?.Trim().ToLowerInvariant();
-            IBrain? model = fallback switch
-            {
-                null or "" => null,
-                "local" or "cloud" => CreateBrain(provider, configuration, fallback),
-                _ => throw new InvalidOperationException("Brain:Fallback допускает local или cloud.")
-            };
-            return new CommandOnlyBrain(provider.GetRequiredService<IApplicationCatalog>(), model);
-        }
-
-        HttpClient httpClient = provider.GetRequiredService<HttpClient> ();
-
-        if (mode.Equals ("local", StringComparison.OrdinalIgnoreCase))
-        {
-            string model = RequireSetting (configuration, "Brain:Local:Model");
-            Uri? endpoint = ParseEndpoint (configuration["Brain:Local:Endpoint"], "Brain:Local:Endpoint");
-
-            return new LocalOllamaBrain (httpClient, model, endpoint);
-        }
-
-        if (mode.Equals ("cloud", StringComparison.OrdinalIgnoreCase))
-        {
-            string model = RequireSetting (configuration, "Brain:Cloud:Model");
-
-
-            Uri endpoint = ParseEndpoint (
-                configuration["Brain:Cloud:Endpoint"] ?? "https://api.openai.com/v1/chat/completions",
-                "Brain:Cloud:Endpoint")
-                ?? throw new InvalidOperationException ("Brain:Cloud:Endpoint не задан.");
-
-            if (endpoint.Scheme != Uri.UriSchemeHttps || !string.IsNullOrEmpty(endpoint.UserInfo))
-                throw new InvalidOperationException ("Для облачной модели нужен HTTPS.");
-            string apiKey = provider.GetRequiredService<ISecretStore> ().Read ("AnyaAssistant/" + endpoint.Authority)
-                ?? Environment.GetEnvironmentVariable ("ANYA_Brain__Cloud__ApiKey")
-                ?? throw new InvalidOperationException ("Добавьте ключ в диспетчер учётных данных Windows.");
-            return new CloudOpenAiCompatibleBrain (httpClient, endpoint, model, apiKey);
-        }
-
-        throw new InvalidOperationException (
-            $"Неизвестный режим мозга: {mode}. Допустимо: command-only, local, cloud.");
-    }
-
-    private static string RequireSetting (IConfiguration configuration, string key)
-    {
-        string? value = configuration[key];
-
-        if (string.IsNullOrWhiteSpace (value))
-        {
-            throw new InvalidOperationException ($"Не задана настройка {key}.");
-        }
-
-        return value.Trim ();
-    }
-
-    private static Uri? ParseEndpoint (string? value, string key)
-    {
-        if (string.IsNullOrWhiteSpace (value))
-        {
-            return null;
-        }
-
-        if (!Uri.TryCreate (value, UriKind.Absolute, out Uri? endpoint))
-        {
-            throw new InvalidOperationException ($"{key} должен быть абсолютным URI: {value}");
-        }
-
-        return endpoint;
-    }
 }

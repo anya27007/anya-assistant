@@ -1,13 +1,12 @@
 using AnyaAssistant.Abstractions.Interfaces;
 using AnyaAssistant.Application.Tools;
-using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Xunit;
 
 namespace AnyaAssistant.Application.Tests;
 
-[TestClass]
 public sealed class ToolRegistryTests
 {
-    [TestMethod]
+    [Fact]
     public void Register_And_Get_ReturnsRegisteredTool()
     {
         var registry = new ToolRegistry();
@@ -15,18 +14,18 @@ public sealed class ToolRegistryTests
 
         registry.Register(tool);
 
-        Assert.AreSame(tool, registry.Get("test.tool"));
+        Assert.Same(tool, registry.Get("test.tool"));
     }
 
-    [TestMethod]
+    [Fact]
     public void Get_UnknownName_ReturnsNull()
     {
         var registry = new ToolRegistry();
 
-        Assert.IsNull(registry.Get("missing.tool"));
+        Assert.Null(registry.Get("missing.tool"));
     }
 
-    [TestMethod]
+    [Fact]
     public void GetAll_ReturnsRegisteredTools()
     {
         var registry = new ToolRegistry();
@@ -38,13 +37,12 @@ public sealed class ToolRegistryTests
 
         var tools = registry.GetAll();
 
-        Assert.AreEqual(2, tools.Count);
-        CollectionAssert.AreEquivalent(
-            new ITool[] { first, second },
-            tools.ToArray());
+        Assert.Equal(2, tools.Count);
+        Assert.Contains(first, tools);
+        Assert.Contains(second, tools);
     }
 
-    [TestMethod]
+    [Fact]
     public void Register_SameName_ThrowsAndKeepsOriginalTool()
     {
         var registry = new ToolRegistry();
@@ -53,60 +51,38 @@ public sealed class ToolRegistryTests
 
         registry.Register(original);
 
-        AssertThrows<InvalidOperationException>(
+        Assert.Throws<InvalidOperationException>(
             () => registry.Register(duplicate));
 
-        Assert.AreSame(original, registry.Get("duplicate.tool"));
-        Assert.AreEqual(1, registry.GetAll().Count);
+        Assert.Same(original, registry.Get("duplicate.tool"));
+        Assert.Equal(1, registry.GetAll().Count);
     }
 
-    [TestMethod]
+    [Fact]
     public void Register_NullTool_Throws()
     {
         var registry = new ToolRegistry();
 
-        AssertThrows<ArgumentNullException>(
+        Assert.Throws<ArgumentNullException>(
             () => registry.Register(null!));
     }
 
-    [TestMethod]
+    [Fact]
     public void Register_EmptyName_Throws()
     {
         var registry = new ToolRegistry();
 
-        AssertThrows<ArgumentException>(
+        Assert.Throws<ArgumentException>(
             () => registry.Register(new FakeTool(" ")));
     }
 
-    [TestMethod]
+    [Fact]
     public void Get_EmptyName_ReturnsNull()
     {
         var registry = new ToolRegistry();
 
-        Assert.IsNull(registry.Get(""));
-        Assert.IsNull(registry.Get(" "));
-    }
-
-    private static TException AssertThrows<TException>(Action action)
-        where TException : Exception
-    {
-        try
-        {
-            action();
-        }
-        catch (TException exception)
-        {
-            return exception;
-        }
-        catch (Exception exception)
-        {
-            Assert.Fail(
-                $"Ожидалось исключение {typeof(TException).Name}, " +
-                $"но получено {exception.GetType().Name}.");
-        }
-
-        Assert.Fail($"Ожидалось исключение {typeof(TException).Name}.");
-        return null!;
+        Assert.Null(registry.Get(""));
+        Assert.Null(registry.Get(" "));
     }
 
     private sealed class FakeTool(string name) : ITool

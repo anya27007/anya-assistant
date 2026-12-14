@@ -92,7 +92,7 @@ internal sealed class ChatCommandRegistry
 
         IChatCommand? command = Find (trimmed[..end]);
 
-        return command is null ? [] : [command];
+        return command is null || command.HandledByBackend ? [] : [command];
     }
 
     private static string Normalize (string name)
