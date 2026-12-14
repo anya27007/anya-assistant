@@ -11,6 +11,10 @@ using AnyaAssistant.Brains.Cloud;
 using AnyaAssistant.Brains.CommandOnly;
 using AnyaAssistant.Brains.Local;
 using AnyaAssistant.Platform.Applications;
+using AnyaAssistant.Platform.Files;
+using AnyaAssistant.Platform.Process;
+using AnyaAssistant.Platform.Terminal;
+using AnyaAssistant.Plugins.Code.Git;
 using AnyaAssistant.Plugins.Code.Tools;
 using AnyaAssistant.Plugins.System.Tools;
 using AnyaAssistant.Plugins.Web.Tools;
@@ -37,6 +41,10 @@ public static class RuntimeServices
 
         services.AddSingleton<IApplicationCatalog> (_ => catalog ?? ApplicationCatalog.CreateForWindows ());
         services.AddSingleton<IApplicationLauncher, ProcessApplicationLauncher> ();
+        services.AddSingleton<IProcessRunner, ProcessRunner> ();
+        services.AddSingleton<ITerminalService> (p => new PlatformTerminal (p.GetRequiredService<IProcessRunner> ()));
+        services.AddSingleton<IFileSystemService, PlatformFileSystem> ();
+        services.AddSingleton<IGitService> (p => new GitClient (workspaceRoot, p.GetRequiredService<IProcessRunner> ()));
 
         services.AddSingleton<ITool, GetDateTimeTool> ();
         services.AddSingleton<ITool, GetEnvironmentTool> ();
@@ -55,6 +63,13 @@ public static class RuntimeServices
         services.AddSingleton<IUndoableWriter>(effectiveWriter);
         services.AddSingleton<ITool>(effectiveWriter);
         services.AddSingleton<ITool>(_ => new EditFileTool(workspaceRoot));
+        services.AddSingleton<ITool>(p => new DeleteFileTool(workspaceRoot, p.GetRequiredService<IFileSystemService>()));
+        services.AddSingleton<ITool>(p => new GitStatusTool(workspaceRoot, p.GetRequiredService<IGitService>()));
+        services.AddSingleton<ITool>(p => new GitLogTool(workspaceRoot, p.GetRequiredService<IGitService>()));
+        services.AddSingleton<ITool>(p => new GitDiffTool(workspaceRoot, p.GetRequiredService<IGitService>()));
+        services.AddSingleton<ITool>(p => new GitBranchTool(workspaceRoot, p.GetRequiredService<IGitService>()));
+        services.AddSingleton<ITool>(p => new GitCommitTool(workspaceRoot, p.GetRequiredService<IGitService>()));
+        services.AddSingleton<ITool>(p => new RunCommandTool(p.GetRequiredService<ITerminalService>(), workspaceRoot));
 
         string? searchEndpoint = configuration["WebSearch:Endpoint"];
         if (!string.IsNullOrWhiteSpace (searchEndpoint))

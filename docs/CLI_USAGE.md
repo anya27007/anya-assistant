@@ -191,6 +191,46 @@ diff и запрашивается подтверждение. Путь прох
 `replaceAll=true` инструмент отказывается угадывать нужное. Перед записью
 проверяется, что файл не изменился с момента подготовки diff.
 
+### `code.delete_file`
+
+Перемещает файл или каталог workspace в корзину ОС: Recycle Bin в Windows
+или `~/.local/share/Trash` в Linux (с fallback на `XDG_DATA_HOME`). Уровень
+риска — `Dangerous`, перед выполнением показывается путь и запрашивается
+подтверждение. Корень workspace и пути вне workspace запрещены.
+
+```json
+{"path":"notes/old.txt"}
+```
+
+### `code.git_status`, `code.git_log`, `code.git_diff`
+
+Безопасные (`Safe`) инструменты чтения Git CLI. Работают только если корень
+workspace совпадает с корнем Git-репозитория; git запускается без shell, с
+`GIT_TERMINAL_PROMPT=0` и таймаутом. Для `git_diff` можно указать `staged` и
+`path` внутри workspace.
+
+```json
+{"count":10}
+```
+
+### `code.git_branch`, `code.git_commit`
+
+Уровень риска — `Dangerous` с подтверждением. `git_branch` поддерживает
+`action: list|create|switch` и `name`; имя ветки проверяется через
+`git check-ref-format`. `git_commit` делает коммит уже подготовленных
+изменений с сообщением `message`.
+
+### `system.run_command`
+
+Выполняет shell-команду в каталоге workspace: `cmd.exe /d /s /c` в Windows,
+`/bin/sh -c` в Linux. Уровень риска — `Dangerous`, есть подтверждение,
+таймаут (`timeoutSeconds`, 1–60) и ограничение вывода. Возвращает JSON с
+`shell`, `success`, `exitCode`, `timedOut`, `truncated`, `stdout`, `stderr`.
+
+```json
+{"command":"dotnet --version","timeoutSeconds":30}
+```
+
 ### Экранирование JSON в PowerShell
 
 PowerShell удаляет вложенные двойные кавычки при передаче аргументов нативному

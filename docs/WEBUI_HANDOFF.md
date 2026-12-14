@@ -197,12 +197,19 @@ tests/AnyaAssistant.Studio.Tests/
 | `system.get_system_info` | Сведения о системе |
 | `system.get_environment` | Переменные окружения (секреты фильтруются) |
 | `system.list_processes` | Список процессов |
-| `system.open_app` | Открыть приложение Windows (требует подтверждения) |
+| `system.open_app` | Открыть приложение из каталога (требует подтверждения) |
+| `system.run_command` | Shell-команда в workspace: cmd.exe или /bin/sh (требует подтверждения) |
 | `code.list_files` | Список файлов рабочей папки |
 | `code.read_file` | Чтение файла (offset/limit) |
 | `code.search_files` | Поиск внутри рабочей папки |
 | `code.write_file` | Запись файла с diff-подтверждением и undo |
 | `code.edit_file` | Точечная правка файла с diff-подтверждением |
+| `code.delete_file` | Перемещение файла/папки workspace в корзину (требует подтверждения) |
+| `code.git_status` | Ветка и краткий статус репозитория |
+| `code.git_log` | Последние коммиты |
+| `code.git_diff` | Diff рабочей копии или файла |
+| `code.git_branch` | Список/создание/переключение веток (требует подтверждения) |
+| `code.git_commit` | Коммит подготовленных изменений (требует подтверждения) |
 | `web.search` | Поиск в интернете |
 | `web.fetch` | Загрузка HTTPS-страницы |
 | `web.find_site` | Поиск сайта и предложение открыть |
