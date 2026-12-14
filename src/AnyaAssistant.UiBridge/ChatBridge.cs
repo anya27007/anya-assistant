@@ -96,7 +96,11 @@ public sealed class ChatBridge : IDisposable
                 return await source.Task.WaitAsync(TimeSpan.FromMinutes(4), ct);
             }
             catch (TimeoutException) { return false; }
-            finally { _pending.TryRemove(key, out _); }
+            finally
+            {
+                ((ICollection<KeyValuePair<Guid, TaskCompletionSource<bool>>>)_pending)
+                    .Remove(new KeyValuePair<Guid, TaskCompletionSource<bool>>(key, source));
+            }
         }
 
         void SetCapture(Microphone? microphone)
