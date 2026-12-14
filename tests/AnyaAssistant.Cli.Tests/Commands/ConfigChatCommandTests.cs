@@ -75,17 +75,36 @@ public sealed class ConfigChatCommandTests
     }
 
     [Fact]
-    public async Task ApiKeyCannotBeSetThroughChatAndIsNotEchoed()
+    public async Task ApiKeyStoredThroughChatAndIsNotEchoed()
+    {
+        var cloud = new FakeCloud();
+        var host = new FakeHost();
+        var command = Create(cloud, new FakeSearch());
+
+        await command.ExecuteAsync(
+            Context(host, "set-key", "sk-secret-123"),
+            CancellationToken.None);
+
+        Assert.Equal("sk-secret-123", cloud.SavedKey);
+        Assert.Contains("Ключ API сохранён", host.LastMessage);
+        Assert.DoesNotContain("sk-secret-123", host.LastMessage);
+
+        await command.ExecuteAsync(
+            Context(host, "set", "Brain:Cloud:ApiKey", "sk-secret-456"),
+            CancellationToken.None);
+        Assert.Equal("sk-secret-456", cloud.SavedKey);
+        Assert.DoesNotContain("sk-secret-456", host.LastMessage);
+    }
+
+    [Fact]
+    public async Task SetKeyRequiresValue()
     {
         var host = new FakeHost();
         var command = Create(new FakeCloud(), new FakeSearch());
 
-        await command.ExecuteAsync(
-            Context(host, "set", "Brain:Cloud:ApiKey", "sk-secret-123"),
-            CancellationToken.None);
+        await command.ExecuteAsync(Context(host, "set-key"), CancellationToken.None);
 
-        Assert.Contains("не вводится", host.LastMessage);
-        Assert.DoesNotContain("sk-secret-123", host.LastMessage);
+        Assert.Contains("Использование", host.LastMessage);
     }
 
     [Fact]
@@ -144,6 +163,7 @@ public sealed class ConfigChatCommandTests
         public string? SavedProvider { get; private set; }
         public string? SavedEndpoint { get; private set; }
         public string? SavedModel { get; private set; }
+        public string? SavedKey { get; private set; }
 
         public CloudSettings Load() => Settings;
 
@@ -156,8 +176,11 @@ public sealed class ConfigChatCommandTests
             return Settings;
         }
 
-        public void SaveKey(string provider, string? endpoint, string apiKey) =>
+        public void SaveKey(string provider, string? endpoint, string apiKey)
+        {
+            SavedKey = apiKey;
             Settings = Settings with { HasKey = true };
+        }
 
         public void ClearKey(string provider, string? endpoint) =>
             Settings = Settings with { HasKey = false };

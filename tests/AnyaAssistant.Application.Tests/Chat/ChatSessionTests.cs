@@ -210,6 +210,32 @@ public sealed class ChatSessionTests
     }
 
     [Fact]
+    public async Task SetKeyCommandsStoreKeyWithoutEchoingOrHistory()
+    {
+        FakeStorage storage = new();
+        FakeCloud cloud = new()
+        {
+            Settings = new CloudSettings("openrouter", CloudProfiles.OpenRouterEndpoint, "model-a", false)
+        };
+        using ChatSession session = Create(storage, cloud: cloud);
+
+        Reply cloudReply = await session.Ask("/cloud set-key sk-secret-111", Deny, default);
+        Assert.Equal("sk-secret-111", cloud.SavedKey);
+        Assert.DoesNotContain("sk-secret-111", cloudReply.Text);
+        Assert.Contains("Ключ API сохранён", cloudReply.Text);
+
+        Reply configReply = await session.Ask("/config set-key sk-secret-222", Deny, default);
+        Assert.Equal("sk-secret-222", cloud.SavedKey);
+        Assert.DoesNotContain("sk-secret-222", configReply.Text);
+
+        Reply settingReply = await session.Ask(
+            "/config set Brain:Cloud:ApiKey sk-secret-333", Deny, default);
+        Assert.Equal("sk-secret-333", cloud.SavedKey);
+        Assert.DoesNotContain("sk-secret-333", settingReply.Text);
+        Assert.Empty(session.History);
+    }
+
+    [Fact]
     public async Task CloudCommandsExplainMissingRuntime()
     {
         FakeStorage storage = new();

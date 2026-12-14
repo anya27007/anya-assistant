@@ -372,9 +372,11 @@ anya-assistant search use searxng https://searx.example.com
 ```
 
 `/config cloud <provider> <model> [endpoint]` сохраняет провайдера, модель и
-endpoint в `cloud.json`. Ключ API через чат не вводится (он попал бы в
-историю экрана/переписки): используйте окно настроек Desktop, переменную
-`ANYA_Brain__Cloud__ApiKey` или однократно команду `cloud set-key`.
+endpoint в `cloud.json`. Ключ API задаётся прямо в чате командами
+`/config set-key <ключ>`, `/cloud set-key <ключ>` или
+`/config set Brain:Cloud:ApiKey <ключ>` и записывается в Windows Credential
+Manager; в ответ, лог и историю SQLite ключ не попадает. Затем переключите
+режим: `/mode Cloud`.
 
 В режиме `command-only` можно объединить до четырёх действий в одном запросе.
 Например, `ask "Открой мне чаджбд и ещё калькулятор и покажи время"`.

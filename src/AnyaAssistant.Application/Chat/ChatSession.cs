@@ -155,8 +155,8 @@ public sealed class ChatSession : IDisposable
                     return new("Правка отменена.", ["studio.undo"]);
                 case "/cloud": return CloudCommand(value);
                 case "/search": return SearchCommand(value);
-                case "/mode": return ModeCommand(value);
                 case "/config": return ConfigCommand(value);
+                case "/mode": return ModeCommand(value);
                 case "/help": return new("/chat сменить чат /history история /name имя /memory предпочтения /forget сброс профиля\n/tools инструменты /agent запрос агенту /status состояние /cloud облако /write записать текст /undo отмена /exit выход", []);
             }
             if (parts[0].StartsWith('/') && parts[0] is not "/agent" and not "/write")
@@ -272,8 +272,47 @@ public sealed class ChatSession : IDisposable
         return ConfigureMode(parts[0]);
     }
 
+    /// <summary>Сохраняет ключ API в выбранный облачный профиль без вывода ключа в ответ или историю.</summary>
+    public Reply ConfigureApiKey(string apiKey)
+    {
+        if (_cloud == null) return new("Облачный профиль недоступен в этом режиме.", []);
+        try
+        {
+            string key = apiKey.Trim();
+            if (key.Length is 0 or > 512 || key.Any(char.IsControl))
+                return new("Некорректный ключ API.", []);
+            CloudSettings current = _cloud.Load();
+            _cloud.SaveKey(current.Provider, current.Endpoint, key);
+            string text = $"Ключ API сохранён для {current.Provider} ({current.Endpoint}).";
+            if (Mode == BrainModes.Cloud)
+            {
+                Reply switched = ConfigureMode(BrainModes.Cloud);
+                text += "\n" + switched.Text;
+            }
+            else
+            {
+                text += "\nПереключить режим: /mode Cloud";
+            }
+            return new(text, []);
+        }
+        catch (Exception exception) when (
+            exception is InvalidOperationException or ArgumentException
+                or NotSupportedException or System.ComponentModel.Win32Exception)
+        {
+            return new(exception.Message, []);
+        }
+    }
+
     private Reply ConfigCommand(string value)
     {
+        string[] tokens = value.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (tokens.Length > 0 && tokens[0].Equals("set-key", StringComparison.OrdinalIgnoreCase))
+        {
+            if (tokens.Length != 2)
+                return new("Использование: /config set-key <ключ>", []);
+            return ConfigureApiKey(tokens[1]);
+        }
+
         string[] parts = value.Split(' ', 3, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (parts.Length == 0 || parts[0].Equals("show", StringComparison.OrdinalIgnoreCase))
         {
@@ -321,7 +360,7 @@ public sealed class ChatSession : IDisposable
                 case "brain:cloud:model":
                     return ConfigureCloudSetting(key, setting);
                 case "brain:cloud:apikey":
-                    return new("Ключ API не вводится через чат. Используйте Desktop или переменную ANYA_Brain__Cloud__ApiKey.", []);
+                    return ConfigureApiKey(setting);
                 case "websearch:provider":
                 case "websearch:endpoint":
                     return ConfigureSearchSetting(key, setting);
@@ -453,6 +492,9 @@ public sealed class ChatSession : IDisposable
             return ConfigureCloud(parts[1], parts.Length == 4 ? parts[3] : null, parts[2], null);
         }
 
+        if (parts[0].Equals("set-key", StringComparison.OrdinalIgnoreCase) && parts.Length == 2)
+            return ConfigureApiKey(parts[1]);
+
         if (parts[0].Equals("clear-key", StringComparison.OrdinalIgnoreCase) && parts.Length == 1)
         {
             try
@@ -468,7 +510,7 @@ public sealed class ChatSession : IDisposable
             }
         }
 
-        return new("Использование: /cloud, /cloud use <openai|openrouter|custom> <модель> [адрес], /cloud clear-key", []);
+        return new("Использование: /cloud, /cloud use <openai|openrouter|custom> <модель> [адрес], /cloud set-key <ключ>, /cloud clear-key", []);
     }
 
     private Reply Update(Profile profile)

@@ -57,6 +57,17 @@ internal sealed class ConfigChatCommand : IChatCommand
                 return ValueTask.CompletedTask;
             }
 
+            if (tokens[0].Equals("set-key", StringComparison.OrdinalIgnoreCase))
+            {
+                if (tokens.Length != 2)
+                {
+                    context.Host.WriteSystemMessage("Использование: /config set-key <ключ>");
+                    return ValueTask.CompletedTask;
+                }
+                context.Host.WriteSystemMessage(SetApiKey(tokens[1]));
+                return ValueTask.CompletedTask;
+            }
+
             if (tokens[0].Equals("search", StringComparison.OrdinalIgnoreCase))
             {
                 context.Host.WriteSystemMessage(ConfigureSearchShortcut(tokens));
@@ -77,7 +88,7 @@ internal sealed class ConfigChatCommand : IChatCommand
 
             context.Host.WriteSystemMessage(
                 "Использование: /config [show], /config cloud <провайдер> <модель> [endpoint], " +
-                "/config search <bing|searxng> [endpoint], /config set <ключ> <значение>");
+                "/config set-key <ключ>, /config search <bing|searxng> [endpoint], /config set <ключ> <значение>");
         }
         catch (Exception exception) when (
             exception is InvalidOperationException or ArgumentException
@@ -127,8 +138,8 @@ internal sealed class ConfigChatCommand : IChatCommand
         }
 
         return CommandInfo.FormatSettings(settings) +
-               "\n\nКоманды: /config cloud <provider> <model> [endpoint]; /config search <bing|searxng> [endpoint]; " +
-               "/config set <ключ> <значение>.";
+               "\n\nКоманды: /config cloud <provider> <model> [endpoint]; /config set-key <ключ>; " +
+               "/config search <bing|searxng> [endpoint]; /config set <ключ> <значение>.";
     }
 
     private string ConfigureCloudShortcut(string[] parts)
@@ -152,8 +163,7 @@ internal sealed class ConfigChatCommand : IChatCommand
             case "brain:cloud:model":
                 return SetCloudModel(value);
             case "brain:cloud:apikey":
-                throw new InvalidOperationException(
-                    "Ключ API не вводится через чат: используйте окно настроек Desktop, переменную ANYA_Brain__Cloud__ApiKey или команду cloud set-key.");
+                return SetApiKey(value);
             case "brain:provider":
                 if (_session == null) throw new InvalidOperationException("Переключение режима недоступно.");
                 return _session.ConfigureMode(value).Text;
@@ -220,6 +230,30 @@ internal sealed class ConfigChatCommand : IChatCommand
     {
         string mode = "Настройки облака сохранены. Ключ API задаётся отдельно.";
         return $"{mode}\nПровайдер: {settings.Provider}\nEndpoint: {settings.Endpoint}";
+    }
+
+    private string SetApiKey(string value)
+    {
+        if (_cloud == null) throw new InvalidOperationException("Облако не подключено.");
+        string key = value.Trim();
+        if (key.Length is 0 or > 512 || key.Any(char.IsControl))
+            throw new InvalidOperationException("Некорректный ключ API.");
+        CloudSettings current = _cloud.Load();
+        _cloud.SaveKey(current.Provider, current.Endpoint, key);
+        string text = $"Ключ API сохранён для {current.Provider} ({current.Endpoint}).";
+        if (_session != null)
+        {
+            if (_session.Mode == BrainModes.Cloud)
+            {
+                Reply switched = _session.ConfigureMode(BrainModes.Cloud);
+                text += "\n" + switched.Text;
+            }
+            else
+            {
+                text += "\nПереключить режим: /mode Cloud";
+            }
+        }
+        return text;
     }
 
     private string SetSearchProvider(string value)
