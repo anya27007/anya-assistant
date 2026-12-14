@@ -159,7 +159,7 @@ internal sealed class ChatWindow : IChatCommandHost, IDisposable
 
         _history.SetRoleStyle(ChatRole.Assistant, new ChatRoleStyle
         {
-            Markdown = false,
+            Markdown = true,
             ShowHeader = false,
             HeaderStyle = CollapsibleHeaderStyle.Borderless,
             Background = background,
@@ -719,9 +719,12 @@ internal sealed class ChatWindow : IChatCommandHost, IDisposable
         if (_isWelcome)
             ApplyLayout(welcome: false);
 
-        // Пользовательский текст не должен интерпретироваться как markup;
-        // управляющие символы, кроме перевода строки и табуляции, удаляются.
-        string content = MarkupParser.Escape(TerminalText.Sanitize(text));
+        // Ответы ассистента рендерятся как Markdown средствами SharpConsoleUI.
+        // Остальные роли экранируем, чтобы пользовательский ввод не попал в markup.
+        string sanitized = TerminalText.Sanitize(text);
+        string content = role == ChatRole.Assistant
+            ? sanitized
+            : MarkupParser.Escape(sanitized);
 
         if (_history.MessageIds.Count >= MaxEntries)
             _history.RemoveMessage(_history.MessageIds[0]);

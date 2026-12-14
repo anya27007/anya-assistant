@@ -55,7 +55,10 @@ internal static class StudioConsole
                 });
                 if (streamed) { Console.WriteLine(); continue; }
                 foreach (var action in result.Actions) Print("  ↳ " + action, ConsoleColor.DarkGray);
-                Print("  Аня  " + result.Text, ConsoleColor.Magenta);
+                Color(pink);
+                Console.Write("  Аня  ");
+                Color(reset);
+                Console.WriteLine(TerminalMarkdown.Render(result.Text, !Console.IsOutputRedirected));
             }
             catch (Exception e) { Print(SessionErrors.Error(e), ConsoleColor.Yellow); }
             finally { Console.CancelKeyPress -= onCancel; }

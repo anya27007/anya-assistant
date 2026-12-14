@@ -79,7 +79,7 @@ internal sealed class AskCommand : ICliCommand, ICliCommandJsonResult
 
         if (!string.IsNullOrWhiteSpace(reply.Text))
         {
-            context.Out.WriteLine(TerminalText.Sanitize (reply.Text));
+            context.Out.WriteLine(TerminalMarkdown.Render(reply.Text, settings.UseColor));
         }
 
         if (reply.IterationLimitReached)

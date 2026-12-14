@@ -47,9 +47,25 @@ h2{margin:0;font-weight:500;font-size:22px}
 #log{flex:1;overflow:auto;min-height:0;scrollbar-width:thin}
 article{white-space:pre-wrap;overflow-wrap:anywhere;margin:16px 0;line-height:1.65}
 article.mine{background:#30232b;padding:10px 16px;border-radius:18px 18px 3px;width:fit-content;margin-left:auto}
-article strong{display:block;color:var(--pink);margin-bottom:5px}
+article > strong{display:block;color:var(--pink);margin-bottom:5px}
 article button,article small{color:var(--soft);font-size:13px;padding:4px 0}
 article small{display:block}
+.md{white-space:normal}
+.md p{margin:0 0 10px}
+.md p:last-child{margin-bottom:0}
+.md h1,.md h2,.md h3,.md h4,.md h5,.md h6{color:var(--pink);line-height:1.3;margin:14px 0 8px;font-weight:600}
+.md h1{font-size:1.45em}.md h2{font-size:1.3em}.md h3{font-size:1.15em}.md h4,.md h5,.md h6{font-size:1em}
+.md h1:first-child,.md h2:first-child,.md h3:first-child{margin-top:0}
+.md ul,.md ol{margin:0 0 10px;padding-left:1.4em}
+.md li{margin:4px 0}
+.md code{font-family:Consolas,"Cascadia Mono",monospace;font-size:.92em;background:#ffffff12;border:1px solid var(--line);border-radius:6px;padding:1px 5px}
+.md pre{margin:10px 0;padding:12px 14px;background:#0a090c;border:1px solid var(--line);border-radius:12px;overflow:auto;line-height:1.5}
+.md pre code{background:none;border:0;border-radius:0;padding:0;font-size:.9em;white-space:pre}
+.md blockquote{margin:10px 0;padding:4px 0 4px 14px;border-left:3px solid var(--pink);color:var(--soft)}
+.md hr{border:0;border-top:1px solid var(--line);margin:14px 0}
+.md a{color:var(--pink);text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+.md strong{font-weight:600}
+.md del{opacity:.65}
 #compose{border:1px solid #ffffff26;border-radius:19px;padding:8px;background:#222126;gap:10px}
 textarea,input{color:inherit;background:#242227;resize:none;border:0;width:100%;padding:10px;border-radius:10px}
 #compose textarea{background:none;outline:none}
