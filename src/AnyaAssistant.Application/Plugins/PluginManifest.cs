@@ -27,4 +27,6 @@ public sealed class PluginManifest
 
     /// <summary>Отключённый плагин пропускается без загрузки сборки.</summary>
     public bool Enabled { get; init; } = true;
+
+    public string[] Dependencies { get; init; } = [];
 }

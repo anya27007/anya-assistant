@@ -134,14 +134,20 @@ undo/diff-откат), инструменты с правами админист
 
 ## Документация
 
+- [Анализ архитектуры](docs/ANALYSIS.md)
+- [Собственные провайдеры поиска и нейросетей](docs/PROVIDERS.md)
 - [docs/CLI_USAGE.md](docs/CLI_USAGE.md) — как запускать CLI, настраивать workspace и вызывать инструменты
 - [docs/PROJECT_STRUCTURE.md](docs/PROJECT_STRUCTURE.md) — структура решения: что за проект и что класть в каждую папку
-- [docs/anya-assistant_Technical_Specification_v0_5.docx](docs/anya-assistant_Technical_Specification_v0_5.docx) — техническое задание
-- [docs/anya-assistant_SQLite_Data_Model_v0.4.docx](docs/anya-assistant_SQLite_Data_Model_v0.4.docx) — модель данных SQLite
-- [docs/anya-assistant_UML_Models_v0.4.docx](docs/anya-assistant_UML_Models_v0.4.docx) — архитектура и UML-модели
+- [docs/SPECIFICATION.md](docs/SPECIFICATION.md) — техническое задание
+- [docs/DATA_MODEL.md](docs/DATA_MODEL.md) — модель данных SQLite
+- [docs/UML.md](docs/UML.md) — архитектура и UML-модели
 - [CONTRIBUTING.md](CONTRIBUTING.md) — требования к коду и порядок работы
 
 ## Плагины
+
+Штатные Code, System и Web поставляются как плагины API v1 в `plugins/bundled`. [Сборка, установка и отключение](docs/PLUGINS.md).
+
+### Пользовательские расширения
 
 Плагин — отдельная сборка с манифестом `plugin.json`, которая лежит в
 `plugins/<id>/` и загружается в собственный `AssemblyLoadContext`. Проект
@@ -184,7 +190,7 @@ plugins/
 | `description` | нет | Описание для человека |
 | `enabled` | нет | `false` пропускает плагин без загрузки, по умолчанию `true` |
 
-Точка входа реализует `IAnyaPlugin` и возвращает инструменты `ITool`:
+Точка входа для всех плагинов реализует `IAnyaPlugin` и возвращает инструменты `ITool`:
 
 ```csharp
 public sealed class SamplePlugin : IAnyaPlugin

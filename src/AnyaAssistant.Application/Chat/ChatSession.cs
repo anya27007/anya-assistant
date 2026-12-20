@@ -168,7 +168,7 @@ public sealed class ChatSession : IDisposable
                     "/forget сбросить имя и память\n" +
                     "/tools список инструментов\n" +
                     "/status режим, модель и workspace\n" +
-                    "/mode [CommandOnly|Local|Cloud] переключить режим\n" +
+                    "/mode [CommandOnly|Local|Cloud|plugin.ID] переключить режим\n" +
                     "/config [show|cloud|set-key|search|set] настройки Cloud/Search\n" +
                     "/cloud [use|set-key|clear-key] настройки Cloud API\n" +
                     "/search [use] провайдер поиска\n" +
@@ -273,9 +273,9 @@ public sealed class ChatSession : IDisposable
             IBrain brain = _brains.CreateBrain(normalized);
             if (normalized == BrainModes.Local && _local == null)
                 _local = _brains.CreateLocalChatClient();
+            Model = _brains.ModelFor(normalized);
             _brain = brain;
             Mode = normalized;
-            Model = _brains.ModelFor(normalized);
             string model = string.IsNullOrWhiteSpace(Model) ? "" : $", модель: {Model}";
             return new($"Режим переключён: {BrainModes.DisplayName(Mode)}{model}.", []);
         }
@@ -296,11 +296,11 @@ public sealed class ChatSession : IDisposable
                 ? Mode
                 : $"{Mode} ({Model})";
             return new(
-                $"Режим: {mode}\nДоступные режимы: {string.Join(", ", BrainModes.All)}\n/mode <CommandOnly|Local|Cloud> — переключить режим.",
+                $"Режим: {mode}\nДоступные режимы: {string.Join(", ", _brains?.AvailableModes ?? BrainModes.All)}\n/mode <режим> — переключить режим.",
                 []);
         }
         if (parts.Length != 1)
-            return new("Использование: /mode [CommandOnly|Local|Cloud]", []);
+            return new("Использование: /mode [CommandOnly|Local|Cloud|plugin.ID]", []);
         return ConfigureMode(parts[0]);
     }
 
@@ -331,7 +331,7 @@ public sealed class ChatSession : IDisposable
         {
             try
             {
-                return new(FormatSearch(_search.Load()) + "\n/search use <google|bing|searxng> [адрес] — выбрать провайдера поиска.", []);
+                return new(FormatSearch(_search.Load()) + "\n/search use <провайдер> [адрес] — выбрать провайдера поиска.", []);
             }
             catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
             {
@@ -342,7 +342,7 @@ public sealed class ChatSession : IDisposable
         if (parts[0].Equals("use", StringComparison.OrdinalIgnoreCase) && parts.Length is 2 or 3)
             return ConfigureSearch(parts[1], parts.Length == 3 ? parts[2] : null);
 
-        return new("Использование: /search, /search use <google|bing|searxng> [адрес]", []);
+        return new("Использование: /search, /search use <провайдер> [адрес]", []);
     }
 
     private string FormatSearch(SearchSettings settings)

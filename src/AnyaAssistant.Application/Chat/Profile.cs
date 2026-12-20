@@ -13,14 +13,6 @@ public sealed record ChatToolResult(string ToolName, string Status, string Detai
 /// <summary>Ответ диалогового ядра оболочке: текст, действия и структурированные вызовы инструментов.</summary>
 public sealed record Reply(string Text, string[] Actions, IReadOnlyList<ChatToolResult>? ToolCalls = null);
 
-/// <summary>Инструмент записи, который умеет откатывать последнюю правку.</summary>
-public interface IUndoableWriter : ITool
-{
-    string? UndoPath { get; }
-
-    Task UndoAsync(CancellationToken token);
-}
-
 /// <summary>
 /// Порт хранения сессии: профиль, список чатов и хранилище сообщений конкретного чата.
 /// Реализация находится вне Application и не знает о бизнес-логике чата.

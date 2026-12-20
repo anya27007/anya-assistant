@@ -6,6 +6,7 @@ using AnyaAssistant.Application.Chat;
 using AnyaAssistant.Plugins.Web.Tools;
 using AnyaAssistant.Runtime;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace AnyaAssistant.Cli.Tests;
@@ -14,7 +15,13 @@ public sealed class SearchRuntimeTests : IDisposable
 {
     private readonly DirectoryInfo _temp = Directory.CreateTempSubdirectory();
 
-    public void Dispose() => _temp.Delete(true);
+    private readonly List<ServiceProvider> _hosts = [];
+
+    public void Dispose()
+    {
+        foreach (var host in _hosts) host.Dispose();
+        _temp.Delete(true);
+    }
 
     [Fact]
     public void DefaultProviderIsExplicitGoogleAndOldEndpointConfigDoesNotSwitch()
@@ -85,8 +92,13 @@ public sealed class SearchRuntimeTests : IDisposable
 
     private SearchRuntime Create(IConfiguration configuration, HttpMessageHandler? handler = null)
     {
-        var client = new HttpClient(handler ?? new JsonHandler());
-        return new SearchRuntime(_temp.FullName, configuration, client);
+        var services = new ServiceCollection();
+        services.AddLogging();
+        RuntimeServices.Add(services, configuration, _temp.FullName, dataDirectory: _temp.FullName);
+        services.AddSingleton(_ => new HttpClient(handler ?? new JsonHandler()));
+        var host = services.BuildServiceProvider();
+        _hosts.Add(host);
+        return host.GetRequiredService<SearchRuntime>();
     }
 
     private static IConfiguration Configuration(Dictionary<string, string?> values) =>

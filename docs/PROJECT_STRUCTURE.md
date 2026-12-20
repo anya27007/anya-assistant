@@ -1,5 +1,7 @@
 # Структура решения
 
+[Анализ архитектуры](ANALYSIS.md) · [Провайдеры DLL](PROVIDERS.md) · [Схема SQLite](DATA_MODEL.md)
+
 В корне находится AnyaAssistant.slnx. Все проекты собираются для .NET 10,
 версии NuGet-пакетов централизованы в `Directory.Packages.props`
 (`ManagePackageVersionsCentrally`), общие свойства — в `Directory.Build.props`.
@@ -18,6 +20,10 @@
 | UiBridge | ChatBridge проверяет размер, тип и схему сообщений. Передаёт вопросы, ответы, решения и голосовые события. Структура: `Messages/` — типизированные сообщения и исходящие конверты, `Validation/` — `MessageValidator`, `Handlers/` — обработчики State/Cloud/Ask/Voice/Speak и диспетчер |
 | Runtime | RuntimeServices регистрирует общие сервисы и `ChatSession`, CloudRuntime хранит облачный профиль OpenRouter/OpenAI и ключ через Windows Credential Manager, FileChatSessionStorage хранит профиль и сообщения, StudioSession — тонкая оболочка для Console.cmd и Desktop.cmd, LegacyDataMigration переносит старые данные. Пространство имён `AnyaAssistant.Runtime` |
 | Desktop | Photino открывает встроенный HTML. Обработчик app:// выдаёт ресурсы из сборки |
+
+## Поставка инструментов
+
+[Штатные плагины](PLUGINS.md) реализуют IAnyaPlugin (API v1) из Abstractions. Runtime передаёт PluginContext в конструктор. Реализация ReviewedWriter находится в Code, фабрика поиска в Web.
 
 ## Хранение
 

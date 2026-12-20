@@ -83,11 +83,11 @@ internal static class ServiceRegistration
         services.AddSingleton<IChatCommand, StatusChatCommand> ();
         services.AddSingleton<IChatCommand, ExitCommand> ();
         services.AddSingleton<IChatCommand> (_ => new BackendChatCommand (
-            "/mode", "Показать или переключить режим: CommandOnly|Local|Cloud"));
+            "/mode", "Показать или переключить режим: CommandOnly|Local|Cloud|plugin.ID"));
         services.AddSingleton<IChatCommand> (_ => new BackendChatCommand (
             "/cloud", "Облако: /cloud use <openai|openrouter|custom> <модель> [адрес], /cloud set-key <ключ>, /cloud clear-key"));
         services.AddSingleton<IChatCommand> (_ => new BackendChatCommand (
-            "/search", "Поиск: /search use <google|bing|searxng> [адрес]"));
+            "/search", "Поиск: /search use <google|bing|searxng|plugin.ID> [адрес]"));
         services.AddSingleton<IChatCommand> (_ => new BackendChatCommand (
             "/name", "Задать имя пользователя"));
         services.AddSingleton<IChatCommand> (_ => new BackendChatCommand (

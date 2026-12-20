@@ -46,7 +46,7 @@ HTML, CSS и JavaScript не содержат бизнес-логики, не о
 размера в `AnyaAssistant.UiBridge`; произвольный вызов методов запрещён.
 Страницы загружаются только из ресурсов приложения, со встроенным скриптом из WebUI/app.js без `eval`.
 Протокол моста, ограничения и задания для доработки WebUI описаны в
-`docs/WEBUI_HANDOFF.md`, `docs/webui-contract.json` и `docs/WEBUI_PROMPT.md`.
+`docs/WEBUI_HANDOFF.md` и `docs/webui-contract.json`.
 Новые файлы WebUI нужно явно добавить в карту `EmbeddedUi.Open`.
 
 ### Асинхронность и отмена

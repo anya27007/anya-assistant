@@ -22,6 +22,65 @@ public sealed class PluginLoaderTests
         }
         """;
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ProvidersRequireTrust(bool trusted)
+    {
+        string root = CreateTempRoot();
+        try
+        {
+            CreatePlugin(root, "sample.hello", SampleManifest.Replace(".SamplePlugin", ".ProviderExample",
+                StringComparison.Ordinal), copySampleAssembly: true);
+            using PluginLoader loader = new(root, trusted ? "sample.hello" : "");
+            Assert.Empty(loader.LoadInto(new ToolRegistry()).Failures);
+            const string id = "plugin.sample.hello";
+            if (!trusted)
+            {
+                Assert.Empty(loader.ProviderNames<IBrainPlugin>());
+                Assert.Throws<InvalidOperationException>(() => loader.ResolveProvider<ISearchPlugin>(id));
+                return;
+            }
+
+            Assert.Equal(id, Assert.Single(loader.ProviderNames<IBrainPlugin>()));
+            Assert.Equal("offline-demo", loader.ResolveProvider<IBrainPlugin>(id).Model);
+            ISearchPlugin search = loader.ResolveProvider<ISearchPlugin>(id);
+            Assert.Equal("https://example.org/?q=a%20b", Assert.Single(await search.SearchAsync("a b", 1)).Url);
+        }
+        finally
+        {
+            DeleteTempRoot(root);
+        }
+    }
+
+    [Fact]
+    public void BundledPluginsRequireLockAndAcceptStandardEntryPoint()
+    {
+        string root = CreateTempRoot();
+        try
+        {
+            string bundled = Path.Combine(root, "bundled");
+            CreatePlugin(bundled, "sample.hello", SampleManifest, copySampleAssembly: true);
+            using var missingLock = new PluginLoader(root) { BundledDirectory = bundled };
+            var rejected = missingLock.LoadInto(new ToolRegistry());
+            Assert.Empty(rejected.Plugins);
+            Assert.Contains("plugins.lock", Assert.Single(rejected.Failures).Message);
+
+            const string dll = "AnyaAssistant.Plugins.Sample.dll";
+            var hash = SHA256.HashData(File.ReadAllBytes(Path.Combine(bundled, "sample.hello", dll)));
+            File.WriteAllText(Path.Combine(bundled, "plugins.lock"),
+                JsonSerializer.Serialize(new Dictionary<string, string> { [dll] = Convert.ToHexString(hash) }));
+            using var loader = new PluginLoader(root) { BundledDirectory = bundled };
+            var report = loader.LoadInto(new ToolRegistry());
+            Assert.Empty(report.Failures);
+            Assert.True(Assert.Single(report.Plugins).Trusted);
+        }
+        finally
+        {
+            DeleteTempRoot(root);
+        }
+    }
+
     [Fact]
     public void LoadInto_LoadsPluginAndRegistersTools()
     {

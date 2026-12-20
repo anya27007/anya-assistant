@@ -2,10 +2,8 @@ using System.Text;
 using System.Text.Json;
 using AnyaAssistant.Abstractions.Enums;
 using AnyaAssistant.Abstractions.Interfaces;
-using AnyaAssistant.Application.Chat;
-using AnyaAssistant.Plugins.Code.Tools;
 
-namespace AnyaAssistant.Runtime;
+namespace AnyaAssistant.Plugins.Code.Tools;
 
 public sealed class ReviewedWriter(string root) : CodeToolBase(root), IPreparedConfirmation, IUndoableWriter
 {

@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- web.search, web.fetch, поиск сайтов (Google / Bing RSS / SearXNG), защита от обращений в локальную сеть. -->
   <PropertyGroup>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
     <RootNamespace>AnyaAssistant.Plugins.Web</RootNamespace>
   </PropertyGroup>
   <ItemGroup>

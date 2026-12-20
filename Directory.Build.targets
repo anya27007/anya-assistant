@@ -1,0 +1,36 @@
+<Project>
+  <PropertyGroup>
+    <_PluginTests>false</_PluginTests>
+    <_PluginHost Condition="'$(MSBuildProjectName)' == 'AnyaAssistant.Cli' Or '$(MSBuildProjectName)' == 'AnyaAssistant.Desktop'">true</_PluginHost>
+    <_PluginTests Condition="'$(MSBuildProjectName)' == 'AnyaAssistant.Cli.Tests' Or '$(MSBuildProjectName)' == 'AnyaAssistant.Studio.Tests'">true</_PluginTests>
+  </PropertyGroup>
+  <ItemGroup Condition="('$(_PluginHost)' == 'true' And '$(PackagePlugins)' != 'false') Or '$(_PluginTests)' == 'true'">
+    <!-- Build dependencies only. Tests also use the concrete tools in unit tests. -->
+    <_PluginProject Include="$(MSBuildThisFileDirectory)src/AnyaAssistant.Plugins.*/*.csproj" />
+    <ProjectReference Include="@(_PluginProject)" ReferenceOutputAssembly="$(_PluginTests)" PrivateAssets="all" />
+  </ItemGroup>
+
+  <Target Name="PackageBundledPlugins" AfterTargets="Build" BeforeTargets="ComputeFilesToPublish"
+          Condition="'@(_PluginProject)' != '' And '$(DesignTimeBuild)' != 'true'">
+    <ItemGroup>
+      <_MainPlugin Include="%(_PluginProject.RootDir)%(_PluginProject.Directory)bin/$(Configuration)/$(TargetFramework)/%(_PluginProject.Filename).dll" />
+      <_PluginFile Include="@(_MainPlugin)" Destination="plugins/bundled/%(_MainPlugin.Filename)/%(_MainPlugin.Filename).dll" />
+      <_Manifest Include="%(_PluginProject.RootDir)%(_PluginProject.Directory)plugin.json" Destination="plugins/bundled/%(_PluginProject.Filename)/plugin.json" />
+      <_PluginFile Include="@(_Manifest)" />
+      <_PluginDependency Include="$(MSBuildThisFileDirectory)src/AnyaAssistant.Plugins.Web/bin/$(Configuration)/$(TargetFramework)/AngleSharp.dll"
+                   Destination="plugins/bundled/AnyaAssistant.Plugins.Web/AngleSharp.dll" />
+      <_PluginFile Include="@(_PluginDependency)" />
+    </ItemGroup>
+    <GetFileHash Files="@(_MainPlugin);@(_PluginDependency)" Algorithm="SHA256">
+      <Output TaskParameter="Items" ItemName="_HashedPlugin" />
+    </GetFileHash>
+    <WriteLinesToFile File="$(IntermediateOutputPath)plugins.lock" Overwrite="true" WriteOnlyWhenDifferent="true"
+                      Lines="{;@(_HashedPlugin->'&quot;%(Filename)%(Extension)&quot;: &quot;%(FileHash)&quot;', ', '); }" />
+    <ItemGroup>
+      <_PluginFile Include="$(IntermediateOutputPath)plugins.lock" Destination="plugins/bundled/plugins.lock" />
+      <ResolvedFileToPublish Include="@(_PluginFile)" RelativePath="%(_PluginFile.Destination)" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+      <FileWrites Include="@(_PluginFile->'$(TargetDir)%(Destination)')" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_PluginFile)" DestinationFiles="@(_PluginFile->'$(TargetDir)%(Destination)')" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

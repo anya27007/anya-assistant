@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using System.Text.Json;
-using AnyaAssistant.Abstractions.Models;
+using AnyaAssistant.Abstractions.Interfaces;
+using AnyaAssistant.Application.Plugins;
 using AnyaAssistant.Application.Chat;
 using AnyaAssistant.Plugins.Web.Tools;
 
@@ -27,11 +28,12 @@ public sealed class SearchRuntime : ISearchRuntime, IWebSearchProvider, ISearchR
     private readonly object _sync = new();
     private IWebSearchProvider? _provider;
     private string? _providerKey;
+    private readonly Lazy<PluginLoader>? _plugins;
 
     public SearchRuntime(
         string dataDirectory,
         IConfiguration configuration,
-        HttpClient httpClient)
+        HttpClient httpClient, Lazy<PluginLoader>? plugins = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(dataDirectory);
         ArgumentNullException.ThrowIfNull(configuration);
@@ -39,9 +41,31 @@ public sealed class SearchRuntime : ISearchRuntime, IWebSearchProvider, ISearchR
         _filePath = Path.Combine(dataDirectory, "search.json");
         _configuration = configuration;
         _httpClient = httpClient;
+        _plugins = plugins;
     }
 
-    public IReadOnlyList<string> AvailableProviders => SearchProviders.All;
+    public IReadOnlyList<string> AvailableProviders => InstalledProviders().Count == 0
+        ? []
+        : [.. SearchProviders.All, .. _plugins?.Value.ProviderNames<ISearchPlugin>() ?? []];
+
+    private IReadOnlyList<string> InstalledProviders()
+    {
+        return _plugins?.Value.SearchFactory == null ? [] : SearchProviders.All;
+    }
+
+    private string ValidateProvider(string? name)
+    {
+        string id = SearchProviders.NormalizeProvider(name);
+        if (InstalledProviders().Count == 0)
+            throw new InvalidOperationException("Плагин веб-поиска не установлен.");
+        if (!SearchProviders.All.Contains(id))
+            _ = Plugin(id);
+        return id;
+    }
+
+    private ISearchPlugin Plugin(string id) =>
+        _plugins?.Value.ResolveProvider<ISearchPlugin>(id)
+        ?? throw new InvalidOperationException($"Провайдер {id} недоступен.");
 
     public SearchSettings Load()
     {
@@ -51,7 +75,7 @@ public sealed class SearchRuntime : ISearchRuntime, IWebSearchProvider, ISearchR
         bool configuredInsecure = bool.TryParse(Setting("WebSearch:AllowInsecureHttp"), out bool allowed) && allowed;
         bool allowInsecureHttp = configuredInsecure || stored.AllowInsecureHttp;
 
-        string provider = SearchProviders.NormalizeProvider(configuredProvider ?? stored.Provider);
+        string provider = ValidateProvider(configuredProvider ?? stored.Provider);
         if (!SearchProviders.NeedsEndpoint(provider))
             return new SearchSettings(provider, string.Empty, allowInsecureHttp);
 
@@ -70,7 +94,7 @@ public sealed class SearchRuntime : ISearchRuntime, IWebSearchProvider, ISearchR
 
     public SearchSettings Save(string provider, string? endpoint, bool? allowInsecureHttp = null)
     {
-        string normalizedProvider = SearchProviders.NormalizeProvider(provider);
+        string normalizedProvider = ValidateProvider(provider);
         StoredSearch stored = ReadFile();
         bool allowInsecure = allowInsecureHttp ?? CurrentAllowInsecureHttp(stored);
         string normalizedEndpoint = SearchProviders.NeedsEndpoint(normalizedProvider)
@@ -112,17 +136,10 @@ public sealed class SearchRuntime : ISearchRuntime, IWebSearchProvider, ISearchR
         {
             if (_provider is not null && _providerKey == key)
                 return _provider;
-            _provider = settings.Provider switch
-            {
-                SearchProviders.Google => new GoogleSiteProvider(_httpClient),
-                SearchProviders.Bing => new BingRssProvider(_httpClient),
-                SearchProviders.SearXng => new SearXngSearchProvider(
-                    _httpClient,
-                    new Uri(settings.Endpoint),
-                    settings.AllowInsecureHttp),
-                _ => throw new InvalidOperationException(
-                    $"Провайдер поиска не поддерживается: {settings.Provider}.")
-            };
+            _provider = SearchProviders.All.Contains(settings.Provider)
+                ? (_plugins?.Value.SearchFactory ?? throw new InvalidOperationException("Плагин веб-поиска не установлен."))
+                    .Create(settings.Provider, _httpClient, settings.Endpoint, settings.AllowInsecureHttp)
+                : Plugin(settings.Provider);
             _providerKey = key;
             return _provider;
         }

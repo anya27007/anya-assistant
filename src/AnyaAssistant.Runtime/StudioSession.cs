@@ -41,11 +41,10 @@ public sealed class StudioSession : IDisposable
 
         string workspaceRoot = new WorkspaceManager().OpenOrCreate(
             workspace ?? config["Workspace:Root"] ?? Path.Combine(resolvedDirectory, "Workspace"));
-        ReviewedWriter writer = new(workspaceRoot);
         ServiceCollection services = new();
         services.AddLogging(builder => builder.AddProvider(new StudioFileLoggerProvider(resolvedDirectory)));
         services.AddSingleton<ISecretStore>(secrets ?? new WindowsSecretStore());
-        RuntimeServices.Add(services, config, workspaceRoot, writer, catalog, resolvedDirectory, persist);
+        RuntimeServices.Add(services, config, workspaceRoot, catalog, resolvedDirectory, persist);
         _services = services.BuildServiceProvider();
         _session = _services.GetRequiredService<ChatSession>();
         _cloud = _services.GetRequiredService<ICloudRuntime>();

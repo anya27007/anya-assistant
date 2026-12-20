@@ -22,6 +22,7 @@ public static class SearchProviders
         return value switch
         {
             Google or Bing or SearXng => value,
+            _ when value.StartsWith("plugin.", StringComparison.Ordinal) => value,
             _ => throw new InvalidOperationException(
                 $"Неизвестный провайдер поиска: {provider}. Доступны: {string.Join(", ", All)}.")
         };

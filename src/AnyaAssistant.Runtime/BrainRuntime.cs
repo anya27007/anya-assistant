@@ -2,6 +2,7 @@
 
 using AnyaAssistant.Abstractions.Interfaces;
 using AnyaAssistant.Application.Chat;
+using AnyaAssistant.Application.Plugins;
 using AnyaAssistant.Brains.CommandOnly;
 using AnyaAssistant.Brains.Local;
 
@@ -14,7 +15,7 @@ public sealed class BrainRuntime(
     IConfiguration configuration,
     IApplicationCatalog catalog,
     HttpClient httpClient,
-    ICloudRuntime cloud) : IBrainRuntime
+    ICloudRuntime cloud, PluginLoader? plugins = null) : IBrainRuntime
 {
     private readonly IConfiguration _configuration = configuration
         ?? throw new ArgumentNullException(nameof(configuration));
@@ -25,7 +26,7 @@ public sealed class BrainRuntime(
     private readonly ICloudRuntime _cloud = cloud
         ?? throw new ArgumentNullException(nameof(cloud));
 
-    public IReadOnlyList<string> AvailableModes => BrainModes.All;
+    public IReadOnlyList<string> AvailableModes => [.. BrainModes.All, .. plugins?.ProviderNames<IBrainPlugin>() ?? []];
 
     public IBrain CreateBrain(string mode)
     {
@@ -35,7 +36,7 @@ public sealed class BrainRuntime(
             BrainModes.CommandOnly => CreateCommandOnly(),
             BrainModes.Local => CreateLocal(),
             BrainModes.Cloud => _cloud.CreateBrain(),
-            _ => throw new InvalidOperationException($"Режим не поддерживается: {mode}.")
+            _ => Plugin(normalized).CreateBrain()
         };
     }
 
@@ -47,9 +48,13 @@ public sealed class BrainRuntime(
             BrainModes.Local => Setting("Brain:Local:Model") ?? string.Empty,
             BrainModes.Cloud => _cloud.Load().Model,
             BrainModes.CommandOnly => CommandOnlyModel(),
-            _ => string.Empty
+            _ => Plugin(normalized).Model
         };
     }
+
+    private IBrainPlugin Plugin(string name) =>
+        plugins?.ResolveProvider<IBrainPlugin>(name)
+        ?? throw new InvalidOperationException($"Провайдер {name} недоступен.");
 
     public HttpClient? CreateLocalChatClient()
     {

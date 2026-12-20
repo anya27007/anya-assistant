@@ -39,10 +39,22 @@ public sealed class PluginLoader : IDisposable
     private readonly List<LoadedPlugin> _plugins = new ();
     private readonly List<PluginLoadFailure> _failures = new ();
     private readonly HashSet<string> _loadedIds = new (StringComparer.OrdinalIgnoreCase);
-    private Dictionary<string, string>? _lockEntries;
     private readonly Dictionary<string, string> _newLockEntries =
         new (StringComparer.OrdinalIgnoreCase);
     private bool _loaded;
+
+    public string? BundledDirectory { get; init; }
+    public PluginContext? Context { get; init; }
+    public ISearchProviderFactory? SearchFactory { get; private set; }
+    private readonly Dictionary<string, IAnyaPlugin> _providers = new(StringComparer.OrdinalIgnoreCase);
+
+    public IEnumerable<string> ProviderNames<T>() where T : IAnyaPlugin =>
+        _providers.Where(pair => pair.Value is T).Select(pair => pair.Key);
+
+    public T ResolveProvider<T>(string name) where T : IAnyaPlugin =>
+        _providers.TryGetValue(name, out IAnyaPlugin? plugin) && plugin is T provider
+            ? provider
+            : throw new InvalidOperationException($"Провайдер {name} не загружен или не входит в Plugins:Trusted.");
 
     public PluginLoader (
         string pluginsDirectory,
@@ -134,49 +146,64 @@ public sealed class PluginLoader : IDisposable
 
         _loaded = true;
 
-        if (!_enabled || !Directory.Exists (_pluginsDirectory))
+        if (_enabled)
         {
-            return Report;
+            if (BundledDirectory != null)
+                LoadDirectory(BundledDirectory, registry, bundled: true);
+            if (!string.Equals(Path.TrimEndingDirectorySeparator(_pluginsDirectory), BundledDirectory,
+                    StringComparison.OrdinalIgnoreCase))
+                LoadDirectory(_pluginsDirectory, registry, bundled: false);
         }
+
+        return Report;
+    }
+
+    private void LoadDirectory(string root, ToolRegistry registry, bool bundled)
+    {
+        if (!Directory.Exists(root)) return;
+        string lockPath = Path.Combine(root, LockFileName);
+        Dictionary<string, string>? hashes;
 
         try
         {
-            _lockEntries = ReadLockFile ();
+            hashes = ReadLockFile (lockPath);
+            if (bundled && hashes == null)
+                throw new IOException("Для штатных плагинов требуется plugins.lock.");
         }
         catch (Exception exception) when (
             exception is IOException or UnauthorizedAccessException or JsonException)
         {
             _failures.Add (new PluginLoadFailure (
-                _lockFilePath,
+                lockPath,
                 $"Не удалось прочитать {LockFileName}: {exception.Message}"));
-            return Report;
+            return;
         }
 
         string[] directories;
 
         try
         {
-            directories = Directory.GetDirectories (_pluginsDirectory);
+            directories = Directory.GetDirectories (root);
         }
         catch (Exception exception) when (
             exception is IOException or UnauthorizedAccessException)
         {
             _failures.Add (new PluginLoadFailure (
-                _pluginsDirectory,
+                root,
                 $"Не удалось прочитать каталог плагинов: {exception.Message}"));
-            return Report;
+            return;
         }
 
         Array.Sort (directories, StringComparer.OrdinalIgnoreCase);
 
         foreach (string directory in directories)
         {
-            LoadPlugin (directory, registry);
+            LoadPlugin (directory, registry, hashes, bundled);
         }
 
         // Первый запуск: фиксируем хэши загруженных сборок в plugins.lock (TOFU).
         // Запись атомарная: сначала временный файл, затем переименование.
-        if (_lockEntries is null && _newLockEntries.Count > 0)
+        if (hashes is null && _newLockEntries.Count > 0)
         {
             try
             {
@@ -190,18 +217,16 @@ public sealed class PluginLoader : IDisposable
                     $"Не удалось создать {LockFileName}: {exception.Message}"));
             }
         }
-
-        return Report;
     }
 
-    private Dictionary<string, string>? ReadLockFile ()
+    private static Dictionary<string, string>? ReadLockFile (string lockPath)
     {
-        if (!File.Exists (_lockFilePath))
+        if (!File.Exists (lockPath))
         {
             return null;
         }
 
-        string json = File.ReadAllText (_lockFilePath);
+        string json = File.ReadAllText (lockPath);
         Dictionary<string, string>? parsed =
             JsonSerializer.Deserialize<Dictionary<string, string>> (
                 json,
@@ -242,7 +267,7 @@ public sealed class PluginLoader : IDisposable
             catch (IOException) when (File.Exists (_lockFilePath))
             {
                 // Другой экземпляр успел создать lock раньше — сверяем хэши.
-                Dictionary<string, string>? existing = ReadLockFile ();
+                Dictionary<string, string>? existing = ReadLockFile (_lockFilePath);
                 if (existing is null
                     || entries.Any (pair =>
                         !existing.TryGetValue (pair.Key, out string? hash)
@@ -276,10 +301,12 @@ public sealed class PluginLoader : IDisposable
             context.Unload ();
         }
 
+        SearchFactory = null;
+        _providers.Clear ();
         _contexts.Clear ();
     }
 
-    private void LoadPlugin (string directory, ToolRegistry registry)
+    private void LoadPlugin (string directory, ToolRegistry registry, Dictionary<string, string>? hashes, bool bundled)
     {
         string manifestPath = Path.Combine (directory, ManifestFileName);
 
@@ -311,7 +338,16 @@ public sealed class PluginLoader : IDisposable
                 manifest.Assembly);
             string assemblyFileName = Path.GetFileName (assemblyPath);
             string assemblyHash = ComputeSha256 (assemblyPath);
-            VerifyHashIfLocked (manifest, assemblyFileName, assemblyHash);
+            VerifyHashIfLocked (hashes, manifest, assemblyFileName, assemblyHash);
+            var dependencies = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string dependency in manifest.Dependencies)
+            {
+                string path = ResolveAssemblyPath(directory, dependency);
+                string name = Path.GetFileName(path);
+                string hash = ComputeSha256(path);
+                VerifyHashIfLocked(hashes, manifest, name, hash);
+                dependencies.Add(name, hash);
+            }
 
             context = new PluginLoadContext (assemblyPath, directory);
             Assembly assembly = context.LoadFromAssemblyPath (assemblyPath);
@@ -321,28 +357,28 @@ public sealed class PluginLoader : IDisposable
                 ?? throw new InvalidOperationException (
                     $"Тип '{manifest.EntryType}' не найден в сборке плагина.");
 
-            if (!typeof (IAnyaPlugin).IsAssignableFrom (entryType)
-                || entryType.IsAbstract
-                || entryType.IsInterface)
-            {
-                throw new InvalidOperationException (
-                    $"Тип '{manifest.EntryType}' не реализует IAnyaPlugin.");
-            }
+            if (!typeof(IAnyaPlugin).IsAssignableFrom(entryType) || entryType.IsAbstract || entryType.IsInterface)
+                throw new InvalidOperationException($"Тип {manifest.EntryType} не реализует IAnyaPlugin.");
 
-            if (entryType.GetConstructor (Type.EmptyTypes) is null)
-            {
-                throw new InvalidOperationException (
-                    $"У типа '{manifest.EntryType}' нет открытого конструктора без параметров.");
-            }
-
-            IAnyaPlugin plugin = (IAnyaPlugin)Activator.CreateInstance (entryType)!;
-            IReadOnlyCollection<ITool> tools = plugin.CreateTools ()
-                ?? throw new InvalidOperationException (
-                    "Плагин вернул null вместо коллекции инструментов.");
+            bool trusted = bundled || _trustedIds.Contains(manifest.Id);
+            var constructor = entryType.GetConstructor([typeof(PluginContext)]);
+            var plugin = (IAnyaPlugin)(constructor != null && Context != null && trusted
+                ? constructor.Invoke([Context])
+                : Activator.CreateInstance(entryType)!);
+            IReadOnlyCollection<ITool> tools = plugin.CreateTools()
+                ?? throw new InvalidOperationException("Плагин вернул null вместо коллекции инструментов.");
 
             ValidateTools (tools, registry);
+            if (trusted && plugin is ISearchProviderFactory && SearchFactory != null)
+                throw new InvalidOperationException("Фабрика поиска уже зарегистрирована.");
 
-            bool trusted = _trustedIds.Contains (manifest.Id);
+            if (hashes is null)
+            {
+                RecordNewHash (manifest, assemblyFileName, assemblyHash);
+                foreach (var (name, hash) in dependencies)
+                    RecordNewHash(manifest, name, hash);
+            }
+
             ITool[] effectiveTools = trusted
                 ? tools.ToArray ()
                 : tools.Select (PluginToolGuard.Wrap).ToArray ();
@@ -352,11 +388,6 @@ public sealed class PluginLoader : IDisposable
                 registry.Register (tool);
             }
 
-            if (_lockEntries is null)
-            {
-                RecordNewHash (manifest, assemblyFileName, assemblyHash);
-            }
-
             _contexts.Add (context);
             context = null;
             _plugins.Add (new LoadedPlugin (
@@ -364,6 +395,10 @@ public sealed class PluginLoader : IDisposable
                 directory,
                 effectiveTools,
                 trusted));
+            if (trusted && plugin is ISearchProviderFactory factory)
+                SearchFactory = factory;
+            if (trusted && plugin is IBrainPlugin or ISearchPlugin)
+                _providers.Add("plugin." + manifest.Id.ToLowerInvariant(), plugin);
         }
         catch (Exception exception)
         {
@@ -380,17 +415,18 @@ public sealed class PluginLoader : IDisposable
         return Convert.ToHexString (SHA256.HashData (stream)).ToLowerInvariant ();
     }
 
-    private void VerifyHashIfLocked (
+    private static void VerifyHashIfLocked (
+        Dictionary<string, string>? hashes,
         PluginManifest manifest,
         string fileName,
         string hash)
     {
-        if (_lockEntries is null)
+        if (hashes is null)
         {
             return;
         }
 
-        if (!_lockEntries.TryGetValue (fileName, out string? expected))
+        if (!hashes.TryGetValue (fileName, out string? expected))
         {
             throw new InvalidOperationException (
                 $"Сборка «{fileName}» плагина «{manifest.Id}» отсутствует в {LockFileName}.");

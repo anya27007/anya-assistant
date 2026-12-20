@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using AnyaAssistant.Application.Plugins;
 using AnyaAssistant.Application.Tools;
 using AnyaAssistant.Cli.Hosting;
 using AnyaAssistant.Cli.Input;
@@ -86,7 +87,7 @@ public sealed class ServiceRegistrationTests
             DirectoryInfo pluginDirectory = temp.CreateSubdirectory ("broken");
             File.WriteAllText (
                 Path.Combine (pluginDirectory.FullName, "plugin.json"),
-                """{"apiVersion":2,"id":"broken","name":"Broken","version":"1","assembly":"missing.dll","entryType":"Sample"}""");
+                """{"apiVersion":1,"id":"broken","name":"Broken","version":"1","assembly":"missing.dll","entryType":"Sample"}""");
 
             Environment.SetEnvironmentVariable ("ANYA_Plugins__Directory", temp.FullName);
             Environment.SetEnvironmentVariable ("ANYA_Workspace__Root", temp.FullName);
@@ -103,6 +104,15 @@ public sealed class ServiceRegistrationTests
 
             _ = provider.GetRequiredService<ToolRegistry> ();
             Assert.Contains ("Плагин не загружен", errors.ToString ());
+            var report = provider.GetRequiredService<PluginLoader>().Report;
+            Assert.Single(report.Failures);
+            Assert.Equal(new[] { "anya.code", "anya.system", "anya.web" },
+                report.Plugins.Select(p => p.Manifest.Id).Order());
+            Assert.All(report.Plugins, p =>
+            {
+                Assert.Equal(1, p.Manifest.ApiVersion);
+                Assert.True(p.Trusted);
+            });
         }
         finally
         {

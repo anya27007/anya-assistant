@@ -11,9 +11,6 @@ using AnyaAssistant.Platform.Applications;
 using AnyaAssistant.Platform.Files;
 using AnyaAssistant.Platform.Process;
 using AnyaAssistant.Platform.Terminal;
-using AnyaAssistant.Plugins.Code.Git;
-using AnyaAssistant.Plugins.Code.Tools;
-using AnyaAssistant.Plugins.System.Tools;
 using AnyaAssistant.Plugins.Web.Tools;
 
 using Microsoft.Extensions.Configuration;
@@ -24,60 +21,34 @@ namespace AnyaAssistant.Runtime;
 
 public static class RuntimeServices
 {
+    private static PluginLoader LoadedPlugins(IServiceProvider services)
+    {
+        // ToolRegistry loads DLLs and itself depends on SearchRuntime.
+        _ = services.GetRequiredService<ToolRegistry>();
+        return services.GetRequiredService<PluginLoader>();
+    }
+
     public static void Add (
         ServiceCollection services,
-        IConfiguration configuration, string workspaceRoot, ReviewedWriter? writer = null,
+        IConfiguration configuration, string workspaceRoot,
         IApplicationCatalog? catalog = null, string? dataDirectory = null, bool? saveHistory = null)
     {
         string resolvedDirectory = ChatSession.ResolveDataDirectory(dataDirectory);
-        ReviewedWriter effectiveWriter = writer ?? new ReviewedWriter(workspaceRoot);
         services.AddSingleton (_ => new HttpClient (new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
         {
             Timeout = TimeSpan.FromMinutes(4)
         });
 
         services.AddSingleton<IApplicationCatalog> (_ => catalog ?? ApplicationCatalog.CreateForWindows ());
-        services.AddSingleton<IApplicationLauncher, ProcessApplicationLauncher> ();
         services.AddSingleton<IProcessRunner, ProcessRunner> ();
         services.AddSingleton<ITerminalService> (p => new PlatformTerminal (p.GetRequiredService<IProcessRunner> ()));
         services.AddSingleton<IFileSystemService, PlatformFileSystem> ();
-        services.AddSingleton<IGitService> (p => new GitClient (workspaceRoot, p.GetRequiredService<IProcessRunner> ()));
-
-        services.AddSingleton<ITool, GetDateTimeTool> ();
-        services.AddSingleton<ITool, GetEnvironmentTool> ();
-        services.AddSingleton<ITool, GetSystemInfoTool> ();
-        services.AddSingleton<ITool, ListProcessesTool> ();
-        services.AddSingleton<ITool, OpenAppTool> ();
-        services.AddSingleton<ITool>(_ => new OpenSiteTool());
-        services.AddSingleton<WebFetchTool>(_ => new WebFetchTool());
-        services.AddSingleton<ITool>(p => p.GetRequiredService<WebFetchTool>());
-
         services.AddSingleton<WorkspaceManager>();
-        services.AddSingleton<ITool> (_ => new ListFilesTool (workspaceRoot));
-        services.AddSingleton<ITool> (_ => new ReadFileTool (workspaceRoot));
-        services.AddSingleton<ITool> (_ => new SearchFilesTool (workspaceRoot));
-        services.AddSingleton(effectiveWriter);
-        services.AddSingleton<IUndoableWriter>(effectiveWriter);
-        services.AddSingleton<ITool>(effectiveWriter);
-        services.AddSingleton<ITool>(_ => new EditFileTool(workspaceRoot));
-        services.AddSingleton<ITool>(p => new DeleteFileTool(workspaceRoot, p.GetRequiredService<IFileSystemService>()));
-        services.AddSingleton<ITool>(p => new GitStatusTool(workspaceRoot, p.GetRequiredService<IGitService>()));
-        services.AddSingleton<ITool>(p => new GitLogTool(workspaceRoot, p.GetRequiredService<IGitService>()));
-        services.AddSingleton<ITool>(p => new GitDiffTool(workspaceRoot, p.GetRequiredService<IGitService>()));
-        services.AddSingleton<ITool>(p => new GitBranchTool(workspaceRoot, p.GetRequiredService<IGitService>()));
-        services.AddSingleton<ITool>(p => new GitCommitTool(workspaceRoot, p.GetRequiredService<IGitService>()));
-        services.AddSingleton<ITool>(p => new RunCommandTool(p.GetRequiredService<ITerminalService>(), workspaceRoot));
-
         services.AddSingleton<SearchRuntime>(p => new SearchRuntime(
             resolvedDirectory, configuration,
-            p.GetRequiredService<HttpClient>()));
+            p.GetRequiredService<HttpClient>(), new Lazy<PluginLoader>(() => LoadedPlugins(p))));
         services.AddSingleton<ISearchRuntime>(p => p.GetRequiredService<SearchRuntime>());
         services.AddSingleton<IWebSearchProvider>(p => p.GetRequiredService<SearchRuntime>());
-        services.AddSingleton<ITool, WebSearchTool>();
-        services.AddSingleton<ITool>(p => new FindSiteTool(
-            p.GetRequiredService<IWebSearchProvider>(),
-            () => SearchProviders.DisplayName(p.GetRequiredService<ISearchRuntime>().Load().Provider)));
-
         services.AddSingleton<ICloudRuntime>(p => new CloudRuntime(
             resolvedDirectory, configuration,
             p.GetRequiredService<ISecretStore>(), p.GetRequiredService<HttpClient>()));
@@ -85,15 +56,22 @@ public static class RuntimeServices
             p.GetRequiredService<ICloudRuntime>(), p.GetRequiredService<ISearchRuntime>()));
         services.AddSingleton<IBrainRuntime>(p => new BrainRuntime(
             configuration, p.GetRequiredService<IApplicationCatalog>(),
-            p.GetRequiredService<HttpClient>(), p.GetRequiredService<ICloudRuntime>()));
+            p.GetRequiredService<HttpClient>(), p.GetRequiredService<ICloudRuntime>(), LoadedPlugins(p)));
         services.AddSingleton<IBrain>(p => p.GetRequiredService<IBrainRuntime>()
             .CreateBrain(BrainModes.Normalize(configuration["Brain:Provider"])));
         services.AddSingleton<RiskClassifier> ();
         services.AddSingleton<IPermissionService, PermissionService> ();
-        services.AddSingleton (_ => new PluginLoader (
+        services.AddSingleton (p => new PluginLoader (
             ResolvePluginsDirectory (configuration),
             PluginsEnabled (configuration),
-            configuration["Plugins:Trusted"]));
+            configuration["Plugins:Trusted"])
+            {
+                BundledDirectory = Path.Combine(AppContext.BaseDirectory, "plugins", "bundled"),
+                Context = new PluginContext(workspaceRoot, p.GetRequiredService<IApplicationCatalog>(),
+                    p.GetRequiredService<IProcessRunner>(), p.GetRequiredService<ITerminalService>(),
+                    p.GetRequiredService<IFileSystemService>(), p.GetRequiredService<IWebSearchProvider>(),
+                    () => SearchProviders.DisplayName(p.GetRequiredService<ISearchRuntime>().Load().Provider))
+            });
 
         services.AddSingleton (provider =>
         {
@@ -132,14 +110,13 @@ public static class RuntimeServices
         services.AddSingleton<AgentService> ();
 
         services.AddSingleton(provider => CreateChatSession(
-            provider, configuration, workspaceRoot, effectiveWriter, dataDirectory, saveHistory));
+            provider, configuration, workspaceRoot, dataDirectory, saveHistory));
     }
 
     private static ChatSession CreateChatSession(
         IServiceProvider provider,
         IConfiguration configuration,
         string workspaceRoot,
-        ReviewedWriter writer,
         string? dataDirectory,
         bool? saveHistory)
     {
@@ -148,6 +125,7 @@ public static class RuntimeServices
         LegacyDataMigration.Migrate(directory, persist);
         IBrain brain = provider.GetRequiredService<IBrain>();
         ToolRegistry registry = provider.GetRequiredService<ToolRegistry>();
+        IUndoableWriter? writer = registry.GetAll().OfType<IUndoableWriter>().FirstOrDefault();
         IPermissionService permissions = provider.GetRequiredService<IPermissionService>();
         AgentOptions options = provider.GetRequiredService<AgentOptions>();
         IBrainRuntime brains = provider.GetRequiredService<IBrainRuntime>();

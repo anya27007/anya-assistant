@@ -21,6 +21,7 @@ public static class BrainModes
             "" or "command-only" or "commandonly" or "command" => CommandOnly,
             "local" or "ollama" or "local-ollama" => Local,
             "cloud" or "cloudapi" or "cloud-api" or "api" => Cloud,
+            _ when value.StartsWith("plugin.", StringComparison.Ordinal) => value,
             _ => throw new InvalidOperationException(
                 $"Неизвестный режим: {mode}. Доступны: CommandOnly, Local, Cloud.")
         };

@@ -86,6 +86,6 @@ internal sealed class ConfigChatCommand : IChatCommand
 
         return CommandInfo.FormatSettings(settings) +
                "\n\nКоманды: /config cloud <provider> <model> [endpoint]; /config set-key <ключ>; " +
-               "/config search <google|bing|searxng> [endpoint]; /config set <ключ> <значение>.";
+               "/config search <google|bing|searxng|plugin.ID> [endpoint]; /config set <ключ> <значение>.";
     }
 }

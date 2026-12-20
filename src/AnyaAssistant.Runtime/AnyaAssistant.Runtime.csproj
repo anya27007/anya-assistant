@@ -9,9 +9,6 @@
     <ProjectReference Include="..\AnyaAssistant.Brains\AnyaAssistant.Brains.csproj" />
     <ProjectReference Include="..\AnyaAssistant.Platform\AnyaAssistant.Platform.csproj" />
     <ProjectReference Include="..\AnyaAssistant.Infrastructure\AnyaAssistant.Infrastructure.csproj" />
-    <ProjectReference Include="..\AnyaAssistant.Plugins.System\AnyaAssistant.Plugins.System.csproj" />
-    <ProjectReference Include="..\AnyaAssistant.Plugins.Code\AnyaAssistant.Plugins.Code.csproj" />
-    <ProjectReference Include="..\AnyaAssistant.Plugins.Web\AnyaAssistant.Plugins.Web.csproj" />
     <PackageReference Include="Microsoft.Extensions.Configuration" />
     <PackageReference Include="Microsoft.Extensions.Configuration.EnvironmentVariables" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Json" />

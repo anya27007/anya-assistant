@@ -63,6 +63,37 @@ public sealed class SearchSettingsTests : IDisposable
         Assert.Equal(count, messages.Count);
     }
 
+    [Fact]
+    public async Task DisabledPluginsLeaveChatAvailableWithoutTools()
+    {
+        const string key = "ANYA_Plugins__Enabled";
+        string? previous = Environment.GetEnvironmentVariable(key);
+        try
+        {
+            Environment.SetEnvironmentVariable(key, "false");
+            using var session = new StudioSession(_temp.FullName, catalog: new EmptyCatalog());
+            Assert.Empty(session.Tools);
+            Assert.Null(session.SearchInfo);
+            Assert.Contains("CommandOnly", (await session.Ask("/mode", Deny, default)).Text);
+            Assert.Contains("недоступна", (await session.Ask("/write test.txt text", Deny, default)).Text);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(key, previous);
+        }
+    }
+
+    [Fact]
+    public void RuntimeDiscoversPluginsWithoutReferencingTheirAssemblies()
+    {
+        Assert.DoesNotContain(typeof(StudioSession).Assembly.GetReferencedAssemblies(),
+            reference => reference.Name!.StartsWith("AnyaAssistant.Plugins.", StringComparison.Ordinal));
+        using var session = new StudioSession(_temp.FullName, catalog: new EmptyCatalog());
+        Assert.Contains("code.write_file", session.Tools);
+        Assert.Contains("system.run_command", session.Tools);
+        Assert.Contains("web.search", session.Tools);
+    }
+
     private static Task<bool> Deny(string _) => Task.FromResult(false);
 
     private sealed class EmptyCatalog : IApplicationCatalog

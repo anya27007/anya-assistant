@@ -74,7 +74,7 @@ public sealed class ChatSettingsService
             }
         }
         lines.Add("Команды: /config cloud <провайдер> <модель> [endpoint]; /config set-key <ключ>; " +
-                  "/config search <google|bing|searxng> [endpoint]; /config set <ключ> <значение>");
+                  "/config search <google|bing|searxng|plugin.ID> [endpoint]; /config set <ключ> <значение>");
         return string.Join("\n", lines);
     }
 
@@ -107,14 +107,14 @@ public sealed class ChatSettingsService
             {
                 if (_search == null) throw new InvalidOperationException("Поиск не подключён.");
                 if (tokens.Length is not (2 or 3))
-                    throw new ArgumentException("Использование: /config search <google|bing|searxng> [endpoint]");
+                    throw new ArgumentException("Использование: /config search <google|bing|searxng|plugin.ID> [endpoint]");
                 string? endpoint = tokens.Length == 3 ? tokens[2] : null;
                 return new(FormatSavedSearch(_search.Save(tokens[1], endpoint)), []);
             }
 
             if (!tokens[0].Equals("set", StringComparison.OrdinalIgnoreCase))
                 return new("Использование: /config [show], /config cloud <провайдер> <модель> [endpoint], " +
-                           "/config set-key <ключ>, /config search <google|bing|searxng> [endpoint], /config set <ключ> <значение>", []);
+                           "/config set-key <ключ>, /config search <google|bing|searxng|plugin.ID> [endpoint], /config set <ключ> <значение>", []);
 
             string[] setParts = arguments.Split(
                 ' ', 3, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);

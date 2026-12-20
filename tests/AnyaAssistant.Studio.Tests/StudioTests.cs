@@ -2,6 +2,7 @@ using Microsoft.Data.Sqlite;
 using System.Text.Json;
 using AnyaAssistant.Application.Chat;
 using AnyaAssistant.Runtime;
+using AnyaAssistant.Plugins.Code.Tools;
 using Xunit;
 
 namespace AnyaAssistant.Studio.Tests;
