@@ -1,12 +1,13 @@
 const $ = s => document.querySelector(s);
-const box = $('#compose textarea'), log = $('#log'), dlg = $('dialog');
+const box = $('#compose textarea'), log = $('#log'), dlg = $('#dialog');
 const channel = $('meta[name=channel]').content;
 const requests = new Map();
 let sequence = 0;
 function post(type, id, data = {}) {
     window.external.sendMessage(JSON.stringify({channel, type, id, ...data}));
 }
-window.external.receiveMessage(raw => {
+const offline = typeof window.external?.receiveMessage !== 'function';
+if (!offline) window.external.receiveMessage(raw => {
     const {id, type, data} = JSON.parse(raw);
     const request = requests.get(id);
     if (!request) return;
@@ -21,6 +22,7 @@ window.external.receiveMessage(raw => {
     } else request.event(type, data);
 });
 function api(type, data = {}, signal, event = () => {}, id = ++sequence) {
+    if (offline) return Promise.reject(Error('Для этой команды откройте Anya Assistant Desktop.'));
     return new Promise((resolve,reject) => {
         requests.set(id,{resolve,reject,event});
         signal?.addEventListener('abort',() => {
@@ -51,15 +53,15 @@ function endLoop() {
 loopButton.onclick=()=>{
     if(handsFree){endLoop();return;}
     if(document.body.dataset.mode!=='idle' || !state?.voice) return;
-    loop(true);
+    navigate("voice"); loop(true);
     listen();
 };
 loop(false);
 let sound = true;
-const mic = $('#mic'), sphere = $('#sphere'), excerpt = $('#excerpt');
+const mic = $('#mic'), sphere = $('#sphere');
 const show = message => $('#notice').textContent = message;
 const icon = (button, name, label) => {
-    button.querySelector('use').setAttribute('href','#i-'+name);
+    button.classList.toggle('stop',name==='stop');
     button.title = label; button.setAttribute('aria-label',label);
 };
 function mode(value, title, subtitle='') {
@@ -72,23 +74,170 @@ function mode(value, title, subtitle='') {
 }
 function idle(message='') {
     if (message) loop(false);
-    mode('idle','Нажмите, чтобы говорить',message || (!excerpt.hidden ? '' : sound ? 'Ответ прозвучит после паузы' : 'Ответ появится на экране'));
-}
-function preview(text) {
-    excerpt.hidden = !text;
-    excerpt.textContent = text;
+    mode('idle','Говорить',message);
+    if (message && $('#voice').hidden) notify(message);
 }
 function element(tag, text) {
     const node = document.createElement(tag);
     node.textContent = text;
     return node;
 }
-function drawer(which) {
-    if(which && handsFree) {loop(false);if(recording)recording(true);}
-    $('aside').hidden = which !== 'menu';
-    $('#drawer').hidden = which !== 'history';
-    $('#shade').hidden = !which;
-    log.scrollTop = log.scrollHeight;
+const pages = [...document.querySelectorAll('nav button')];
+const icons = [['Chat903','Chat'], ['Mic','Mic903'], ['Clock','Clock1113'], ['Gear','Gear1333']];
+const asset = name => new URL('img'+name+'.svg', document.querySelector('script[src]').src).href;
+function picture(name) {
+    const img = document.createElement('img');
+    img.src = asset(name);
+    img.alt = '';
+    return img;
+}
+function action(name, title, handle) {
+    const b = element('button','');
+    b.title = title;
+    b.setAttribute('aria-label',title);
+    if (name === 'Eq') {
+        const eq = element('canvas','');
+        eq.width = eq.height = 36;
+        const glyph = picture('GraphicEq1'), mask = picture('GraphicEq');
+        Promise.all([glyph.decode(),mask.decode()]).then(() => {
+            const ctx = eq.getContext('2d');
+            ctx.drawImage(glyph,0,0,36,36);
+            ctx.globalCompositeOperation = 'destination-in';
+            ctx.drawImage(mask,-6,-9.086,48,53.333);
+        });
+        b.append(eq);
+    } else b.append(picture(name));
+    b.onclick = handle;
+    return b;
+}
+let started, timerId;
+function navigate(page) {
+    document.body.classList.remove('open');
+    if (page !== 'voice' && document.body.dataset.view === 'voice') {
+        loop(false);
+        if (recording) recording(true);
+    }
+    document.body.dataset.view = page;
+    $('.brand strong').textContent = page === 'chat' ? 'Anya assistant' : 'Ассистент';
+    pages.forEach((button,i) => {
+        const active = page === button.dataset.page;
+        $('#'+button.dataset.page).hidden = !active;
+        if (active) button.setAttribute('aria-current','page');
+        else button.removeAttribute('aria-current');
+        button.querySelector('img').src = asset(icons[i][Number(active)]);
+    });
+    if (page === 'chat') log.scrollTop = log.scrollHeight;
+    if (page === 'history') renderHistory();
+    clearInterval(timerId);
+    if (page === 'voice') {
+        started = Date.now();
+        const tick = () => $('.meta time').textContent = new Date(Date.now()-started).toISOString().slice(14,19);
+        tick();
+        timerId = setInterval(tick,1000);
+        $('#transcript').scrollTop = $('#transcript').scrollHeight;
+    }
+}
+pages.forEach(button => button.onclick = () => navigate(button.dataset.page));
+const pins = new Set();
+const snippets = new Map();
+const sample = [
+    ['План поездки','Добавь места с вегетарианской едой','Сегодня, 9:30','Сегодня'],
+    ['Ошибка в Python','KeyError при чтении JSON-файла','Сегодня, 8:12','Сегодня'],
+    ['Письмо арендодателю','Вежливый отказ и продление договора','Вчера, 18:04','Вчера'],
+    ['Идеи для подарка','Подарок сестре до 50 €','Ср, 20:15','На прошлой неделе'],
+    ['Рабочие заметки','Итоги встречи и список задач на неделю','Пн, 14:20','На прошлой неделе'],
+    ['Голосовой чат','Рецепт ужина из того, что есть дома','Вчера, 12:40','Вчера']
+];
+function openChat(chat) {
+    navigate('chat');
+    if (offline) {
+        state.user.chat = chat;
+        state.history = [];
+        refresh(true);
+    } else ask('/chat '+chat,true);
+}
+function renderHistory() {
+    if (!state) return;
+    const query = $('#search').value.toLowerCase().trim();
+    const groups = new Map();
+    const results = $('#results');
+    results.replaceChildren();
+    for (const chat of new Set([state.user.chat,...state.chats])) {
+        const [,hint='',time='',group='Недавние'] = offline && sample.find(row=>row[0]===chat) || [];
+        const description = snippets.get(chat) || hint;
+        if (!(chat+' '+description).toLowerCase().includes(query)) continue;
+        const pinned = pins.has(chat);
+        const key = pinned ? 'Закреплённые' : group;
+        if (!groups.has(key)) groups.set(key,[]);
+        const row = element('button','');
+        row.className = 'entry'+(pinned?' pinned':'');
+        const badge = element('i','');
+        badge.className = 'badge';
+        badge.append(picture(pinned?'Pin1113':chat==='Голосовой чат'?'Mic903':'Chat'));
+        const label = element('span',description);
+        label.prepend(element('b',chat));
+        row.append(badge,label,element('time',time));
+        row.onclick = () => openChat(chat);
+        const entry = element('div','');
+        entry.className = 'history-entry';
+        const remove = action('Trash','Удаление недоступно через UiBridge',()=>{});
+        remove.disabled = true;
+        entry.append(row,remove);
+        groups.get(key).push(entry);
+    }
+    for (const key of new Set(['Закреплённые','Сегодня','Вчера',...groups.keys()])) {
+        if (groups.has(key)) results.append(element('h3',key),...groups.get(key));
+    }
+    if (!results.childElementCount) results.append(element('h3','Чаты не найдены'));
+}
+function renderPlugins() {
+    const list = $('#plugins');
+    list.replaceChildren();
+    const names = {code:'Code',system:'System',web:'Web'};
+    for (const id of new Set(state.tools.map(t=>t.split('.')[0]))) {
+        const row = element('div',names[id] || id);
+        const segment = element('div','');
+        segment.className = 'segment';
+        const details = element('button','Настройки');
+        details.className = 'pink';
+        details.onclick = () => dialog(names[id] || id, state.tools.filter(t=>t.split('.')[0]===id).join('\n')+
+            '\n\nДля отключения измените enabled в plugin.json и перезапустите приложение.',[],null);
+        const on = element('span','ON');
+        on.className = 'on';
+        const off = element('span','OFF');
+        if (offline) {
+            const toggle = enabled => {
+                off.classList.toggle('on',!enabled);
+                on.classList.toggle('on',enabled);
+            };
+            toggle(id !== 'system');
+            off.onclick = () => toggle(false);
+            on.onclick = () => toggle(true);
+            segment.append(off);
+        }
+        if (offline && id === 'web') details.hidden = true;
+        segment.prepend(details);
+        segment.append(on);
+        row.append(segment);
+        list.append(row);
+    }
+}
+function transcript(text, mine) {
+    const line = element('p',text);
+    $('#lines').append(element('small',mine?'Вы':'Ассистент'),line);
+    $('#transcript').scrollTop = $('#transcript').scrollHeight;
+    return line;
+}
+function notify(text) {
+    const output = $('output');
+    output.textContent = text;
+    output.hidden = false;
+    clearTimeout(notify.timeout);
+    notify.timeout = setTimeout(()=>output.hidden=true,3200);
+}
+async function copy(text) {
+    try { await navigator.clipboard.writeText(text); notify('Скопировано'); }
+    catch { await dialog('Скопируйте текст',text,[],null); }
 }
 function mdInline(text, parent) {
     let buffer = '';
@@ -264,12 +413,16 @@ function renderMarkdownInto(target, value) {
 function bubble(text, mine, actions = []) {
     const node = document.createElement('article');
     if (mine) node.className = 'mine';
-    else node.append(element('strong','Аня'));
+    else node.append(Object.assign(element('span',''),{className:'logo'}));
+    const line = transcript(text,mine);
+    const question = $('#messages .mine:last-of-type')?.textContent;
     const content = mine ? element('span', text) : document.createElement('div');
     if (!mine) content.className = 'md';
     node.append(content);
     $('#messages').append(node);
     const update = value => {
+        line.textContent = value;
+        $('#transcript').scrollTop = $('#transcript').scrollHeight;
         if (mine) content.textContent = value;
         else renderMarkdownInto(content, value);
         log.scrollTop = log.scrollHeight;
@@ -277,12 +430,15 @@ function bubble(text, mine, actions = []) {
     const finish = (value, tools) => {
         if (tools?.length) node.append(element('small',tools.join(' · ')));
         if (!mine) {
-            const play = element('button','▷  Озвучить');
-            play.onclick = () => {
-                if (recording || controller) return;
-                drawer(); stopOutput(); preview(value); speak(value);
-            };
-            node.append(document.createElement('br'),play);
+            const actions = element('div','');
+            actions.className = 'row';
+            actions.append(action('Copy1','Копировать',()=>copy(value)),
+                action('Redo','Вернуть запрос в поле ввода',()=>{ if (question) {box.value=question;box.focus();} }),
+                action('Eq','Озвучить',()=>{
+                    if (recording || controller) return;
+                    stopOutput(); speak(value);
+                }));
+            node.append(actions);
         }
         update(value);
     };
@@ -372,38 +528,48 @@ const speaker = $('#speaker');
 speaker.onchange = async () => {
     if (!state || controller || recording) { speaker.value = state?.speaker; return; }
     speaker.disabled = $('#demo').disabled = true;
-    try { state.speaker = await api('selectVoice',{speaker:speaker.value}); }
+    try { state.speaker = await api('selectVoice',{speaker:speaker.value}); await refresh(); }
     catch (e) { speaker.value = state.speaker; await dialog('Голос Ани',e.message,[],null); }
     finally { speaker.disabled = $('#demo').disabled = false; }
 };
 $('#demo').onclick = () => {
     if (controller || recording || !state) return;
-    loop(false); stopOutput(); drawer();
+    loop(false); stopOutput(); navigate("voice");
     speak('Привет! Я Аня. У меня для тебя кое-что есть. Хочешь послушать? Тогда давай начнём!');
 };
 async function refresh(history = false) {
-    state = await api('state');
+    if (!offline) state = await api('state');
     $('#voices').hidden = !state.neural;
-    $('#speaker').value = state.speaker;
+    speaker.value = state.speaker;
+    $('#voiceName').textContent = 'Голос: '+(speaker.selectedOptions[0]?.textContent || 'Системный')+' • Русский';
     $('#title').textContent = state.user.chat;
     $('#status').textContent = [state.mode,state.model].filter(Boolean).join(' · ');
-    if ($('#mode').value !== state.mode) $('#mode').value = state.mode;
-    $('#undo').disabled = !state.undoPath;
+    if (![...$('#mode').options].some(o=>o.value===state.mode)) $('#mode').add(new Option(state.mode));
+    $('#mode').value = state.mode;
+    $('#pin').setAttribute('aria-pressed',String(pins.has(state.user.chat)));
+    $('#undo').hidden = !state.undoPath;
     $('#undo').title = state.undoPath || 'Нет правок в этом сеансе';
-    if (!state.voice) show('Голосовая модель не установлена. Доступен ввод с клавиатуры.');
-    if (!state.voice) $('#mic').title = 'Не найдена локальная модель Vosk';
-    const chats = [...new Set([state.user.chat,...state.chats,'Основной'])];
-    $('nav').replaceChildren(...chats.map(chat => {
+    if (!state.voice && !offline) show('Голосовая модель не установлена. Доступен ввод с клавиатуры.');
+    const chats = [...new Set([state.user.chat,...state.chats,...(offline?[]:['Основной'])])];
+    $('#recent').replaceChildren(...chats.slice(0,offline?5:50).map(chat => {
         const b = element('button',chat);
         if (chat === state.user.chat) b.className = 'active';
-        b.onclick = () => { drawer(); ask('/chat ' + chat, true); };
+        b.onclick = () => openChat(chat);
         return b;
     }));
+    renderPlugins();
     if (history) {
         $('#messages').replaceChildren();
-        preview('');
+        $('#lines').replaceChildren();
         for (const item of state.history) { bubble(item.question,true); bubble(item.answer,false); }
     }
+    if (state.history.length) snippets.set(state.user.chat,state.history.at(-1).question);
+    if (!$('#history').hidden) renderHistory();
+    $('#suggestions').replaceChildren(...['Что ты умеешь?', 'Покажи время', 'Составь план поездки'].map(text => {
+        const button = element('button',text);
+        button.onclick = () => { box.value=text; box.focus(); };
+        return button;
+    }));
 }
 function dialog(title, text, fields = [], submit = 'Сохранить') {
     if (dlg.open) return Promise.resolve(null);
@@ -439,6 +605,7 @@ function dialog(title, text, fields = [], submit = 'Сохранить') {
         resolve(dlg.returnValue === 'yes' ? inputs.map(i => i.value.trim()) : null));
 }
 async function ask(text, silent=false, spoken=false) {
+    if (offline) { notify('Для отправки откройте Anya Assistant Desktop.'); return; }
     if (controller || !text.trim() || recording || dlg.open) return;
     if (!spoken) loop(false);
     stopOutput();
@@ -446,7 +613,7 @@ async function ask(text, silent=false, spoken=false) {
     const signal=controller.signal, start=Date.now();
     let partial='', current, answer='', problem='';
     if (!silent) {
-        context(); box.value=''; bubble(text,true); preview(text);
+        context(); box.value=''; bubble(text,true);
         mode('thinking','Думаю…');
     }
     icon($('#send'),'stop','Остановить');
@@ -462,13 +629,12 @@ async function ask(text, silent=false, spoken=false) {
             if (!partial) { current=bubble('',false); mode('thinking','Отвечаю…'); }
             partial+=chunk;
             current.update(partial);
-            preview(partial.slice(-150));
         });
         if(!silent) {
             answer=result.text;
             if(current) current.finish(answer,result.actions);
             else bubble(answer,false,result.actions);
-            preview(answer);
+            snippets.set(state.user.chat,text);
         }
         if(silent) await refresh(text.startsWith('/chat '));
         else refresh().catch(()=>{});
@@ -477,7 +643,7 @@ async function ask(text, silent=false, spoken=false) {
         if (!silent) bubble(problem,false);
     } finally {
         clearInterval(timer); controller=null; icon($('#send'),'send','Отправить');
-        if(!$('#drawer').hidden) box.focus();
+        if(!$('#chat').hidden) box.focus();
     }
     if (answer && sound && (spoken || !text.startsWith('/'))) await speak(answer);
     else if (spoken && !problem) readyToListen();
@@ -493,22 +659,79 @@ $('#mode').onchange=async e=>{
     e.target.disabled=true;
     try {
         const saved=await api('mode',{mode:desired});
-        show(saved.text || '');
+        notify(saved.text || '');
         await refresh();
     } catch(err) {
         e.target.value=state.mode;
-        show(err.message);
+        notify(err.message);
     } finally { e.target.disabled=false; }
 };
-$('#menu').onclick=()=>drawer('menu');
-$('#title').onclick=$('#transcript').onclick=excerpt.onclick=()=>drawer('history');
-$('#keyboard').onclick=()=>{drawer('history');box.focus();};
-$('#shade').onclick=$('#hide').onclick=$('#dismiss').onclick=()=>drawer();
-$('#undo').onclick=()=>{drawer();ask('/undo');};
-document.onkeydown=e=>{if(e.key==='Escape'&&!dlg.open){loop(false);drawer(); if(recording) recording(true); else if(controller)controller.abort(); else {stopOutput();idle();}}};
+$('#audioSettings').onclick = () => $('#audioPanel').showModal();
+$('#closeAudio').onclick = () => $('#audioPanel').close();
+for (const id of ['demo','loop']) $('#'+id).addEventListener('click',()=>$('#audioPanel').close(),true);
+$('#menu').onclick = () => document.body.classList.toggle('open');
+document.addEventListener('click', e => {
+    if (!e.target.closest('aside,#menu')) document.body.classList.remove('open');
+});
+$('#keyboard').onclick = () => { navigate('chat'); box.focus(); };
+$('#dictate').onclick = () => { navigate('voice'); listen(); };
+$('#end').onclick = () => { endLoop(); navigate('chat'); };
+$('#captions').onclick = () => {
+    const panel = $('#transcript');
+    panel.hidden = !panel.hidden;
+    $('#captions').setAttribute('aria-pressed',String(!panel.hidden));
+};
+$('#undo').onclick = () => { navigate('chat'); ask('/undo'); };
+$('#search').oninput = renderHistory;
+$('#create').onclick = () => $('#new').click();
+$('#pin').onclick = () => {
+    if (!state) return;
+    const chat = state.user.chat;
+    if (pins.has(chat)) pins.delete(chat); else pins.add(chat);
+    $('#pin').setAttribute('aria-pressed',String(pins.has(chat)));
+    notify(pins.has(chat)?'Чат закреплён до закрытия приложения':'Чат откреплён');
+};
+$('#share').onclick = () => copy($('#messages').innerText);
+$('#export').onclick = () => copy([...document.querySelectorAll('#messages article')]
+    .map(node => (node.classList.contains('mine')?'Вы: ':'Ассистент: ')+node.textContent).join('\n\n'));
+$('#attach').onclick = () => $('#file').click();
+$('#file').onchange = async e => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    if (file.size > box.maxLength*4) return notify('Файл слишком большой');
+    const text = await file.text();
+    if (box.value.length+text.length > box.maxLength || text.includes('\0')) return notify('Нужен текст до 4096 символов');
+    box.setRangeText(text,box.selectionStart,box.selectionEnd,'end');
+    box.focus();
+};
+document.querySelectorAll('.panel').forEach((panel,i) => {
+    const button = element('button',panel.dataset.name || panel.querySelector('h2').textContent);
+    if (!i) button.className = 'active';
+    button.onclick = () => {
+        $('#tabs .active').classList.remove('active');
+        button.classList.add('active');
+        panel.scrollIntoView({block:'start'});
+    };
+    $('#tabs').append(button);
+});
+document.onkeydown = e => {
+    if (dlg.open || $('#audioPanel').open) return;
+    if (e.key==='Escape') {
+        document.body.classList.remove('open');
+        endLoop();
+        if (document.body.dataset.view!=='chat') navigate('chat');
+    }
+    if (!e.ctrlKey) return;
+    if (e.code==='KeyN') $('#new').click();
+    else if (e.code==='KeyK') { navigate('history'); $('#search').focus(); }
+    else if (pages[+e.key-1]) pages[+e.key-1].click();
+    else return;
+    e.preventDefault();
+};
 $('#new').onclick = async () => {
     const result = await dialog('Новый чат','Можно открыть существующий чат по имени.',[['Название','',64]],'Открыть');
-    if (result?.[0]) { drawer(); await ask('/chat ' + result[0],true); }
+    if (result?.[0]) { openChat(result[0]); }
 };
 $('#prefs').onclick = async () => {
     if (!state || controller || recording) return;
@@ -531,16 +754,16 @@ $('#prefs').onclick = async () => {
     if (changed) {
         try {
             const saved = await api('cloud',{provider, endpoint, model, key});
-            show(saved.text);
-        } catch (e) { show(e.message); }
+            notify(saved.text);
+        } catch (e) { notify(e.message); }
     }
     const searchChanged = !state.search || searchProvider !== (search.provider || 'google')
         || (searchEndpoint || '') !== (search.endpoint || '');
     if (searchChanged) {
         try {
             const saved = await api('search',{provider:searchProvider, endpoint:searchEndpoint});
-            show(saved.text);
-        } catch (e) { show(e.message); }
+            notify(saved.text);
+        } catch (e) { notify(e.message); }
     }
     if (changed || searchChanged) await refresh();
 };
@@ -552,7 +775,7 @@ async function listen() {
     if (document.body.dataset.mode==='request') {generation++;loop(false);idle();return;}
     if (document.body.dataset.mode!=='idle') return;
     if (!state?.voice) { idle('Голосовая модель не загружена. Используйте клавиатуру.'); return; }
-    context(); stopOutput(); drawer(); preview('');
+    context(); stopOutput();
     mode('listen','Слушаю','После паузы отправлю фразу · Esc — отмена');
     const capture = new AbortController();
     const id = ++sequence;
@@ -576,4 +799,32 @@ sphere.onclick=mic.onclick=listen;
 document.addEventListener('visibilitychange',()=>{if(document.hidden){loop(false);if(recording)recording(true);}});
 window.speechSynthesis?.getVoices();
 idle();
-refresh(true).then(()=>post("ready",++sequence)).catch(e=>idle(e.message));
+if (offline) {
+    $('#prefs small').textContent = 'Помнить факты о вас между чатами';
+    $('#prefs span').className = 'switch';
+    $('#prefs').setAttribute('aria-pressed','true');
+    $('#prefs').onclick = () => $('#prefs').setAttribute('aria-pressed',String($('#prefs').getAttribute('aria-pressed')!=='true'));
+    $('#audioSettings span').textContent = 'Встроенный';
+    // Только для просмотра HTML без Photino.
+    state = {user:{chat:'План поездки',name:'',preferences:''},chats:sample.map(row=>row[0]),
+        tools:['code.write_file','system.open_app','web.search'],history:[],speaker:'kseniya',neural:true,
+        mode:'CommandOnly',model:'',workspace:'Демонстрация'};
+    pins.add('Рабочие заметки');
+    refresh(true);
+    bubble('Составь план на 3 дня в Лиссабоне. Бюджет — 400 €.',true);
+    bubble('Маршрут на три дня в Лиссабоне\n\n1. Алфама и замок Святого Георгия\n2. Белен и набережная Тежу\n3. Синтра и мыс Рока',false);
+    const card = element('div','На жильё, питание и транспорт');
+    card.className = 'card';
+    card.prepend(element('strong','Бюджет — 400 €'),document.createElement('br'));
+    $('.md').append(card);
+    bubble('Добавь места с вегетарианской едой.',true);
+    $('#lines').replaceChildren();
+    transcript('Какая завтра погода во Франкфурте?',true);
+    transcript('Завтра +6 °C, облачно, днём возможен дождь.',false);
+    transcript('Нужен ли зонт?',true);
+    transcript('Да. Возьмите зонт на вечер.',false);
+    $('#phase').textContent='Слушаю';
+    $('#voiceName').textContent='Голос: Лето • Русский';
+} else {
+    refresh(true).then(()=>post('ready',++sequence)).catch(e=>idle(e.message));
+}

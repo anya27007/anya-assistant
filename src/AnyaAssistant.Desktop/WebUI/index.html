@@ -1,41 +1,111 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src app:; style-src app:; img-src app:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' app:; style-src 'self' app:; img-src 'self' app:; font-src 'self' app:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="channel" content="CHANNEL_TOKEN">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Аня · Голосовой режим</title>
-<link rel="stylesheet" href="app://anya/styles.css"><script src="app://anya/orb.js" defer></script><script src="app://anya/app.js" defer></script>
-</head><body data-mode="idle">
-<svg class="defs" aria-hidden="true"><defs><symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5M9 22h6"/></symbol><symbol id="i-keys" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h.2M10 9h.2M14 9h.2M18 9h.2M6 12h.2M10 12h.2M14 12h.2M18 12h.2M9 15h6"/></symbol><symbol id="i-volume" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3ZM16 9q3 3 0 6M19 6q6 6 0 12"/></symbol><symbol id="i-off" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3ZM16 10l5 5m0-5-5 5"/></symbol><symbol id="i-menu" viewBox="0 0 24 24"><path d="M3 6h18M3 12h13M3 18h18"/></symbol><symbol id="i-prefs" viewBox="0 0 24 24"><circle cx="8" cy="7" r="3"/><circle cx="16" cy="17" r="3"/><path d="M2 7h3m6 0h11M2 17h11m6 0h3"/></symbol><symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol><symbol id="i-chat" viewBox="0 0 24 24"><path d="M6 18H5a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3h14a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-8l-5 4zM7 9h10M7 13h6"/></symbol><symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></symbol><symbol id="i-send" viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></symbol></defs></svg>
-<header><div><button id="menu" aria-label="Диалоги и инструменты" title="Диалоги и инструменты"><svg aria-hidden="true"><use href="#i-menu"/></svg></button><strong>Аня</strong></div>
-<button id="title" title="Открыть историю">Основной</button>
-<div><span id="status">Подключение</span><select id="mode" aria-label="Режим работы" title="Режим работы"><option value="CommandOnly">CommandOnly</option><option value="Local">Local Ollama</option><option value="Cloud">Cloud API</option></select><button id="prefs" aria-label="Память, профиль и облако" title="Память, профиль и облако"><svg aria-hidden="true"><use href="#i-prefs"/></svg></button></div></header>
+<title>Anya assistant</title>
+<link rel="stylesheet" href="./styles.css">
+<script src="./orb.js" defer></script>
+<script src="./app.js" defer></script>
+</head>
+<body data-mode="idle" data-view="chat">
+<aside>
+  <div class="brand"><span class="logo"></span><strong>Anya assistant</strong></div>
+  <button id="new" class="pink"><img src="./imgPlus.svg" alt="">Новый чат</button>
+  <nav aria-label="Разделы">
+    <button data-page="chat" aria-current="page"><img src="./imgChat.svg" alt="">Чат<small>Ctrl + 1</small></button>
+    <button data-page="voice"><img src="./imgMic.svg" alt="">Голос<small>Ctrl + 2</small></button>
+    <button data-page="history"><img src="./imgClock.svg" alt="">История<small>Ctrl + 3</small></button>
+    <button data-page="settings"><img src="./imgGear.svg" alt="">Настройки<small>Ctrl + 4</small></button>
+  </nav>
+  <h3>Недавние</h3><div id="recent"></div>
+</aside>
 <main>
-<div id="stage"><button id="sphere" aria-label="Начать запись"><canvas id="orb"></canvas></button></div>
-<div class="caption"><h1 id="phase">Нажмите, чтобы говорить</h1>
-<div id="notice" role="status"></div><button id="excerpt" hidden></button></div>
-<div id="controls"><button id="keyboard" aria-label="Ввести текст" title="Ввести текст"><svg aria-hidden="true"><use href="#i-keys"/></svg></button><button id="mic" aria-label="Начать запись" title="Начать запись"><svg aria-hidden="true"><use href="#i-mic"/></svg></button><button id="volume" aria-label="Голосовой ответ включён" title="Голосовой ответ включён"><svg aria-hidden="true"><use href="#i-volume"/></svg></button></div>
-<footer><button id="transcript"><svg aria-hidden="true"><use href="#i-chat"/></svg> История</button><button id="loop" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M2 10v4m4-8v12m4-15v18m4-15v12m4-10v8m4-6v4"/></svg><span>Диалог без рук</span></button><span>Локальный ассистент</span></footer>
-</main>
-<div id="shade" hidden></div>
-<aside hidden><div class="row"><h2>Диалоги</h2><button id="dismiss" aria-label="Закрыть меню" title="Закрыть меню"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
-<button id="new"><svg aria-hidden="true"><use href="#i-plus"/></svg> Новый чат</button>
-<nav></nav>
-<div id="voices" hidden>
-<label for="speaker">Голос Ани</label>
-<select id="speaker">
-<option value="kseniya">Ксения</option>
-<option value="baya">Бая</option>
-<option value="xenia">Ксения · мягкая</option>
-<option value="windows">Ирина · Windows</option>
-</select>
-<button id="demo">▷ Послушать голос</button>
-</div>
-<button id="tools">Инструменты и файлы</button><button id="undo" disabled>Отменить правку</button></aside>
-<section id="drawer" hidden>
-<div class="row"><h2>История</h2><button id="hide" aria-label="Скрыть историю" title="Скрыть историю"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
-<div id="log"><div id="messages"></div></div>
-<form id="compose"><textarea placeholder="Напишите Ане…" aria-label="Сообщение" rows="2" maxlength="4096" required></textarea><button id="send" aria-label="Отправить" title="Отправить"><svg aria-hidden="true"><use href="#i-send"/></svg></button></form>
+<button id="menu" aria-label="Меню">☰</button>
+<section id="chat">
+  <header>
+    <div><h1 id="title">Основной</h1><small id="status">Подключение</small></div>
+    <button id="share" class="surface" aria-label="Поделиться"><img src="./imgCopy.svg" alt=""><span>Поделиться</span></button>
+    <button id="pin" title="Закрепить чат" aria-label="Закрепить чат"><img src="./imgPin.svg" alt=""></button>
+  </header>
+  <div id="log"><div class="thread">
+    <div id="messages" role="log"></div>
+    <div id="suggestions"></div>
+  </div></div>
+  <form id="compose">
+    <textarea placeholder="Напишите сообщение" aria-label="Сообщение" rows="2" maxlength="4096" required></textarea>
+    <div class="row">
+      <button type="button" id="attach" title="Вставить текст из файла" aria-label="Вставить текст из файла"><img src="./imgClip.svg" alt=""></button>
+      <input id="file" type="file" accept=".txt,.md,.csv,.json,.cs,.js,.css,.html" hidden>
+      <button type="button" id="dictate" title="Голосовой ввод" aria-label="Голосовой ввод"><img src="./imgMic.svg" alt=""></button>
+      <small><kbd>Enter</kbd> отправить • <kbd>Shift</kbd> + <kbd>Enter</kbd> новая строка</small>
+      <button id="send" class="pink" aria-label="Отправить" title="Отправить"><img src="./imgSend.svg" alt=""></button>
+    </div>
+  </form>
 </section>
-<dialog id="dialog"><form method="dialog"><h2></h2><div id="body"></div><div class="actions"><button value="cancel" formnovalidate>Закрыть</button><button id="accept" value="yes">Сохранить</button></div></form></dialog>
+<section id="voice" hidden>
+  <header><div><h1>Голосовой режим</h1><small id="voiceName"></small></div>
+    <button id="keyboard" class="outline"><img src="./imgKbd.svg" alt="">К тексту</button>
+  </header>
+  <div class="voice-layout">
+    <div class="stage">
+      <div class="meta">Микрофон: системный <time>00:00</time></div>
+      <button id="sphere"><canvas width="640" height="640"></canvas><strong id="phase"></strong></button>
+      <div class="controls">
+        <button id="mic" aria-label="Начать запись"><img src="./imgMute.svg" alt=""></button>
+        <button id="end" title="Завершить" aria-label="Завершить"><img src="./imgX.svg" alt=""></button>
+        <button id="captions" title="Расшифровка" aria-label="Расшифровка" aria-pressed="true"><img src="./imgSubtitles.svg" alt=""></button>
+      </div>
+      <div id="notice" role="status"></div>
+    </div>
+    <div id="transcript"><h2>Расшифровка</h2><div id="lines"></div></div>
+  </div>
+</section>
+<section id="history" hidden>
+  <header><h1>История чатов</h1><button class="outline" id="create"><img src="./imgPlus1.svg" alt="">Новый чат</button></header>
+  <div class="history-body">
+    <input id="search" type="search" placeholder="Поиск по чатам и сообщениям" aria-label="Поиск по истории">
+    <div id="results"></div>
+  </div>
+</section>
+<section id="settings" hidden>
+  <header><h1>Настройки</h1></header>
+  <div class="settings-layout">
+    <div id="tabs"></div>
+    <div id="panels">
+      <div class="panel"><h2>Ассистент</h2>
+        <label>Режим<small>Режим работы ассистента</small><select id="mode"><option>CommandOnly</option><option>Local</option><option>Cloud</option></select></label>
+        <button id="prefs">Память<small>Профиль, предпочтения, облако и поиск</small><span class="go"></span></button>
+      </div>
+      <div class="panel"><h2>Голос</h2>
+        <button id="audioSettings">Микрофон<span class="go">Системный</span></button>
+      </div>
+      <dialog id="audioPanel">
+        <h2>Голос</h2>
+        <label id="voices">Голос Ани<select id="speaker"><option value="kseniya">Ксения</option><option value="baya">Бая</option><option value="xenia">Ксения · мягкая</option><option value="windows">Ирина · Windows</option></select></label>
+        <button id="demo">Послушать голос<span class="go"></span></button>
+        <button id="volume">Озвучивать ответы<span class="switch"></span></button>
+        <button id="loop"><span>Диалог без рук</span><span class="go"></span></button>
+        <button id="closeAudio" class="pink">Закрыть</button>
+      </dialog>
+      <div class="panel"><h2><button id="tools" title="Инструменты и файлы">Плагины</button></h2><div id="plugins"></div>
+        <button id="undo" hidden>Отменить правку<span class="go"></span></button>
+      </div>
+      <div class="panel"><h2>Горячие клавиши</h2>
+        <div>Новый чат<span><kbd>Ctrl</kbd> <kbd>N</kbd></span></div>
+        <div>Голосовой режим<span><kbd>Ctrl</kbd> <kbd>2</kbd></span></div>
+        <div>Поиск по истории<span><kbd>Ctrl</kbd> <kbd>K</kbd></span></div>
+      </div>
+      <div class="panel" data-name="Данные">
+        <button id="export">Экспорт данных<span class="go"></span></button>
+        <button id="clear" disabled title="Удаление недоступно через UiBridge">Удалить всю историю</button>
+      </div>
+    </div>
+  </div>
+</section>
+<output hidden></output>
+</main>
+<dialog id="dialog"><form method="dialog"><h2></h2><div id="body"></div><div class="actions"><button value="cancel" formnovalidate>Закрыть</button><button id="accept" class="pink" value="yes">Сохранить</button></div></form></dialog>
 </body></html>
