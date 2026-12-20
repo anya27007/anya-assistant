@@ -264,7 +264,7 @@ internal static class TerminalMarkdown
         for (int col = 0; col < columns; col++)
         {
             if (col > 0) headerLine.Append('┬');
-            headerLine.Append(new string('─', widths[col] + 2));
+            headerLine.Append('─', widths[col] + 2);
         }
         headerLine.Append('┐');
         output.AppendLine(useAnsi ? Ansi(Gray, headerLine.ToString()) : headerLine.ToString());
@@ -300,7 +300,7 @@ internal static class TerminalMarkdown
         for (int col = 0; col < widths.Length; col++)
         {
             if (col > 0) line.Append('┼');
-            line.Append(new string('─', widths[col] + 2));
+            line.Append('─', widths[col] + 2);
         }
         line.Append('┤');
         return line.ToString();
