@@ -17,6 +17,14 @@ public static class CloudProfiles
     public const string OpenAiEndpoint = "https://api.openai.com/v1/chat/completions";
     public const string OpenRouterEndpoint = "https://openrouter.ai/api/v1/chat/completions";
 
+    public static string NormalizeModel(string? model)
+    {
+        string value = model?.Trim() ?? string.Empty;
+        if (value.Length is 0 or > 200 || value.Any(char.IsControl))
+            throw new InvalidOperationException("Не задана или некорректна модель облака.");
+        return value;
+    }
+
     public static string NormalizeProvider(string? provider, string? endpoint = null)
     {
         string value = provider?.Trim().ToLowerInvariant() ?? string.Empty;

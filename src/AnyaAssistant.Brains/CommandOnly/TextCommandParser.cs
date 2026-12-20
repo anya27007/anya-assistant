@@ -22,8 +22,9 @@ internal static class TextCommandParser
         var text = Regex.Replace(message, @"\s+", " ").TrimEnd('.', '!', '?');
         var commands = new List<Command>();
         var canOmitVerb = false;
-        foreach (var part in Split(text))
+        foreach (var original in Split(text))
         {
+            var part = original.ToLowerInvariant();
             if (commands.Count == MaxCommands || part.Length == 0)
                 return [];
 
@@ -39,11 +40,11 @@ internal static class TextCommandParser
             if (prefix is null && !play && !canOmitVerb)
                 return [];
 
-            var name = part[(play ? "включи ".Length : (prefix?.Length ?? 0))..];
-            if (name.StartsWith("мне ", StringComparison.Ordinal))
+            var name = original[(play ? "включи ".Length : (prefix?.Length ?? 0))..];
+            if (name.StartsWith("мне ", StringComparison.OrdinalIgnoreCase))
                 name = name[4..];
 
-            if (name is "мне" or "открой" or "запусти" or "open" or "launch" or "ещё" or "еще" or "что-то" or "что то" or "чё то" or "чё-то" or "че то" or "че-то")
+            if (name.ToLowerInvariant() is "мне" or "открой" or "запусти" or "open" or "launch" or "ещё" or "еще" or "что-то" or "что то" or "чё то" or "чё-то" or "че то" or "че-то")
                 return [];
 
             if (name.Length >= 2 && (name[0], name[^1]) is ('"', '"') or ('«', '»') or ('\'', '\''))
@@ -52,13 +53,14 @@ internal static class TextCommandParser
             if (name.Length is 0 or > 64 || !name.Any(char.IsLetterOrDigit))
                 return [];
 
-            var site = name.StartsWith("сайт ", StringComparison.Ordinal);
+            var site = name.StartsWith("сайт ", StringComparison.OrdinalIgnoreCase);
             if (site) name = name[5..].Trim();
             const string suffix = " пожалуйста";
-            if (name.EndsWith(suffix, StringComparison.Ordinal)) name = name[..^suffix.Length].Trim();
+            if (name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)) name = name[..^suffix.Length].Trim();
             if (name.Length == 0) return [];
 
-            var domain = !name.Contains(' ') && name.Contains('.') && !name.EndsWith(".exe", StringComparison.Ordinal);
+            var domain = !name.Contains(' ') && name.Contains('.') && !name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
+            if (!domain) name = name.ToLowerInvariant();
             var trySite = prefix is "открой " or "open " or null;
             if (site || play || (trySite && (domain || catalog?.Find(name, 1).Count == 0)))
             {
@@ -93,7 +95,7 @@ internal static class TextCommandParser
             | [,;]\s*(?:и\b\s*)?(?:ещ[её]\b\s*)?
             | \b(?:и|and)\b(?:\s+ещ[её]\b)?
             """;
-        foreach (Match token in Regex.Matches(text, tokens, RegexOptions.IgnorePatternWhitespace))
+        foreach (Match token in Regex.Matches(text, tokens, RegexOptions.IgnorePatternWhitespace | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
         {
             if (token.Groups["unclosed"].Success)
             {

@@ -8,7 +8,7 @@ namespace AnyaAssistant.Application.Chat;
 /// </summary>
 public static class ChatIntent
 {
-    private static readonly string[] CommandPrefixes = ["открой ", "запусти ", "open ", "launch "];
+    private static readonly string[] CommandPrefixes = ["открой ", "запусти ", "open ", "launch ", "включи "];
 
     private static readonly string[] ToolKeywords =
     [
@@ -21,18 +21,21 @@ public static class ChatIntent
     /// <summary>Приводит реплику к виду, по которому принимаются решения о маршруте.</summary>
     public static string Normalize(string text)
     {
-        var lower = text.Trim().ToLowerInvariant().TrimEnd('.', '?', '!');
-        lower = Regex.Replace(lower, @"\s+", " ");
+        var original = Regex.Replace(text.Trim().TrimEnd('.', '?', '!'), @"\s+", " ");
         // Vosk иногда разбивает обращение «Аня» перед названием сайта.
-        if (Regex.IsMatch(lower,
-            @"^а не (?:открой|включи|запусти) "))
-            lower = lower[5..];
+        if (Regex.IsMatch(original,
+            @"^а не (?:открой|включи|запусти) ", RegexOptions.IgnoreCase))
+            original = original[5..];
         foreach (var prefix in new[] { "привет аня ", "привет а не ", "аня, ", "аня ", "ань " })
-            if (lower.StartsWith(prefix, StringComparison.Ordinal))
+            if (original.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
             {
-                lower = lower[prefix.Length..].Trim();
+                original = original[prefix.Length..].Trim();
                 break;
             }
+        foreach (var verb in CommandPrefixes)
+            if (original.StartsWith(verb, StringComparison.OrdinalIgnoreCase))
+                return verb + original[verb.Length..];
+        var lower = original.ToLowerInvariant();
         return lower is "сколько сейчас времени" or "который сейчас час" or "скажи время" or "сколько время"
             ? "время" : lower;
     }
@@ -40,7 +43,6 @@ public static class ChatIntent
     /// <summary>Команда, которую можно выполнить без обращения к модели.</summary>
     public static bool IsCommand(string value) =>
         value is "помощь" or "help" or "время" or "сколько времени" or "который час" or "покажи время"
-        || value.StartsWith("включи ", StringComparison.Ordinal)
         || CommandPrefixes.Any(p => value.StartsWith(p, StringComparison.Ordinal));
 
     /// <summary>Нужны ли инструменты: файлы, процессы, сайты, плагины и т.п.</summary>

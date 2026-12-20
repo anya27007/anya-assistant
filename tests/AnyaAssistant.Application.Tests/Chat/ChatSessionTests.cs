@@ -246,6 +246,52 @@ public sealed class ChatSessionTests
         Assert.Contains("недоступен", reply.Text);
     }
 
+    [Theory]
+    [InlineData("/cloud clear-key")]
+    [InlineData("/cloud use openrouter other")]
+    [InlineData("/config cloud openrouter other")]
+    public async Task CloudChangeCannotReusePreviousClient(string command)
+    {
+        FakeBrain previous = new();
+        FakeCloud cloud = new() { Brain = previous };
+        using ChatSession session = Create(new FakeStorage(), cloud: cloud);
+        session.ConfigureCloud("openai", null, "model", "first-key");
+        Assert.Equal("Cloud", session.Mode);
+        cloud.FailCreation = true;
+
+        await session.Ask(command, Deny, default);
+        await session.Ask("/agent test", Deny, default);
+        Assert.Null(previous.LastRequest);
+
+        FakeBrain next = new();
+        cloud.FailCreation = false;
+        cloud.Brain = next;
+        session.ConfigureCloud("openrouter", null, "other", "second-key");
+        await session.Ask("/agent retry", Deny, default);
+        Assert.NotNull(next.LastRequest);
+    }
+
+    [Theory]
+    [InlineData("  ")]
+    [InlineData("bad\nmodel")]
+    public void InvalidModelLeavesKeyAndProfileUntouched(string model)
+    {
+        FakeCloud cloud = new();
+        using ChatSession session = Create(new FakeStorage(), cloud: cloud);
+        session.ConfigureCloud("openai", null, model, "replacement");
+        Assert.Null(cloud.SavedKey);
+        Assert.Null(cloud.SavedModel);
+    }
+
+    [Fact]
+    public async Task CommandPreservesUrlAfterAddressingAssistant()
+    {
+        FakeBrain brain = new();
+        using ChatSession session = Create(new FakeStorage(), brain: brain);
+        await session.Ask("Аня, Открой https://example.org/Docs/AbC?q=XY", Deny, default);
+        Assert.EndsWith("https://example.org/Docs/AbC?q=XY", brain.LastRequest!.Message.Trim());
+    }
+
     private sealed class FakeCloud : ICloudRuntime
     {
         public CloudSettings Settings { get; set; } = new("openai", CloudProfiles.OpenAiEndpoint, "gpt-4o-mini", false);
@@ -281,7 +327,8 @@ public sealed class ChatSessionTests
             Settings = Settings with { HasKey = false };
         }
 
-        public IBrain CreateBrain() => Brain;
+        public bool FailCreation { get; set; }
+        public IBrain CreateBrain() => FailCreation ? throw new InvalidOperationException("Нет ключа") : Brain;
     }
 
     private static ChatSession Create(

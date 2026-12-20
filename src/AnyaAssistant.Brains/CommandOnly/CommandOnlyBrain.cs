@@ -56,7 +56,7 @@ public sealed class CommandOnlyBrain(IApplicationCatalog? catalog = null, IBrain
             });
         }
 
-        var commands = TextCommandParser.Parse(normalized, catalog);
+        var commands = TextCommandParser.Parse(message, catalog);
         if (commands.Count == 0)
         {
             if (fallback != null) return fallback.ProcessAsync(request, cancellationToken);

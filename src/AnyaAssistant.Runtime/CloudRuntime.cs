@@ -43,9 +43,10 @@ public sealed class CloudRuntime : ICloudRuntime
         _httpClient = httpClient;
     }
 
-    public CloudSettings Load()
+    public CloudSettings Load() => ResolveSettings(ReadFile());
+
+    private CloudSettings ResolveSettings(StoredCloud stored)
     {
-        StoredCloud stored = ReadFile();
         string? configProvider = Setting("Brain:Cloud:Provider");
         string? configEndpoint = Setting("Brain:Cloud:Endpoint");
         string? configModel = Setting("Brain:Cloud:Model");
@@ -77,19 +78,17 @@ public sealed class CloudRuntime : ICloudRuntime
     {
         string normalizedProvider = CloudProfiles.NormalizeProvider(provider, endpoint);
         Uri resolved = CloudProfiles.ResolveEndpoint(normalizedProvider, endpoint);
-        string normalizedModel = model?.Trim() ?? string.Empty;
-        if (normalizedModel.Length == 0
-            || normalizedModel.Length > 200
-            || normalizedModel.Any(char.IsControl))
-            throw new InvalidOperationException("Не задана или некорректна модель облака.");
+        string normalizedModel = CloudProfiles.NormalizeModel(model);
 
-        WriteFile(new StoredCloud
+        var stored = new StoredCloud
         {
             Provider = normalizedProvider,
             Endpoint = resolved.ToString(),
             Model = normalizedModel
-        });
-        return Load();
+        };
+        CloudSettings settings = ResolveSettings(stored);
+        WriteFile(stored);
+        return settings;
     }
 
     public void SaveKey(string provider, string? endpoint, string apiKey)

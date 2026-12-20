@@ -11,6 +11,17 @@ public sealed class CommandOnlyBrainTests
     private readonly CommandOnlyBrain _brain = new();
 
     [Fact]
+    public async Task OpenSitePreservesUrlCase()
+    {
+        const string url = "https://example.org/Docs/AbC?q=XY";
+        var response = await _brain.ProcessAsync(new BrainRequest { Message = $"Открой сайт {url}" });
+        var call = Assert.Single(response.ToolCalls);
+        Assert.Equal(ToolNames.OpenSite, call.ToolName);
+        using var args = JsonDocument.Parse(call.Arguments);
+        Assert.Equal(url, args.RootElement.GetProperty("url").GetString());
+    }
+
+    [Fact]
     public async Task ProcessAsync_WhenDiscordIsRequested_ReturnsOpenApplicationToolCall()
     {
         var response = await _brain.ProcessAsync(new BrainRequest

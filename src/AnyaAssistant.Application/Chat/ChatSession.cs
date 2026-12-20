@@ -18,7 +18,7 @@ public sealed class ChatSession : IDisposable
     public const string DefaultChat = "Основной";
 
     private readonly IChatSessionStorage _storage;
-    private IBrain _brain;
+    private IBrain? _brain;
     private readonly ToolRegistry _registry;
     private readonly IPermissionService _permissions;
     private readonly AgentOptions _options;
@@ -196,6 +196,8 @@ public sealed class ChatSession : IDisposable
                 return new(answer, []);
             }
             if (parts[0] == "/agent" && value.Length != 0) text = value;
+            if (_brain == null)
+                return new("Облачный клиент отключён. Проверьте настройки и выполните /mode Cloud.", []);
             var agent = new AgentService(_brain, _registry, _permissions, _options, Store);
             async ValueTask<AgentConfirmation> Decision(ToolCallResult pending, CancellationToken ct)
                 => new(!pending.RequiresExplicitConfirmation && await confirm(pending.ConfirmationPrompt).WaitAsync(ct));
@@ -233,13 +235,15 @@ public sealed class ChatSession : IDisposable
         {
             string normalizedProvider = CloudProfiles.NormalizeProvider(provider, endpoint);
             Uri resolvedEndpoint = CloudProfiles.ResolveEndpoint(normalizedProvider, endpoint);
+            model = CloudProfiles.NormalizeModel(model);
             if (!string.IsNullOrWhiteSpace(apiKey))
                 _cloud.SaveKey(normalizedProvider, resolvedEndpoint.ToString(), apiKey.Trim());
+            DisconnectCloud();
             CloudSettings settings = _cloud.Save(normalizedProvider, resolvedEndpoint.ToString(), model);
             _brain = _cloud.CreateBrain();
             Mode = BrainModes.Cloud;
             Model = settings.Model;
-            string keyState = _cloud.Load().HasKey ? "сохранён" : "не найден";
+            string keyState = settings.HasKey ? "сохранён" : "не найден";
             return new($"Облако: {settings.Provider}, модель {settings.Model}.\nАдрес: {settings.Endpoint}\nКлюч API: {keyState}.", []);
         }
         catch (Exception exception) when (exception is InvalidOperationException or ArgumentException
@@ -249,9 +253,18 @@ public sealed class ChatSession : IDisposable
         }
     }
 
+    private void DisconnectCloud()
+    {
+        if (Mode != BrainModes.Cloud) return;
+        _brain = null;
+        Model = "";
+    }
+
     /// <summary>Переключает режим CommandOnly / Local Ollama / Cloud API без перезапуска.</summary>
     public Reply ConfigureMode(string mode)
     {
+        // /config может уже записать новый профиль до пересоздания клиента.
+        if (string.Equals(mode, BrainModes.Cloud, StringComparison.OrdinalIgnoreCase)) DisconnectCloud();
         if (_brains == null)
             return new("Переключение режимов недоступно в этом режиме.", []);
         try
@@ -375,7 +388,10 @@ public sealed class ChatSession : IDisposable
             {
                 CloudSettings settings = _cloud.Load();
                 _cloud.ClearKey(settings.Provider, settings.Endpoint);
-                return new("Ключ API удалён.", []);
+                DisconnectCloud();
+                return new(_cloud.Load().HasKey
+                    ? "Сохранённый ключ удалён. Доступен ключ из переменной окружения."
+                    : "Ключ API удалён.", []);
             }
             catch (Exception exception) when (exception is InvalidOperationException or ArgumentException
                 or NotSupportedException or System.ComponentModel.Win32Exception)
