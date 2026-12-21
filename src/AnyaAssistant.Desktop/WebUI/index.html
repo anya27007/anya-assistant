@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="./styles.css">
 <script src="./orb.js" defer></script>
 <script src="./app.js" defer></script>
+<script src="./commands.js" defer></script>
 </head>
 <body data-mode="idle" data-view="chat">
 <aside>
@@ -40,6 +41,7 @@
       <button type="button" id="attach" title="Вставить текст из файла" aria-label="Вставить текст из файла"><img src="./imgClip.svg" alt=""></button>
       <input id="file" type="file" accept=".txt,.md,.csv,.json,.cs,.js,.css,.html" hidden>
       <button type="button" id="dictate" title="Голосовой ввод" aria-label="Голосовой ввод"><img src="./imgMic.svg" alt=""></button>
+      <button type="button" id="autoOpen" aria-pressed="false" title="Открывать приложения и сайты из сохранённых команд без подтверждения в этом чате до закрытия окна">Автооткрытие<span class="switch"></span></button>
       <small><kbd>Enter</kbd> отправить • <kbd>Shift</kbd> + <kbd>Enter</kbd> новая строка</small>
       <button id="send" class="pink" aria-label="Отправить" title="Отправить"><img src="./imgSend.svg" alt=""></button>
     </div>
@@ -75,9 +77,11 @@
   <div class="settings-layout">
     <div id="tabs"></div>
     <div id="panels">
-      <div class="panel"><h2>Ассистент</h2>
+      <div class="panel"><h2>Anya assistant<</h2>
         <label>Режим<small>Режим работы ассистента</small><select id="mode"><option>CommandOnly</option><option>Local</option><option>Cloud</option></select></label>
-        <button id="prefs">Память<small>Профиль, предпочтения, облако и поиск</small><span class="go"></span></button>
+        <button id="prefs">Память<small>Профиль, предпочтения и облако</small><span class="go"></span></button>
+        <button id="commandSettings">Команды без ИИ<small>Фразы и действия</small><span class="go"></span></button>
+        <button id="searchSettings">Веб-поиск<small>Провайдер и адрес поиска</small><span class="go"></span></button>
       </div>
       <div class="panel"><h2>Голос</h2>
         <button id="audioSettings">Микрофон<span class="go">Системный</span></button>
@@ -108,4 +112,26 @@
 <output hidden></output>
 </main>
 <dialog id="dialog"><form method="dialog"><h2></h2><div id="body"></div><div class="actions"><button value="cancel" formnovalidate>Закрыть</button><button id="accept" class="pink" value="yes">Сохранить</button></div></form></dialog>
+<dialog id="commandEditor" aria-labelledby="commandEditorTitle">
+  <h2 id="commandEditorTitle">Команды без ИИ</h2>
+  <div class="command-editor-layout">
+    <div class="command-editor-list">
+      <label for="commandList">Сохранённые команды</label>
+      <select id="commandList" size="7"></select>
+      <button id="newCommand" type="button">Новая команда</button>
+    </div>
+    <form id="commandForm">
+      <label for="commandPhrase">Фразы запуска, по одной на строку</label>
+      <textarea id="commandPhrase" rows="3" placeholder="Открой дискорд&#10;Запусти дискорд" required></textarea>
+      <div id="commandSteps"></div>
+      <button id="addCommandStep" type="button">Добавить действие</button>
+      <p id="commandStatus" role="status" aria-live="polite"></p>
+      <div class="actions">
+        <button id="removeCommand" type="button" hidden>Удалить команду</button>
+        <button id="closeCommandEditor" type="button">Закрыть</button>
+        <button id="saveCommand" class="pink" type="submit">Сохранить</button>
+      </div>
+    </form>
+  </div>
+</dialog>
 </body></html>

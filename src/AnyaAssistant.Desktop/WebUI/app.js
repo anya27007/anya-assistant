@@ -2,6 +2,7 @@ const $ = s => document.querySelector(s);
 const box = $('#compose textarea'), log = $('#log'), dlg = $('#dialog');
 const channel = $('meta[name=channel]').content;
 const requests = new Map();
+const autoOpenChats = new Set();
 let sequence = 0;
 function post(type, id, data = {}) {
     window.external.sendMessage(JSON.stringify({channel, type, id, ...data}));
@@ -164,7 +165,7 @@ function renderHistory() {
     results.replaceChildren();
     for (const chat of new Set([state.user.chat,...state.chats])) {
         const [,hint='',time='',group='Недавние'] = offline && sample.find(row=>row[0]===chat) || [];
-        const description = snippets.get(chat) || hint;
+        const description = markdownText(snippets.get(chat) || hint).replace(/\s+/g, ' ');
         if (!(chat+' '+description).toLowerCase().includes(query)) continue;
         const pinned = pins.has(chat);
         const key = pinned ? 'Закреплённые' : group;
@@ -223,7 +224,9 @@ function renderPlugins() {
     }
 }
 function transcript(text, mine) {
-    const line = element('p',text);
+    const line = element('div');
+    line.className = 'md';
+    renderMarkdownInto(line, text);
     $('#lines').append(element('small',mine?'Вы':'Ассистент'),line);
     $('#transcript').scrollTop = $('#transcript').scrollHeight;
     return line;
@@ -410,21 +413,29 @@ function renderMarkdownInto(target, value) {
         target.append(paragraph);
     }
 }
+function markdownText(value) {
+    const rendered = document.createElement('div');
+    renderMarkdownInto(rendered, value);
+    for (const br of rendered.querySelectorAll('br')) br.replaceWith('\n');
+    for (const cell of rendered.querySelectorAll('th,td')) cell.append(' ');
+    for (const block of rendered.querySelectorAll('li,p,pre,blockquote,tr,h1,h2,h3,h4,h5,h6')) block.append('\n');
+    return rendered.textContent.trim();
+}
 function bubble(text, mine, actions = []) {
     const node = document.createElement('article');
     if (mine) node.className = 'mine';
     else node.append(Object.assign(element('span',''),{className:'logo'}));
     const line = transcript(text,mine);
-    const question = $('#messages .mine:last-of-type')?.textContent;
-    const content = mine ? element('span', text) : document.createElement('div');
-    if (!mine) content.className = 'md';
+    const question = $('#messages .mine:last-of-type')?.dataset.question;
+    if (mine) node.dataset.question = text;
+    const content = document.createElement('div');
+    content.className = 'md';
     node.append(content);
     $('#messages').append(node);
     const update = value => {
-        line.textContent = value;
+        renderMarkdownInto(content, value);
+        line.replaceChildren(...Array.from(content.childNodes, child => child.cloneNode(true)));
         $('#transcript').scrollTop = $('#transcript').scrollHeight;
-        if (mine) content.textContent = value;
-        else renderMarkdownInto(content, value);
         log.scrollTop = log.scrollHeight;
     };
     const finish = (value, tools) => {
@@ -457,11 +468,13 @@ function stopOutput() {
     window.pulse(0);
 }
 async function speak(text) {
+    text = markdownText(text);
+    if (!text) { idle(); return; }
     const id=++generation;
     const ctx=context();
     mode('talk','Говорю');
     try {
-        const sentences=text.replace(/[`*_#]/g,'').match(/[^.!?…\n]+[.!?…]*/g) || [text];
+        const sentences=text.match(/[^.!?…\n]+[.!?…]*/g) || [text];
         const chunks=[];
         for (const sentence of sentences) {
             for (const piece of sentence.match(/[\s\S]{1,480}/g) || []) {
@@ -537,12 +550,20 @@ $('#demo').onclick = () => {
     loop(false); stopOutput(); navigate("voice");
     speak('Привет! Я Аня. У меня для тебя кое-что есть. Хочешь послушать? Тогда давай начнём!');
 };
+$('#autoOpen').onclick = () => {
+    if (!state || controller || recording || offline) return;
+    const chat = state.user.chat;
+    if (!autoOpenChats.delete(chat)) autoOpenChats.add(chat);
+    $('#autoOpen').setAttribute('aria-pressed', String(autoOpenChats.has(chat)));
+    notify(autoOpenChats.has(chat) ? 'Приложения и сайты из сохранённых команд откроются без подтверждения в этом чате.' : 'Подтверждение открытия включено.');
+};
 async function refresh(history = false) {
     if (!offline) state = await api('state');
     $('#voices').hidden = !state.neural;
     speaker.value = state.speaker;
     $('#voiceName').textContent = 'Голос: '+(speaker.selectedOptions[0]?.textContent || 'Системный')+' • Русский';
     $('#title').textContent = state.user.chat;
+    $('#autoOpen').setAttribute('aria-pressed', String(autoOpenChats.has(state.user.chat)));
     $('#status').textContent = [state.mode,state.model].filter(Boolean).join(' · ');
     if (![...$('#mode').options].some(o=>o.value===state.mode)) $('#mode').add(new Option(state.mode));
     $('#mode').value = state.mode;
@@ -565,8 +586,10 @@ async function refresh(history = false) {
     }
     if (state.history.length) snippets.set(state.user.chat,state.history.at(-1).question);
     if (!$('#history').hidden) renderHistory();
-    $('#suggestions').replaceChildren(...['Что ты умеешь?', 'Покажи время', 'Составь план поездки'].map(text => {
+    $('#suggestions').replaceChildren(...['/commands', '/search query ', 'Составь план поездки'].map(text => {
         const button = element('button',text);
+        if (text === '/commands') button.textContent = 'Мои команды';
+        if (text === '/search query ') button.textContent = 'Поиск в интернете';
         button.onclick = () => { box.value=text; box.focus(); };
         return button;
     }));
@@ -624,7 +647,7 @@ async function ask(text, silent=false, spoken=false) {
         }
     },1000);
     try {
-        const result=await api('ask',{text},signal,(kind,chunk)=>{
+        const result=await api('ask',{text, autoOpen:autoOpenChats.has(state.user.chat)},signal,(kind,chunk)=>{
             if (kind !== 'delta') return;
             if (!partial) { current=bubble('',false); mode('thinking','Отвечаю…'); }
             partial+=chunk;
@@ -716,7 +739,7 @@ document.querySelectorAll('.panel').forEach((panel,i) => {
     $('#tabs').append(button);
 });
 document.onkeydown = e => {
-    if (dlg.open || $('#audioPanel').open) return;
+    if (dlg.open || $('#audioPanel').open || $('#commandEditor').open) return;
     if (e.key==='Escape') {
         document.body.classList.remove('open');
         endLoop();
@@ -733,22 +756,37 @@ $('#new').onclick = async () => {
     const result = await dialog('Новый чат','Можно открыть существующий чат по имени.',[['Название','',64]],'Открыть');
     if (result?.[0]) { openChat(result[0]); }
 };
+$('#searchSettings').onclick = async () => {
+    if (!state || controller || recording || offline) return;
+    const providers = state.searchProviders || [];
+    if (!providers.length) { notify('Плагин веб-поиска недоступен.'); return; }
+    const settings = state.search || {};
+    const fields = await dialog('Веб-поиск', 'Для поиска в чате введите /search query и запрос.', [
+        ['Провайдер', settings.provider || providers[0], 32, providers],
+        ['Адрес SearXNG или JSON API для custom', settings.endpoint, 500, 'input', 'https://example.org/api/search']
+    ]);
+    if (!fields) return;
+    try {
+        const [provider, endpoint] = fields;
+        if (provider.length > 256) { notify('Слишком длинное имя провайдера.'); return; }
+        const reply = await api('search', { provider, endpoint });
+        notify(reply.text);
+        await refresh();
+    } catch (error) { notify(error.message); }
+};
 $('#prefs').onclick = async () => {
     if (!state || controller || recording) return;
     loop(false);
     const cloud = state.cloud || {provider:'openai',endpoint:'',model:'',hasKey:false};
-    const search = state.search || {provider:'google',endpoint:''};
-    const result = await dialog('Память, профиль и облако','Профиль и история чатов хранятся на вашем ПК. Несекретные настройки облака сохраняются в cloud.json, ключ API — в диспетчере учётных данных Windows. Провайдер поиска сохраняется в search.json.',[
+    const result = await dialog('Память, профиль и облако','Профиль и история чатов хранятся на вашем ПК. Несекретные настройки облака сохраняются в cloud.json, ключ API — в диспетчере учётных данных Windows.',[
         ['Как к вам обращаться',state.user.name,60],['Что Ане стоит помнить',state.user.preferences,500],
         ['Облачный провайдер',cloud.provider,32,['openai','openrouter','custom']],
         ['Модель облака',cloud.model,200,'input','openrouter: openai/gpt-4o-mini'],
         ['Адрес API (необязательно; для custom обязателен)',cloud.endpoint,500,'input','https://openrouter.ai/api/v1/chat/completions'],
-        ['Ключ API (оставьте пустым, чтобы не менять)', '',512,'password',cloud.hasKey?'Ключ сохранён':'Вставьте ключ API'],
-        ['Провайдер поиска',search.provider,32,['google','bing','searxng']],
-        ['Адрес SearXNG (для Google и Bing не нужен)',search.endpoint||'',500,'input','https://searx.example.com']]);
+        ['Ключ API (оставьте пустым, чтобы не менять)', '',512,'password',cloud.hasKey?'Ключ сохранён':'Вставьте ключ API']]);
     if (!result) return;
     await ask('/name ' + result[0],true); await ask('/memory ' + result[1],true);
-    const [provider, model, endpoint, key, searchProvider, searchEndpoint] = result.slice(2);
+    const [provider, model, endpoint, key] = result.slice(2);
     const changed = !state.cloud || provider !== cloud.provider || model !== (cloud.model || '')
         || endpoint !== (cloud.endpoint || '') || key.length > 0;
     if (changed) {
@@ -757,15 +795,7 @@ $('#prefs').onclick = async () => {
             notify(saved.text);
         } catch (e) { notify(e.message); }
     }
-    const searchChanged = !state.search || searchProvider !== (search.provider || 'google')
-        || (searchEndpoint || '') !== (search.endpoint || '');
-    if (searchChanged) {
-        try {
-            const saved = await api('search',{provider:searchProvider, endpoint:searchEndpoint});
-            notify(saved.text);
-        } catch (e) { notify(e.message); }
-    }
-    if (changed || searchChanged) await refresh();
+    if (changed) await refresh();
 };
 $('#tools').onclick = () => state && dialog('Инструменты','Рабочая папка\n'+state.workspace+'\n\n'+state.tools.join('\n')+'\n\nДля записи введите /write заметка.txt текст. Веб-запросы обращаются к внешним сайтам.',[],null);
 async function listen() {
@@ -800,6 +830,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){loop(false
 window.speechSynthesis?.getVoices();
 idle();
 if (offline) {
+    $('#commandSettings').disabled = true;
     $('#prefs small').textContent = 'Помнить факты о вас между чатами';
     $('#prefs span').className = 'switch';
     $('#prefs').setAttribute('aria-pressed','true');

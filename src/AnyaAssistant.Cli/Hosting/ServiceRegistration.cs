@@ -71,6 +71,7 @@ internal static class ServiceRegistration
         services.AddTransient<ICliCommand, ConfigCommand> ();
         services.AddTransient<ICliCommand, CloudCommand> ();
         services.AddTransient<ICliCommand, SearchCommand> ();
+        services.AddTransient<ICliCommand, CommandsCommand> ();
         services.AddTransient<ICliCommand, WorkspaceCommand> ();
         services.AddTransient<ICliCommand, StatusCommand> ();
 
@@ -87,7 +88,9 @@ internal static class ServiceRegistration
         services.AddSingleton<IChatCommand> (_ => new BackendChatCommand (
             "/cloud", "Облако: /cloud use <openai|openrouter|custom> <модель> [адрес], /cloud set-key <ключ>, /cloud clear-key"));
         services.AddSingleton<IChatCommand> (_ => new BackendChatCommand (
-            "/search", "Поиск: /search use <google|bing|searxng|plugin.ID> [адрес]"));
+            "/search", "Поиск: /search query <запрос>, /search use <duckduckgo|google|bing|searxng|custom|plugin.ID> [адрес]"));
+        services.AddSingleton<IChatCommand> (_ => new BackendChatCommand (
+            "/commands", "Команды без ИИ: /commands [add <фраза> => <действие> + <действие>]"));
         services.AddSingleton<IChatCommand> (_ => new BackendChatCommand (
             "/name", "Задать имя пользователя"));
         services.AddSingleton<IChatCommand> (_ => new BackendChatCommand (

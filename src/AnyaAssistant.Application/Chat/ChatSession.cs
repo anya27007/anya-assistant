@@ -3,6 +3,7 @@
 using System.Text.Json;
 using AnyaAssistant.Abstractions.Enums;
 using AnyaAssistant.Abstractions.Interfaces;
+using AnyaAssistant.Abstractions.Tools;
 using AnyaAssistant.Application.Agent;
 using AnyaAssistant.Application.Tools;
 
@@ -29,6 +30,7 @@ public sealed class ChatSession : IDisposable
     private readonly ISearchRuntime? _search;
     private readonly IBrainRuntime? _brains;
     private readonly ChatSettingsService _settingsService;
+    private readonly ICommandSettings? _commands;
     private readonly SemaphoreSlim _gate = new(1);
 
     public ChatSession(
@@ -47,7 +49,8 @@ public sealed class ChatSession : IDisposable
         ICloudRuntime? cloudRuntime = null,
         ISearchRuntime? searchRuntime = null,
         IBrainRuntime? brainRuntime = null,
-        ChatSettingsService? settingsService = null)
+        ChatSettingsService? settingsService = null,
+        ICommandSettings? commands = null)
     {
         ArgumentNullException.ThrowIfNull(storage);
         ArgumentNullException.ThrowIfNull(brain);
@@ -67,6 +70,7 @@ public sealed class ChatSession : IDisposable
         _search = searchRuntime;
         _brains = brainRuntime;
         _settingsService = settingsService ?? new ChatSettingsService(cloudRuntime, searchRuntime);
+        _commands = commands;
         Mode = mode;
         Model = model;
         Workspace = workspace;
@@ -130,7 +134,8 @@ public sealed class ChatSession : IDisposable
             : chat;
     }
 
-    public async Task<Reply> Ask(string input, Func<string, Task<bool>> confirm, CancellationToken token, Func<string, Task>? onText = null)
+    public async Task<Reply> Ask(string input, Func<string, Task<bool>> confirm, CancellationToken token,
+        Func<string, Task>? onText = null, bool autoOpen = false)
     {
         ArgumentNullException.ThrowIfNull(confirm);
 
@@ -157,9 +162,10 @@ public sealed class ChatSession : IDisposable
                     Store.Audit("studio.undo", "Executed");
                     return new("Правка отменена.", ["studio.undo"]);
                 case "/cloud": return CloudCommand(value);
-                case "/search": return SearchCommand(value);
+                case "/search" when !value.StartsWith("query ", StringComparison.OrdinalIgnoreCase): return SearchCommand(value);
                 case "/config": return _settingsService.Configure(value, Mode, Model, ConfigureMode);
                 case "/mode": return ModeCommand(value);
+                case "/commands": return ManageCommands(value);
                 case "/help": return new(
                     "/name <имя> имя пользователя\n" +
                     "/memory <текст> запомнить предпочтения\n" +
@@ -169,25 +175,28 @@ public sealed class ChatSession : IDisposable
                     "/tools список инструментов\n" +
                     "/status режим, модель и workspace\n" +
                     "/mode [CommandOnly|Local|Cloud|plugin.ID] переключить режим\n" +
+                    "/commands [add <фраза> => <действие> + <действие>] команды без ИИ\n" +
                     "/config [show|cloud|set-key|search|set] настройки Cloud/Search\n" +
                     "/cloud [use|set-key|clear-key] настройки Cloud API\n" +
-                    "/search [use] провайдер поиска\n" +
+                    "/search query <запрос> поиск в интернете, /search use <провайдер> [адрес] настройки\n" +
                     "/agent <запрос> отправить запрос агенту\n" +
                     "/write <путь> <текст> записать файл\n" +
                     "/undo отменить последнюю правку\n" +
                     "/help этот список\n" +
                     "/exit выход", []);
             }
-            if (parts[0].StartsWith('/') && parts[0] is not "/agent" and not "/write")
+            var operation = parts[0].ToLowerInvariant();
+            if (operation.StartsWith('/') && operation is not "/agent" and not "/write" and not "/search")
                 return new($"Неизвестная команда: {parts[0]}. Введите /help, чтобы увидеть список команд.", []);
-            var normalized = ChatIntent.Normalize(text);
-            if (normalized is "привет" or "здравствуй" or "привет аня" or "привет!")
+            bool greeting = text.TrimEnd('.', '!', '?').ToLowerInvariant() is "привет" or "здравствуй" or "привет аня";
+            var registered = operation.StartsWith('/') ? null : _commands?.Resolve(text);
+            if (greeting && registered == null)
             {
                 var hello = string.IsNullOrWhiteSpace(User.Name) ? "Привет! Я Аня." : $"Привет, {User.Name}! Я Аня.";
                 Store.Save(text, hello);
                 return new(hello, []);
             }
-            if (Mode == BrainModes.Local && _local != null && !ChatIntent.IsCommand(normalized) && !ChatIntent.NeedsTools(normalized, Tools) && parts[0] != "/write")
+            if (Mode == BrainModes.Local && _local != null && registered == null && !operation.StartsWith('/'))
             {
                 using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
                 deadline.CancelAfter(TimeSpan.FromMinutes(4));
@@ -195,13 +204,25 @@ public sealed class ChatSession : IDisposable
                 Store.Save(text, answer);
                 return new(answer, []);
             }
-            if (parts[0] == "/agent" && value.Length != 0) text = value;
-            if (_brain == null)
+            if (operation == "/agent" && value.Length != 0) text = value;
+            var brain = registered ?? _brain;
+            if (brain == null)
                 return new("Облачный клиент отключён. Проверьте настройки и выполните /mode Cloud.", []);
-            var agent = new AgentService(_brain, _registry, _permissions, _options, Store);
+            var agent = new AgentService(brain, _registry, _permissions, _options, Store);
             async ValueTask<AgentConfirmation> Decision(ToolCallResult pending, CancellationToken ct)
-                => new(!pending.RequiresExplicitConfirmation && await confirm(pending.ConfirmationPrompt).WaitAsync(ct));
-            if (parts[0] == "/write")
+            {
+                var automatic = autoOpen && registered != null && pending.ToolName is ToolNames.OpenApp or ToolNames.OpenSite;
+                return new(!pending.RequiresExplicitConfirmation && (automatic || await confirm(pending.ConfirmationPrompt).WaitAsync(ct)));
+            }
+            if (operation == "/search")
+            {
+                var call = await agent.ExecuteToolAsync(ToolNames.WebSearch,
+                    JsonSerializer.Serialize(new { query = value[6..].Trim() }), Decision, token);
+                var answer = call.Status == ToolCallStatus.Executed ? SearchResults.Format(call.Result) : call.Reason;
+                Store.Save(text, answer);
+                return new(answer, [call.ToolName + " — " + call.Status], [ToActivity(call)]);
+            }
+            if (operation == "/write")
             {
                 var args = value.Split(' ', 2);
                 if (args.Length != 2) return new("Используйте /write файл.txt текст", []);
@@ -212,7 +233,8 @@ public sealed class ChatSession : IDisposable
                     [call.ToolName + " — " + call.Status],
                     [ToActivity(call)]);
             }
-            var response = await agent.ProcessAsync(ChatIntent.IsCommand(normalized) ? normalized : text, Decision, token);
+            var response = await agent.ProcessAsync(text, Decision,
+                allowTools: registered != null || operation == "/agent" || _commands == null, token);
             return new(response.IterationLimitReached
                     ? "Достигнут лимит итераций агента. Запрос остановлен."
                     : response.BrainText,
@@ -309,6 +331,38 @@ public sealed class ChatSession : IDisposable
         => _settingsService.SaveApiKey(apiKey, Mode, ConfigureMode);
 
     /// <summary>Сохраняет выбранный провайдер веб-поиска. Изменение применяется со следующего запроса.</summary>
+    private Reply ManageCommands(string value)
+    {
+        if (_commands == null)
+            return new("Реестр команд недоступен.", []);
+
+        try
+        {
+            if (value.Length == 0 || value.Equals("list", StringComparison.OrdinalIgnoreCase))
+            {
+                var commands = _commands.List();
+                return new(commands.Count == 0 ? "Команд пока нет." : string.Join(Environment.NewLine,
+                    commands.Select(command => command.Describe())), []);
+            }
+
+            var parts = value.Split("=>", 2, StringSplitOptions.TrimEntries);
+            if (parts.Length == 2 && parts[0].StartsWith("alias ", StringComparison.OrdinalIgnoreCase))
+            {
+                _commands.AddAlias(parts[0][6..], parts[1]);
+                return new("Фраза добавлена.", []);
+            }
+            if (parts.Length != 2 || !parts[0].StartsWith("add ", StringComparison.OrdinalIgnoreCase))
+                return new("Использование: /commands add <фраза> => <действие> + <действие> или /commands alias <фраза> => <новая фраза>", []);
+
+            _commands.Add(parts[0][4..], parts[1].Split(" + ", StringSplitOptions.TrimEntries));
+            return new("Команда добавлена.", []);
+        }
+        catch (Exception exception) when (exception is ArgumentException or IOException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            return new(exception.Message, []);
+        }
+    }
+
     public Reply ConfigureSearch(string provider, string? endpoint)
     {
         if (_search == null) return new("Провайдер поиска недоступен в этом режиме.", []);
@@ -331,7 +385,7 @@ public sealed class ChatSession : IDisposable
         {
             try
             {
-                return new(FormatSearch(_search.Load()) + "\n/search use <провайдер> [адрес] — выбрать провайдера поиска.", []);
+                return new(FormatSearch(_search.Load()) + "\n/search query <запрос> — поиск в интернете.\n/search use <провайдер> [адрес] — выбрать провайдера поиска.", []);
             }
             catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
             {
@@ -342,7 +396,7 @@ public sealed class ChatSession : IDisposable
         if (parts[0].Equals("use", StringComparison.OrdinalIgnoreCase) && parts.Length is 2 or 3)
             return ConfigureSearch(parts[1], parts.Length == 3 ? parts[2] : null);
 
-        return new("Использование: /search, /search use <провайдер> [адрес]", []);
+        return new("Использование: /search query <запрос>, /search use <провайдер> [адрес]", []);
     }
 
     private string FormatSearch(SearchSettings settings)

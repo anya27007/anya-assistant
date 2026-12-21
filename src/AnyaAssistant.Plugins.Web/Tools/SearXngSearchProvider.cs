@@ -6,17 +6,20 @@ public sealed class SearXngSearchProvider : IWebSearchProvider, ISearchRequestDe
 {
     private readonly HttpClient _httpClient;
     private readonly Uri _searchEndpoint;
+    private readonly bool _exactEndpoint;
 
     /// <summary>
     /// Endpoint — доверенная конфигурация хоста. Модель и пользовательский ввод его менять не могут.
     /// HTTP допускается только для localhost или при allowInsecureHttp = true.
     /// </summary>
-    public SearXngSearchProvider(HttpClient httpClient, Uri searchEndpoint, bool allowInsecureHttp = false)
+    public SearXngSearchProvider(HttpClient httpClient, Uri searchEndpoint, bool allowInsecureHttp = false, bool exactEndpoint = false)
     {
         _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
         ArgumentNullException.ThrowIfNull(searchEndpoint);
 
-        _searchEndpoint = ValidateEndpoint(searchEndpoint, allowInsecureHttp);
+        var validated = ValidateEndpoint(searchEndpoint, allowInsecureHttp);
+        _exactEndpoint = exactEndpoint;
+        _searchEndpoint = exactEndpoint ? searchEndpoint : new Uri(validated, "search");
     }
 
     private static Uri ValidateEndpoint(Uri endpoint, bool allowInsecureHttp)
@@ -55,13 +58,13 @@ public sealed class SearXngSearchProvider : IWebSearchProvider, ISearchRequestDe
         if (string.IsNullOrWhiteSpace(query))
             throw new ArgumentException("Введите поисковый запрос.", nameof(query));
 
-        return BuildRequestUri(query);
+        return BuildRequestUri(query, maxResults);
     }
 
-    private Uri BuildRequestUri(string query) =>
-        new UriBuilder(new Uri(_searchEndpoint, "search"))
+    private Uri BuildRequestUri(string query, int maxResults) =>
+        new UriBuilder(_searchEndpoint)
         {
-            Query = $"q={Uri.EscapeDataString(query)}&format=json"
+            Query = $"q={Uri.EscapeDataString(query)}&" + (_exactEndpoint ? $"limit={maxResults}" : "format=json")
         }.Uri;
 
     public async Task<IReadOnlyList<WebSearchResult>> SearchAsync(
@@ -74,7 +77,7 @@ public sealed class SearXngSearchProvider : IWebSearchProvider, ISearchRequestDe
         if (maxResults is < 1 or > 10)
             throw new ArgumentOutOfRangeException(nameof(maxResults));
 
-        var requestUri = BuildRequestUri(query);
+        var requestUri = BuildRequestUri(query, maxResults);
 
         using var response = await _httpClient.GetAsync(requestUri, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         if (!response.IsSuccessStatusCode)
@@ -100,8 +103,10 @@ public sealed class SearXngSearchProvider : IWebSearchProvider, ISearchRequestDe
 
         using (document)
         {
-            if (!document.RootElement.TryGetProperty("results", out var results) ||
-                results.ValueKind != JsonValueKind.Array)
+            var results = document.RootElement;
+            if (results.ValueKind == JsonValueKind.Object)
+                results = results.TryGetProperty("results", out var items) ? items : default;
+            if (results.ValueKind != JsonValueKind.Array)
             {
                 throw new InvalidDataException("Поисковый сервис вернул неожиданный ответ.");
             }
@@ -112,9 +117,11 @@ public sealed class SearXngSearchProvider : IWebSearchProvider, ISearchRequestDe
                 if (output.Count >= maxResults)
                     break;
 
+                if (item.ValueKind != JsonValueKind.Object) continue;
                 var title = ReadString(item, "title");
                 var url = ReadString(item, "url");
                 var snippet = ReadString(item, "content");
+                if (snippet.Length == 0) snippet = ReadString(item, "snippet");
 
                 if (Uri.TryCreate(url, UriKind.Absolute, out var resultUri) &&
                     (resultUri.Scheme == Uri.UriSchemeHttps || resultUri.Scheme == Uri.UriSchemeHttp))

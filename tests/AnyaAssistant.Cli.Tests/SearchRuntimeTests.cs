@@ -24,7 +24,7 @@ public sealed class SearchRuntimeTests : IDisposable
     }
 
     [Fact]
-    public void DefaultProviderIsExplicitGoogleAndOldEndpointConfigDoesNotSwitch()
+    public void DefaultProviderUsesDuckDuckGoAndOldEndpointConfigDoesNotSwitch()
     {
         var config = Configuration(new Dictionary<string, string?>
         {
@@ -34,9 +34,9 @@ public sealed class SearchRuntimeTests : IDisposable
 
         SearchSettings settings = runtime.Load();
 
-        Assert.Equal(SearchProviders.Google, settings.Provider);
+        Assert.Equal(SearchProviders.DuckDuckGo, settings.Provider);
         Assert.Equal(string.Empty, settings.Endpoint);
-        Assert.Contains("google.com/search", runtime.DescribeRequestUri("hello", 5).AbsoluteUri);
+        Assert.Contains("html.duckduckgo.com/html/", runtime.DescribeRequestUri("hello", 5).AbsoluteUri);
     }
 
     [Fact]
@@ -45,6 +45,7 @@ public sealed class SearchRuntimeTests : IDisposable
         var handler = new JsonHandler();
         var runtime = Create(Configuration(new Dictionary<string, string?>()), handler);
 
+        runtime.Save(SearchProviders.Google, null);
         Assert.Contains("google.com/search", runtime.DescribeRequestUri("hello", 5).AbsoluteUri);
 
         var saved = runtime.Save(SearchProviders.SearXng, "https://searx.example");
@@ -60,6 +61,16 @@ public sealed class SearchRuntimeTests : IDisposable
 
         runtime.Save(SearchProviders.Bing, null);
         Assert.Contains("bing.com/search", runtime.DescribeRequestUri("hello", 5).AbsoluteUri);
+    }
+
+    [Fact]
+    public async Task CustomSearchUsesExactEndpointAndReturnsResults()
+    {
+        var runtime = Create(Configuration(new Dictionary<string, string?>()), new JsonHandler());
+        runtime.Save("custom", "https://provider.example/api/query");
+        Assert.Equal("https://provider.example/api/query?q=hello%20world&limit=3",
+            runtime.DescribeRequestUri("hello world", 3).AbsoluteUri);
+        Assert.Equal("Title", Assert.Single(await runtime.SearchAsync("hello world", 3)).Title);
     }
 
     [Fact]

@@ -6,35 +6,30 @@ using AnyaAssistant.Abstractions.Tools;
 namespace AnyaAssistant.Brains.CommandOnly;
 
 /// <summary>
-/// Режим без ИИ. Определяет намерение («открой …») и предлагает вызов инструмента.
-/// Каталога приложений здесь нет: название ищет IApplicationCatalog внутри инструмента.
+/// Выполняет только цепочки, назначенные фразам в реестре.
 /// </summary>
-public sealed class CommandOnlyBrain(IApplicationCatalog? catalog = null, IBrain? fallback = null) : IBrain
+public sealed class CommandOnlyBrain(
+    IApplicationCatalog? catalog = null,
+    IBrain? fallback = null,
+    Func<CommandRegistry>? loadRegistry = null) : IBrain
 {
+    private bool CheckAvailability { get; init; }
+
+    public IBrain CreateRequestScope()
+    {
+        var registry = loadRegistry?.Invoke();
+        return new CommandOnlyBrain(catalog, fallback?.CreateRequestScope(), registry == null ? null : () => registry)
+        {
+            CheckAvailability = true
+        };
+    }
+
     public Task<BrainResponse> ProcessAsync(
         BrainRequest request,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         cancellationToken.ThrowIfCancellationRequested();
-
-        // Агент прерывает пакет на первом подтверждении. Продолжаем только после успеха.
-        var completed = request.ToolResults.Count(r => r.ToolName != ToolNames.FindSite);
-        if (request.ToolResults.Count > 0 && request.ToolResults[^1] is { ToolName: ToolNames.FindSite, Status: "Executed" } found)
-            return Task.FromResult(new BrainResponse
-            {
-                Text = "Проверьте найденный адрес.",
-                ToolCalls = [new ToolCallRequest { ToolName = ToolNames.OpenSite,
-                    Arguments = JsonSerializer.Serialize(new { url = found.Content }) }]
-            });
-        var summary = string.Join(Environment.NewLine, request.ToolResults.Where(r => r.ToolName != ToolNames.FindSite || r.Status != "Executed").Select(DescribeToolResult));
-        if (request.ToolResults.Count > 0 && request.ToolResults[^1].Status != "Executed")
-        {
-            return Task.FromResult(new BrainResponse
-            {
-                Text = summary
-            });
-        }
 
         var message = request.Message?.Trim() ?? string.Empty;
 
@@ -46,41 +41,73 @@ public sealed class CommandOnlyBrain(IApplicationCatalog? catalog = null, IBrain
             });
         }
 
-        var normalized = message.ToLowerInvariant();
-
-        if (normalized is "помощь" or "help" or "список команд" or "покажи список команд")
-        {
-            return Task.FromResult(new BrainResponse
-            {
-                Text = "Доступны команды «Открой <приложение>», «Запусти <приложение>», «Открой сайт <название или домен>», «Сколько времени?». Например, «Открой мне ChatGPT и ещё калькулятор»."
-            });
-        }
-
-        var commands = TextCommandParser.Parse(message, catalog);
-        if (commands.Count == 0)
+        var commands = loadRegistry?.Invoke().Find(message);
+        if (commands == null)
         {
             if (fallback != null) return fallback.ProcessAsync(request, cancellationToken);
             return Task.FromResult(new BrainResponse
             {
-                Text = "Команда не распознана. Уточни команду. Укажи до четырёх действий, например «Открой ChatGPT и блокнот»."
+                Text = "Команда не распознана. Уточни фразу или открой список команд через /commands."
             });
         }
 
-        if (completed >= commands.Count)
+        if (request.ToolResults.Count == 0 && (CheckAvailability || request.AvailableTools.Count > 0))
         {
-            return Task.FromResult(new BrainResponse { Text = summary });
+            var available = request.AvailableTools.Select(tool => tool.Name).ToHashSet(StringComparer.Ordinal);
+            foreach (var step in commands)
+            {
+                var name = step.Call.ToolName;
+                if (available.Contains(name) && step.OpenFoundSite)
+                    name = ToolNames.OpenSite;
+                if (!available.Contains(name))
+                    return Task.FromResult(new BrainResponse { Text = $"Инструмент «{name}» недоступен. Проверьте плагины." });
+            }
         }
 
-        var next = commands[completed];
-        return Task.FromResult(new BrainResponse
+        return Task.FromResult(Continue(commands, request.ToolResults));
+    }
+
+    private static BrainResponse Continue(
+        IReadOnlyList<TextCommandParser.Command> commands, IReadOnlyList<ToolResultInfo> results)
+    {
+        var summary = new List<string>(results.Count);
+        var resultIndex = 0;
+        for (var index = 0; index < commands.Count; index++)
         {
-            Text = $"Действие {completed + 1} из {commands.Count}: {next.Description}",
-            ToolCalls = [next.Call]
-        });
+            var step = commands[index];
+            if (resultIndex == results.Count)
+                return new BrainResponse
+                {
+                    Text = $"Действие {index + 1} из {commands.Count}: {step.Description}",
+                    ToolCalls = [step.Call]
+                };
+
+            var result = results[resultIndex++];
+            if (step.OpenFoundSite && result.Status == "Executed")
+            {
+                if (resultIndex == results.Count)
+                    return new BrainResponse
+                    {
+                        Text = "Проверьте найденный адрес.",
+                        ToolCalls = [new ToolCallRequest { ToolName = ToolNames.OpenSite,
+                            Arguments = JsonSerializer.Serialize(new { url = result.Content }) }]
+                    };
+                result = results[resultIndex++];
+            }
+
+            summary.Add(DescribeToolResult(result));
+            if (result.Status != "Executed")
+                break;
+        }
+
+        return new BrainResponse { Text = string.Join(Environment.NewLine, summary) };
     }
 
     private static string DescribeToolResult(ToolResultInfo result)
     {
+        if (result is { Status: "Executed", ToolName: ToolNames.WebSearch })
+            return SearchResults.Format(result.Content);
+
         if (result is { Status: "Executed", ToolName: ToolNames.GetDateTime })
         {
             try
@@ -105,6 +132,9 @@ public sealed class CommandOnlyBrain(IApplicationCatalog? catalog = null, IBrain
 
         if (result is { Status: "Executed", ToolName: ToolNames.OpenSite })
             return "Открываю сайт в браузере.";
+
+        if (result is { Status: "Executed", ToolName: ToolNames.FindSite })
+            return $"Найденный адрес: {result.Content}";
 
         return result.Status switch
         {

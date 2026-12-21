@@ -159,7 +159,7 @@ public sealed class ConversationStore(string directory, string? session) : IConv
         {
             Session = session,
             Question = question[..Math.Min(question.Length, 4096)],
-            Answer = answer[..Math.Min(answer.Length, 4096)]
+            Answer = answer
         });
         db.SaveChanges();
     }

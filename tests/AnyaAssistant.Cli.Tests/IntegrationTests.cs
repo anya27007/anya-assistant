@@ -22,6 +22,14 @@ public sealed class IntegrationTests : IDisposable
     private readonly DirectoryInfo _temp = Directory.CreateTempSubdirectory();
     public void Dispose() => _temp.Delete(true);
 
+    [Fact]
+    public void RestoredHistoryPreservesLongMarkdown()
+    {
+        var markdown = "**Ответ**\n\n```text\n" + new string('я', 5000) + "\n```";
+        new ConversationStore(_temp.FullName, "markdown").Save("тест", markdown);
+        Assert.Equal(markdown, Assert.Single(new ConversationStore(_temp.FullName, "markdown").Recent()).Answer);
+    }
+
     private sealed class Handler(Func<HttpResponseMessage> reply) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
@@ -132,6 +140,7 @@ public sealed class IntegrationTests : IDisposable
     public async Task BridgeRejectsUnknownTypesAndAnswersTime()
     {
         using var session = new AnyaAssistant.Runtime.StudioSession(_temp.FullName);
+        session.Commands.Add("время", ["время"]);
         var messages = new List<string>();
         using var bridge = new ChatBridge(session, messages.Add, "test");
         await bridge.ReceiveAsync("""{"channel":"test","id":1,"type":"unknown","text":"время"}""");
@@ -144,15 +153,41 @@ public sealed class IntegrationTests : IDisposable
     public async Task CliLoadsRelativeConfigAndPersistsOnlySelectedSession()
     {
         File.WriteAllText(Path.Combine(_temp.FullName, "test.json"), """{"Session":{"Name":"first"}}""");
+        using var json = await RunCli("--config", "test.json", "ask", "время");
+        Assert.True(json.RootElement.GetProperty("ok").GetBoolean());
+        Assert.Equal("время", new ConversationStore(_temp.FullName, "first").Recent().Single().Question);
+        Assert.Empty(new ConversationStore(_temp.FullName, "second").Recent());
+    }
+
+    [Fact]
+    public async Task CliAddsListsAndRunsACommandAcrossInvocations()
+    {
+        using var added = await RunCli("--no-config", "commands", "add", "покажи часы", "время");
+        using var alias = await RunCli("--no-config", "commands", "alias", "покажи часы", "часики");
+        using var plugin = await RunCli("--no-config", "commands", "add-plugin", "приложение",
+            "system.open_app", """{"application":"блокнот"}""");
+        using var listed = await RunCli("--no-config", "commands", "list");
+        var commands = listed.RootElement.GetProperty("data");
+        Assert.Equal("покажи часы", commands[0].GetProperty("phrase").GetString());
+        Assert.Equal("system.open_app", commands[1].GetProperty("actions")[0].GetProperty("toolName").GetString());
+        using var result = await RunCli("--no-config", "ask", "Часики");
+        Assert.Contains("Местное время", result.RootElement.GetProperty("data").GetProperty("text").GetString());
+        Assert.True(File.Exists(Path.Combine(_temp.FullName, "commands", "commands.json")));
+    }
+
+    private async Task<JsonDocument> RunCli(params string[] args)
+    {
         var start = new ProcessStartInfo("dotnet")
         {
             ArgumentList = { Path.Combine(AppContext.BaseDirectory, "anya-assistant.dll"),
-                "--json", "--non-interactive", "--config", "test.json", "--data-dir", _temp.FullName, "ask", "время" },
+                "--json", "--non-interactive", "--data-dir", _temp.FullName },
             WorkingDirectory = _temp.FullName,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             CreateNoWindow = true
         };
+        foreach (var arg in args)
+            start.ArgumentList.Add(arg);
         foreach (var key in start.Environment.Keys.Where(k => k.StartsWith("ANYA_")).ToArray())
             start.Environment.Remove(key);
         using var child = Process.Start(start)!;
@@ -160,9 +195,6 @@ public sealed class IntegrationTests : IDisposable
         var error = child.StandardError.ReadToEndAsync();
         await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
         Assert.True (child.ExitCode == 0, await error);
-        using var json = JsonDocument.Parse(await output);
-        Assert.True (json.RootElement.GetProperty("ok").GetBoolean());
-        Assert.Equal ("время", new ConversationStore(_temp.FullName, "first").Recent().Single().Question);
-        Assert.Empty (new ConversationStore(_temp.FullName, "second").Recent());
+        return JsonDocument.Parse(await output);
     }
 }

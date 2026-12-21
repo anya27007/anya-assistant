@@ -114,12 +114,13 @@ public sealed class VoiceTests : IDisposable
     }
 
     [Fact]
-    public async Task CommonVoiceCommandsBypassModel()
+    public async Task RegisteredVoiceCommandsBypassModel()
     {
         var folder = Directory.CreateTempSubdirectory();
         try
         {
             using var session = new StudioSession(folder.FullName, catalog: new EmptyCatalog());
+            session.Commands.Add("привет а не сколько сейчас времени", ["время"]);
             var reply = await session.Ask("привет а не сколько сейчас времени", _ => Task.FromResult(false), default);
             Assert.Contains("Местное время", reply.Text);
             Assert.Equal(1, reply.Actions.Length);
@@ -128,10 +129,10 @@ public sealed class VoiceTests : IDisposable
     }
 
     [Theory]
-    [InlineData("прочитай заметки", true)]
+    [InlineData("прочитай заметки", false)]
     [InlineData("/agent распечатай список", true)]
     [InlineData("расскажи сказку", false)]
-    [InlineData("вызови sample.hello", true)]
+    [InlineData("вызови sample.hello", false)]
     public void ToolRouting(string message, bool expected)
         => Assert.Equal(expected, LiveChat.NeedsTools(message, ["sample.hello"]));
 

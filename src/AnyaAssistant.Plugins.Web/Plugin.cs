@@ -17,7 +17,9 @@ public sealed class Plugin(PluginContext context) : IAnyaPlugin, ISearchProvider
         provider switch
         {
             "google" => new GoogleSiteProvider(client),
+            "duckduckgo" => new DuckDuckGoProvider(client),
             "bing" => new BingRssProvider(client),
+            "custom" => new SearXngSearchProvider(client, new Uri(endpoint), allowInsecureHttp, exactEndpoint: true),
             "searxng" => new SearXngSearchProvider(client, new Uri(endpoint), allowInsecureHttp),
             _ => throw new ArgumentException("Unknown search provider.", nameof(provider))
         };

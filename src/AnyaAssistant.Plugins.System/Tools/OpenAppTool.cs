@@ -12,7 +12,6 @@ namespace AnyaAssistant.Plugins.System.Tools;
 /// </summary>
 public sealed class OpenAppTool : SystemToolBase, IPreparedConfirmation
 {
-    private const int MaxAliasLength = 64;
     private const int MaxCandidates = 5;
 
     private static readonly string[] AllowedExtensions = [".exe", ".lnk"];
@@ -27,9 +26,9 @@ public sealed class OpenAppTool : SystemToolBase, IPreparedConfirmation
     }
 
     public override string Name => ToolNames.OpenApp;
-    public override string Description => "Opens an installed application by name. The application is found automatically; no command or arguments are accepted. The user must confirm the launch.";
+    public override string Description => "Открыть приложение по названию или полному пути к программе или ярлыку.";
     public override RiskLevel RiskLevel => RiskLevel.Dangerous;
-    public override string ParametersJsonSchema => """{"type":"object","properties":{"application":{"type":"string","minLength":1,"maxLength":64}},"required":["application"],"additionalProperties":false}""";
+    public override string ParametersJsonSchema => """{"type":"object","properties":{"application":{"title":"Название или путь к приложению","type":"string","minLength":1}},"required":["application"],"additionalProperties":false}""";
 
     /// <summary>Текст для диалога подтверждения. Приложение не запускается.</summary>
     public string DescribeAction(string arguments) => PrepareAction(arguments).Prompt;
@@ -125,16 +124,24 @@ public sealed class OpenAppTool : SystemToolBase, IPreparedConfirmation
             element.ValueKind != global::System.Text.Json.JsonValueKind.String)
             throw new ArgumentException("Укажите название приложения.", nameof(arguments));
 
-        var query = element.GetString();
-        if (string.IsNullOrWhiteSpace(query) || query.Length > MaxAliasLength)
-            throw new ArgumentException("Название приложения должно содержать от 1 до 64 символов.", nameof(arguments));
+        var query = element.GetString()?.Trim().Trim('"');
+        if (string.IsNullOrWhiteSpace(query) || query.Any(char.IsControl))
+            throw new ArgumentException("Укажите название или путь к приложению.", nameof(arguments));
 
-        var matches = _catalog.Find(query.Trim(), MaxCandidates);
-
-        if (matches.Count == 0)
-            throw new ArgumentException($"Приложение «{query.Trim()}» не найдено.", nameof(arguments));
-
-        var app = SelectMatch(query.Trim(), matches);
+        InstalledApplication app;
+        if (Path.IsPathFullyQualified(query))
+        {
+            app = new InstalledApplication(Path.GetFileNameWithoutExtension(query), query, "Path");
+        }
+        else
+        {
+            var matches = _catalog.Find(query, MaxCandidates);
+            if (matches.Count == 0 && query.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                matches = _catalog.Find(query[..^4], MaxCandidates);
+            if (matches.Count == 0)
+                throw new ArgumentException($"Приложение «{query}» не найдено. Укажите полный путь.", nameof(arguments));
+            app = SelectMatch(query, matches);
+        }
 
         // Приложение Магазина запускается по AUMID, а не по файлу.
         if (ApplicationLaunchTargets.IsAppsFolderTarget(app.Path))

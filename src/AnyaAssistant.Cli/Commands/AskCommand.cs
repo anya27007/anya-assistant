@@ -70,6 +70,8 @@ internal sealed class AskCommand : ICliCommand, ICliCommandJsonResult
 
             context.Out.WriteLine(TerminalText.Sanitize ($"Инструмент «{activity.ToolName}»: {status}."));
 
+            if (activity.ToolName == AnyaAssistant.Abstractions.Tools.ToolNames.WebSearch && activity.Status == "Executed")
+                continue;
             string detail = TerminalText.Sanitize (activity.Detail?.Trim () ?? string.Empty);
             if (detail.Length > 0)
             {

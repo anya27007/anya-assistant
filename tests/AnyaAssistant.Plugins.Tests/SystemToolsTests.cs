@@ -59,6 +59,23 @@ public sealed class SystemToolsTests
     }
 
     [Fact]
+    public async Task OpenApp_AcceptsFullPathOutsideCatalog()
+    {
+        var launcher = new FakeApplicationLauncher();
+        var path = CreateFakeExecutable();
+        try
+        {
+            var tool = new OpenAppTool(new FakeCatalog(), launcher);
+            await tool.ExecuteAsync(JsonSerializer.Serialize(new { application = path }));
+            Assert.Equal(path, launcher.LaunchedPath);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public async Task OpenApp_RejectsUnknownApplication()
     {
         var launcher = new FakeApplicationLauncher();

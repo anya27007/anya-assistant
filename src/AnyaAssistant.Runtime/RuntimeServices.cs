@@ -54,9 +54,12 @@ public static class RuntimeServices
             p.GetRequiredService<ISecretStore>(), p.GetRequiredService<HttpClient>()));
         services.AddSingleton(p => new ChatSettingsService(
             p.GetRequiredService<ICloudRuntime>(), p.GetRequiredService<ISearchRuntime>()));
+        services.AddSingleton(p => new CommandRegistryStore(resolvedDirectory, configuration, p.GetRequiredService<ToolRegistry>()));
+        services.AddSingleton<ICommandSettings>(p => p.GetRequiredService<CommandRegistryStore>());
         services.AddSingleton<IBrainRuntime>(p => new BrainRuntime(
             configuration, p.GetRequiredService<IApplicationCatalog>(),
-            p.GetRequiredService<HttpClient>(), p.GetRequiredService<ICloudRuntime>(), LoadedPlugins(p)));
+            p.GetRequiredService<HttpClient>(), p.GetRequiredService<ICloudRuntime>(), LoadedPlugins(p),
+            p.GetRequiredService<CommandRegistryStore>().LoadRegistry));
         services.AddSingleton<IBrain>(p => p.GetRequiredService<IBrainRuntime>()
             .CreateBrain(BrainModes.Normalize(configuration["Brain:Provider"])));
         services.AddSingleton<RiskClassifier> ();
@@ -139,7 +142,7 @@ public static class RuntimeServices
         return new ChatSession(
             new FileChatSessionStorage(directory), brain, registry, permissions, options,
             mode, model, workspaceRoot, persist, local, writer, configuration["Session:Name"],
-            cloud, search, brains, settings);
+            cloud, search, brains, settings, provider.GetRequiredService<ICommandSettings>());
     }
 
     private static bool PluginsEnabled (IConfiguration configuration) =>

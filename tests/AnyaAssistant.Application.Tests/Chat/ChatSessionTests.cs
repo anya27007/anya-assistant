@@ -13,6 +13,38 @@ namespace AnyaAssistant.Application.Tests.Chat;
 
 public sealed class ChatSessionTests
 {
+    [Theory]
+    [InlineData("system.open_app", true, true)]
+    [InlineData("web.open", true, true)]
+    [InlineData("system.open_app", false, false)]
+    [InlineData("web.find_site", true, false)]
+    public async Task AutoOpenOnlyApprovesRegisteredOpenTools(string name, bool enabled, bool executed)
+    {
+        var registry = new ToolRegistry();
+        registry.Register(new EchoTool(name, RiskLevel.Dangerous));
+        var proposal = new BrainResponse { ToolCalls = [new ToolCallRequest { ToolName = name }] };
+        var settings = new TestCommands(new FakeBrain(proposal));
+        using var session = new ChatSession(new FakeStorage(), new FakeBrain(proposal), registry,
+            new PermissionService(new RiskClassifier()), new AgentOptions(), "Cloud", "", "/workspace", false,
+            commands: settings);
+        var plain = await session.Ask("открой приложение", Deny, default, autoOpen: true);
+        Assert.Empty(plain.Actions);
+        var reply = await session.Ask("моя команда", Deny, default, autoOpen: enabled);
+        Assert.Contains(executed ? "Executed" : "Denied", Assert.Single(reply.Actions));
+    }
+
+    private sealed class TestCommands(IBrain brain) : ICommandSettings
+    {
+        public IBrain? Resolve(string phrase) => phrase == "моя команда" ? brain : null;
+        public IReadOnlyList<CommandBinding> List() => [];
+        public IReadOnlyList<ToolDefinition> GetTools() => [];
+        public void Add(string phrase, string[] actions) => throw new NotSupportedException();
+        public void AddAlias(string phrase, string newPhrase) => throw new NotSupportedException();
+        public void Save(string? originalPhrase, string phrase, CommandAction[] actions, string[]? aliases = null) =>
+            throw new NotSupportedException();
+        public void Remove(string phrase) => throw new NotSupportedException();
+    }
+
     [Fact]
     public async Task CommandsAndHistoryUseSingleCoreStorage()
     {
@@ -436,11 +468,11 @@ public sealed class ChatSessionTests
         }
     }
 
-    private sealed class EchoTool : ITool
+    private sealed class EchoTool(string name = "sample.echo", RiskLevel risk = RiskLevel.Safe) : ITool
     {
-        public string Name => "sample.echo";
+        public string Name => name;
         public string Description => "Echo";
-        public RiskLevel RiskLevel => RiskLevel.Safe;
+        public RiskLevel RiskLevel => risk;
         public string ParametersJsonSchema => "{}";
 
         public Task<string> ExecuteAsync(string arguments, CancellationToken cancellationToken = default)

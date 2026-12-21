@@ -49,7 +49,7 @@ public sealed class SearchSettingsTests : IDisposable
 
         await bridge.ReceiveAsync("""{"channel":"test","id":1,"type":"state"}""");
         using (var state = JsonDocument.Parse(messages.Single()))
-            Assert.Equal("google", state.RootElement.GetProperty("data").GetProperty("search").GetProperty("provider").GetString());
+            Assert.Equal("duckduckgo", state.RootElement.GetProperty("data").GetProperty("search").GetProperty("provider").GetString());
 
         await bridge.ReceiveAsync("""{"channel":"test","id":2,"type":"search","provider":"searxng","endpoint":"https://searx.example"}""");
         using (var reply = JsonDocument.Parse(messages[^1]))

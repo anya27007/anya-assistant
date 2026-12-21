@@ -16,6 +16,7 @@ internal sealed class BridgeHandlerDispatcher
             new CloudHandler(),
             new SearchHandler(),
             new ModeHandler(),
+            new CommandSettingsHandler(),
             new AskHandler(),
             new VoiceHandler(voice),
             new SpeakHandler(speech)

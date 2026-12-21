@@ -52,12 +52,10 @@ public sealed class FindSiteTool : WebToolBase, IConfirmationDescriber
 }
 
 public sealed class OpenSiteTool(Action<string> open)
-    : WebToolBase(ToolNames.OpenSite, "Open a public HTTPS site in the default browser.", RiskLevel.Dangerous,
+    : WebToolBase(ToolNames.OpenSite, "Open a confirmed HTTPS domain in the default browser.", RiskLevel.Dangerous,
         """{"type":"object","properties":{"url":{"type":"string","maxLength":2048}},"required":["url"],"additionalProperties":false}"""),
         IPreparedConfirmation
 {
-    internal Func<string, CancellationToken, Task> CheckHost { get; init; } = WebFetchTool.EnsurePublicHostAsync;
-
     public OpenSiteTool() : this(url => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })) { }
 
     internal static bool TryAddress(string input, out Uri address)
@@ -66,11 +64,13 @@ public sealed class OpenSiteTool(Action<string> open)
         if (input.Length > 2048 || input.Any(char.IsControl) || input.Contains('\\') ||
             !Uri.TryCreate(input, UriKind.Absolute, out var uri) || uri.Scheme != "https" ||
             uri.Port != 443 || uri.UserInfo.Length != 0 || uri.IsLoopback ||
-            uri.HostNameType != UriHostNameType.Dns || !uri.Host.Contains('.') ||
-            uri.Host.EndsWith('.') || uri.Host.Split('.')[^1] is "local" or "internal" or "localhost")
+            uri.HostNameType != UriHostNameType.Dns)
             return false;
         address = new UriBuilder(uri) { Host = uri.IdnHost }.Uri;
-        return address.AbsoluteUri.Length <= 2048;
+        var host = address.IdnHost;
+        return address.AbsoluteUri.Length <= 2048 && address.HostNameType == UriHostNameType.Dns
+            && host.Contains('.') && !host.EndsWith('.') && !host.EndsWith(".home.arpa", StringComparison.OrdinalIgnoreCase)
+            && host.Split('.')[^1] is not ("local" or "internal" or "localhost");
     }
 
     public string DescribeAction(string arguments) => PrepareAction(arguments).Prompt;
@@ -81,12 +81,12 @@ public sealed class OpenSiteTool(Action<string> open)
         if (!TryAddress(GetRequiredString(doc.RootElement, "url", 2048), out var uri))
             throw new ArgumentException("Разрешены только публичные HTTPS-сайты.");
         var url = uri.AbsoluteUri;
-        return new($"Открыть сайт в браузере?\n{url}", async token =>
+        // Браузер разрешает домен с собственными настройками DNS и прокси.
+        return new($"Открыть сайт в браузере?\n{url}", token =>
         {
-            await CheckHost(uri.IdnHost, token);
             token.ThrowIfCancellationRequested();
             open(url);
-            return url;
+            return Task.FromResult(url);
         });
     }
 

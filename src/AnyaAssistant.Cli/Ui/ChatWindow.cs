@@ -437,7 +437,9 @@ internal sealed class ChatWindow : IChatCommandHost, IDisposable
         };
 
         string message = $"Инструмент «{activity.ToolName}»: {status}.";
-        string detail = activity.Detail?.Trim() ?? string.Empty;
+        string detail = activity.ToolName == AnyaAssistant.Abstractions.Tools.ToolNames.WebSearch && activity.Status == "Executed"
+            ? string.Empty
+            : activity.Detail?.Trim() ?? string.Empty;
 
         if (detail.Length > 0)
         {

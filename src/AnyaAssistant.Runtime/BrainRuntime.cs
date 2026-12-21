@@ -15,7 +15,7 @@ public sealed class BrainRuntime(
     IConfiguration configuration,
     IApplicationCatalog catalog,
     HttpClient httpClient,
-    ICloudRuntime cloud, PluginLoader? plugins = null) : IBrainRuntime
+    ICloudRuntime cloud, PluginLoader? plugins = null, Func<CommandRegistry>? loadCommands = null) : IBrainRuntime
 {
     private readonly IConfiguration _configuration = configuration
         ?? throw new ArgumentNullException(nameof(configuration));
@@ -76,7 +76,7 @@ public sealed class BrainRuntime(
             "local" or "cloud" => CreateBrain(fallback!),
             _ => throw new InvalidOperationException("Brain:Fallback должен быть local или cloud.")
         };
-        return new CommandOnlyBrain(_catalog, fallbackBrain);
+        return new CommandOnlyBrain(_catalog, fallbackBrain, loadCommands);
     }
 
     private LocalOllamaBrain CreateLocal()

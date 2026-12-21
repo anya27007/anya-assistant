@@ -49,9 +49,12 @@ public sealed class StudioSession : IDisposable
         _session = _services.GetRequiredService<ChatSession>();
         _cloud = _services.GetRequiredService<ICloudRuntime>();
         _search = _services.GetRequiredService<ISearchRuntime>();
+        Commands = _services.GetRequiredService<ICommandSettings>();
     }
 
     public string Mode => _session.Mode;
+    public ICommandSettings Commands { get; }
+    public IReadOnlyList<string> SearchProviders => _search.AvailableProviders;
     public string Model => _session.Model;
     public Profile User => _session.User;
     public string Workspace => _session.Workspace;
@@ -92,8 +95,9 @@ public sealed class StudioSession : IDisposable
         }
     }
 
-    public Task<Reply> Ask(string input, Func<string, Task<bool>> confirm, CancellationToken token, Func<string, Task>? onText = null)
-        => _session.Ask(input, confirm, token, onText);
+    public Task<Reply> Ask(string input, Func<string, Task<bool>> confirm, CancellationToken token,
+        Func<string, Task>? onText = null, bool autoOpen = false)
+        => _session.Ask(input, confirm, token, onText, autoOpen);
 
     public Reply ConfigureSearch(string provider, string? endpoint)
         => _session.ConfigureSearch(provider, endpoint);

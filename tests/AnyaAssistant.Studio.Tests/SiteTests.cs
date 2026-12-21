@@ -53,8 +53,9 @@ public sealed class SiteTests : IDisposable
         var registry = new ToolRegistry();
         var opened = new List<string>();
         registry.Register(new FindSiteTool(provider, "Test") { CheckHost = CheckHost });
-        registry.Register(new OpenSiteTool(opened.Add) { CheckHost = CheckHost });
-        var agent = new AgentService(new CommandOnlyBrain(new Catalog()), registry, new PermissionService(new RiskClassifier()));
+        registry.Register(new OpenSiteTool(opened.Add));
+        var commands = new CommandRegistry(new Dictionary<string, string[]> { [LiveChat.Normalize(text)] = [$"открой сайт {query}"] });
+        var agent = new AgentService(new CommandOnlyBrain(loadRegistry: () => commands), registry, new PermissionService(new RiskClassifier()));
         var prompts = new List<string>();
         await agent.ProcessAsync(LiveChat.Normalize(text), (request, _) =>
         {
@@ -77,11 +78,27 @@ public sealed class SiteTests : IDisposable
     [InlineData("открой сайт новый портал", ToolNames.FindSite)]
     public async Task RoutesAppsAndSites(string message, string tool)
     {
-        var result = await new CommandOnlyBrain(new Catalog()).ProcessAsync(new BrainRequest { Message = message });
+        var registry = new CommandRegistry(new Dictionary<string, string[]> { [message] = [message] });
+        var result = await new CommandOnlyBrain(loadRegistry: () => registry).ProcessAsync(new BrainRequest { Message = message });
         Assert.Equal(tool, result.ToolCalls.Single().ToolName);
     }
 
+    [Fact]
+    public async Task BrowserResolvesConfirmedDomain()
+    {
+        var opened = new List<string>();
+        var tool = new OpenSiteTool(opened.Add);
+        const string url = "https://browser-only.invalid/Docs?a=B";
+        var action = tool.PrepareAction(JsonSerializer.Serialize(new { url }));
+        Assert.Empty(opened);
+        await action.ExecuteAsync(default);
+        Assert.Equal(url, Assert.Single(opened));
+    }
+
     [Theory]
+    [InlineData("https://router.home.arpa")]
+    [InlineData("https://router.local")]
+    [InlineData("https://192.168.1.1")]
     [InlineData("http://example.org")]
     [InlineData("https://localhost/")]
     [InlineData("https://127.0.0.1/")]
@@ -104,6 +121,7 @@ public sealed class SiteTests : IDisposable
             Assert.Equal("CommandOnly", session.Mode);
             var unknown = await session.Ask("расскажи историю", _ => throw new Xunit.Sdk.XunitException("Confirmation must not be requested"), default);
             Assert.Contains("не распознана", unknown.Text);
+            session.Commands.Add("открой сайт тест и блокнот", ["открой сайт тест", "запусти блокнот"]);
             var denied = await session.Ask("открой сайт тест и блокнот", _ => Task.FromResult(false), default);
             Assert.Contains("Denied", denied.Actions.Single());
         }

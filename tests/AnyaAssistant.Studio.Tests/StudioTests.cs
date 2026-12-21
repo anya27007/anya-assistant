@@ -58,6 +58,7 @@ public sealed class StudioTests : IDisposable
             await first.Ask("/name Слава", Deny, default);
             await first.Ask("/memory Кратко", Deny, default);
             await first.Ask("/chat Тест", Deny, default);
+            first.Commands.Add("время", ["время"]);
             var reply = await first.Ask("время", Deny, default);
             Assert.Contains("system.get_datetime", reply.Actions.Single());
         }

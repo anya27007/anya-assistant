@@ -44,9 +44,8 @@ public sealed class SearchRuntime : ISearchRuntime, IWebSearchProvider, ISearchR
         _plugins = plugins;
     }
 
-    public IReadOnlyList<string> AvailableProviders => InstalledProviders().Count == 0
-        ? []
-        : [.. SearchProviders.All, .. _plugins?.Value.ProviderNames<ISearchPlugin>() ?? []];
+    public IReadOnlyList<string> AvailableProviders =>
+        [.. InstalledProviders(), .. _plugins?.Value.ProviderNames<ISearchPlugin>() ?? []];
 
     private IReadOnlyList<string> InstalledProviders()
     {
@@ -56,7 +55,7 @@ public sealed class SearchRuntime : ISearchRuntime, IWebSearchProvider, ISearchR
     private string ValidateProvider(string? name)
     {
         string id = SearchProviders.NormalizeProvider(name);
-        if (InstalledProviders().Count == 0)
+        if (SearchProviders.All.Contains(id) && InstalledProviders().Count == 0)
             throw new InvalidOperationException("Плагин веб-поиска не установлен.");
         if (!SearchProviders.All.Contains(id))
             _ = Plugin(id);
@@ -88,7 +87,7 @@ public sealed class SearchRuntime : ISearchRuntime, IWebSearchProvider, ISearchR
         {
             endpointSource = stored.Endpoint;
         }
-        string endpoint = SearchProviders.NormalizeEndpoint(endpointSource, allowInsecureHttp);
+        string endpoint = SearchProviders.NormalizeEndpoint(endpointSource, allowInsecureHttp, provider == SearchProviders.Custom);
         return new SearchSettings(provider, endpoint, allowInsecureHttp);
     }
 
@@ -98,7 +97,7 @@ public sealed class SearchRuntime : ISearchRuntime, IWebSearchProvider, ISearchR
         StoredSearch stored = ReadFile();
         bool allowInsecure = allowInsecureHttp ?? CurrentAllowInsecureHttp(stored);
         string normalizedEndpoint = SearchProviders.NeedsEndpoint(normalizedProvider)
-            ? SearchProviders.NormalizeEndpoint(endpoint, allowInsecure)
+            ? SearchProviders.NormalizeEndpoint(endpoint, allowInsecure, normalizedProvider == SearchProviders.Custom)
             : string.Empty;
 
         WriteFile(new StoredSearch

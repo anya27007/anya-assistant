@@ -9,17 +9,20 @@ namespace AnyaAssistant.Brains.CommandOnly;
 internal static class TextCommandParser
 {
     // При стандартном лимите в пять итераций последняя нужна для ответа.
-    private const int MaxCommands = 4;
+    internal const int MaxCommands = 4;
     private static readonly string[] OpenPrefixes = ["открой ", "запусти ", "open ", "launch "];
 
-    internal sealed record Command(string Description, ToolCallRequest Call);
+    internal sealed record Command(string Description, ToolCallRequest Call, bool OpenFoundSite = false);
+
+    internal static string Normalize(string message) =>
+        Regex.Replace(message.Trim(), @"\s+", " ").TrimEnd('.', '!', '?').TrimEnd();
 
     public static IReadOnlyList<Command> Parse(string message, IApplicationCatalog? catalog = null)
     {
         if (message.Length > 512)
             return [];
 
-        var text = Regex.Replace(message, @"\s+", " ").TrimEnd('.', '!', '?');
+        var text = Normalize(message);
         var commands = new List<Command>();
         var canOmitVerb = false;
         foreach (var original in Split(text))
@@ -50,7 +53,7 @@ internal static class TextCommandParser
             if (name.Length >= 2 && (name[0], name[^1]) is ('"', '"') or ('«', '»') or ('\'', '\''))
                 name = name[1..^1].Trim();
 
-            if (name.Length is 0 or > 64 || !name.Any(char.IsLetterOrDigit))
+            if (name.Length == 0 || !name.Any(char.IsLetterOrDigit))
                 return [];
 
             var site = name.StartsWith("сайт ", StringComparison.OrdinalIgnoreCase);
@@ -59,8 +62,10 @@ internal static class TextCommandParser
             if (name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)) name = name[..^suffix.Length].Trim();
             if (name.Length == 0) return [];
 
-            var domain = !name.Contains(' ') && name.Contains('.') && !name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
-            if (!domain) name = name.ToLowerInvariant();
+            var path = Path.IsPathFullyQualified(name);
+            var domain = !path && !name.Contains(' ') && name.Contains('.') &&
+                !name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && !name.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase);
+            if (!domain && !path) name = name.ToLowerInvariant();
             var trySite = prefix is "открой " or "open " or null;
             if (site || play || (trySite && (domain || catalog?.Find(name, 1).Count == 0)))
             {
@@ -69,7 +74,7 @@ internal static class TextCommandParser
                 {
                     ToolName = domain ? ToolNames.OpenSite : ToolNames.FindSite,
                     Arguments = domain ? JsonSerializer.Serialize(new { url }) : JsonSerializer.Serialize(new { query = name })
-                }));
+                }, OpenFoundSite: !domain));
                 canOmitVerb = true;
                 continue;
             }

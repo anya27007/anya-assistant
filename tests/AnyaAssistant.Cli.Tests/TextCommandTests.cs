@@ -28,7 +28,15 @@ public sealed class TextCommandTests : IDisposable
         var registry = new ToolRegistry();
         registry.Register(new OpenAppTool(catalog, _launcher));
         registry.Register(new GetDateTimeTool());
-        _agent = new AgentService(new CommandOnlyBrain(), registry, new PermissionService(new RiskClassifier()));
+        var commands = new CommandRegistry(new Dictionary<string, string[]>
+        {
+            ["Открой мне чаджбд и ещё калькулятор, запусти «Фото и видео» и покажи время!"] =
+                ["open чаджбд", "open калькулятор", "запусти «Фото и видео»", "время"],
+            ["запусти чат гпт и калькулятор и покажи время"] = ["open чат гпт", "open калькулятор", "время"],
+            ["открой неизвестное и калькулятор"] = ["open неизвестное", "open калькулятор"],
+            ["Launch ChatGPT and Calculator"] = ["open ChatGPT", "open Calculator"]
+        });
+        _agent = new AgentService(new CommandOnlyBrain(loadRegistry: () => commands), registry, new PermissionService(new RiskClassifier()));
     }
 
     [Fact]

@@ -18,7 +18,7 @@ internal sealed class SearchCommand : ICliCommand, ICliCommandJsonResult
 
     public string Name => "search";
 
-    public string Description => "Поиск в интернете: search [use <google|bing|searxng|plugin.ID> [адрес]]";
+    public string Description => "Поиск в интернете: search [use <duckduckgo|google|bing|searxng|custom|plugin.ID> [адрес]]";
 
     public object? JsonResult { get; private set; }
 
@@ -88,13 +88,13 @@ internal sealed class SearchCommand : ICliCommand, ICliCommandJsonResult
             $"Провайдер поиска: {settings.Provider}",
             $"Адрес: {endpoint}",
             $"Доступные провайдеры: {string.Join(", ", _search.AvailableProviders)}",
-            "Выбрать: anya-assistant search use <google|bing|searxng|plugin.ID> [адрес]");
+            "Выбрать: anya-assistant search use <duckduckgo|google|bing|searxng|custom|plugin.ID> [адрес]");
     }
 
     private static int Usage(CliCommandContext context)
     {
         context.Error.WriteLine(
-            "Использование: anya-assistant search [use <google|bing|searxng|plugin.ID> [адрес]]");
+            "Использование: anya-assistant search [use <duckduckgo|google|bing|searxng|custom|plugin.ID> [адрес]]");
         return 2;
     }
 }

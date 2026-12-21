@@ -64,7 +64,7 @@ public sealed class CommandTests
             CancellationToken.None);
 
         Assert.Equal (1, code);
-        Assert.Contains ("не зарегистрирован", error.ToString (), StringComparison.OrdinalIgnoreCase);
+        Assert.Contains ("Инструмент «missing.tool» недоступен", error.ToString (), StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

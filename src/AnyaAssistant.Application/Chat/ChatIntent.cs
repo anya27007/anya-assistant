@@ -10,14 +10,6 @@ public static class ChatIntent
 {
     private static readonly string[] CommandPrefixes = ["открой ", "запусти ", "open ", "launch ", "включи "];
 
-    private static readonly string[] ToolKeywords =
-    [
-        "файл", "папк", "каталог", "директор", "процесс", "компьютер", "систем", "окружени",
-        "запуст", "откр", "поищи", "найди", "интернет", "сайт", "https://", "плагин", "инструмент",
-        "рабочей област", "создай документ", "сохран", "прочитай", "приложен", "выполни",
-        "file ", "folder", "search "
-    ];
-
     /// <summary>Приводит реплику к виду, по которому принимаются решения о маршруте.</summary>
     public static string Normalize(string text)
     {
@@ -41,13 +33,11 @@ public static class ChatIntent
     }
 
     /// <summary>Команда, которую можно выполнить без обращения к модели.</summary>
-    public static bool IsCommand(string value) =>
-        value is "помощь" or "help" or "время" or "сколько времени" or "который час" or "покажи время"
-        || CommandPrefixes.Any(p => value.StartsWith(p, StringComparison.Ordinal));
+    public static bool IsCommand(string value) => value.StartsWith('/');
 
     /// <summary>Нужны ли инструменты: файлы, процессы, сайты, плагины и т.п.</summary>
     public static bool NeedsTools(string value, IReadOnlyCollection<string> tools) =>
-        value.StartsWith("/agent ", StringComparison.Ordinal)
-        || tools.Any(t => value.Contains(t, StringComparison.OrdinalIgnoreCase))
-        || ToolKeywords.Any(s => value.Contains(s, StringComparison.Ordinal));
+        value.StartsWith("/agent ", StringComparison.OrdinalIgnoreCase)
+        || value.StartsWith("/search query ", StringComparison.OrdinalIgnoreCase)
+        || value.StartsWith("/write ", StringComparison.OrdinalIgnoreCase);
 }

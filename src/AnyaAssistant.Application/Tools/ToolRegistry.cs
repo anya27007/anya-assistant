@@ -1,4 +1,5 @@
 using AnyaAssistant.Abstractions.Interfaces;
+using AnyaAssistant.Abstractions.Models;
 
 namespace AnyaAssistant.Application.Tools;
 
@@ -51,4 +52,11 @@ public sealed class ToolRegistry
             return _tools.Values.ToArray();
         }
     }
+
+    public ToolDefinition[] GetDefinitions() => GetAll().Select(tool => new ToolDefinition
+    {
+        Name = tool.Name,
+        Description = tool.Description,
+        ParametersJsonSchema = tool.ParametersJsonSchema
+    }).ToArray();
 }

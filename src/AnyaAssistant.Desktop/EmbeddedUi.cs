@@ -13,7 +13,7 @@ internal sealed class EmbeddedUi
         {
             "app://anya/index.html" => "text/html",
             "app://anya/styles.css" => "text/css",
-            "app://anya/orb.js" or "app://anya/app.js" => "text/javascript",
+            "app://anya/orb.js" or "app://anya/app.js" or "app://anya/commands.js" => "text/javascript",
             _ when url.StartsWith("app://anya/img", StringComparison.Ordinal)
                 && url.EndsWith(".svg", StringComparison.Ordinal) => "image/svg+xml",
             _ => "text/plain"

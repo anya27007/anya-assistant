@@ -8,7 +8,23 @@ namespace AnyaAssistant.Brains.Tests;
 
 public sealed class CommandOnlyBrainTests
 {
-    private readonly CommandOnlyBrain _brain = new();
+    private readonly CommandOnlyBrain _brain = new(loadRegistry: () => new CommandRegistry(new Dictionary<string, string[]>
+    {
+        ["Открой Discord"] = ["open discord"],
+        ["Запусти калькулятор"] = ["запусти калькулятор"],
+        ["Открой Some Random App"] = ["open Some Random App"],
+        ["Открой сайт https://example.org/Docs/AbC?q=XY"] = ["открой сайт https://example.org/Docs/AbC?q=XY"]
+    }));
+
+    [Theory]
+    [InlineData("открой блокнот")]
+    [InlineData("сколько времени")]
+    [InlineData("открой сайт example.org")]
+    public async Task UnregisteredKeywordsDoNotInvokeTools(string message)
+    {
+        var response = await _brain.ProcessAsync(new BrainRequest { Message = message });
+        Assert.Empty(response.ToolCalls);
+    }
 
     [Fact]
     public async Task OpenSitePreservesUrlCase()
@@ -56,15 +72,80 @@ public sealed class CommandOnlyBrainTests
     }
 
     [Fact]
-    public async Task ProcessAsync_WhenHelpIsRequested_ReturnsHelpText()
+    public async Task HelpCanBeRegisteredAsAnOrdinaryPhrase()
     {
-        var response = await _brain.ProcessAsync(new BrainRequest
-        {
-            Message = "помощь"
-        });
+        var request = new BrainRequest { Message = "помощь" };
+        Assert.Empty((await _brain.ProcessAsync(request)).ToolCalls);
 
-        Assert.True(response.Text.Contains("доступны команды", StringComparison.OrdinalIgnoreCase));
-        Assert.Equal(0, response.ToolCalls.Count);
+        var registry = new CommandRegistry(new Dictionary<string, string[]> { ["помощь"] = ["время"] });
+        var response = await new CommandOnlyBrain(loadRegistry: () => registry).ProcessAsync(request);
+        Assert.Equal(ToolNames.GetDateTime, Assert.Single(response.ToolCalls).ToolName);
+    }
+
+    [Fact]
+    public async Task RegisteredPhraseTakesPrecedenceAndRunsActionsInOrder()
+    {
+        var registry = new CommandRegistry(new Dictionary<string, string[]>
+        {
+            ["открой дискорд"] = ["open discord", "open INCY VPN"]
+        });
+        var brain = new CommandOnlyBrain(loadRegistry: () => registry);
+        var request = new BrainRequest { Message = "  Открой   Дискорд! " };
+
+        var first = Assert.Single((await brain.ProcessAsync(request)).ToolCalls);
+        Assert.Equal(ToolNames.OpenApp, first.ToolName);
+        using var firstArgs = JsonDocument.Parse(first.Arguments);
+        Assert.Equal("discord", firstArgs.RootElement.GetProperty("application").GetString());
+
+        var success = new ToolResultInfo { ToolName = ToolNames.OpenApp, Status = "Executed" };
+        var second = Assert.Single((await brain.ProcessAsync(new BrainRequest
+        {
+            Message = request.Message,
+            ToolResults = [success]
+        })).ToolCalls);
+        Assert.Equal(ToolNames.OpenApp, second.ToolName);
+        using var secondArgs = JsonDocument.Parse(second.Arguments);
+        Assert.Equal("incy vpn", secondArgs.RootElement.GetProperty("application").GetString());
+
+        var done = await brain.ProcessAsync(new BrainRequest
+        {
+            Message = request.Message,
+            ToolResults = [success, success]
+        });
+        Assert.Empty(done.ToolCalls);
+
+        var denied = await brain.ProcessAsync(new BrainRequest
+        {
+            Message = request.Message,
+            ToolResults = [new ToolResultInfo { ToolName = ToolNames.OpenApp, Status = "Denied" }]
+        });
+        Assert.Empty(denied.ToolCalls);
+        Assert.Contains("отменена", denied.Text);
+    }
+
+    [Fact]
+    public async Task RegisteredFindSiteCanReturnAnAddressWithoutOpeningIt()
+    {
+        using var args = JsonDocument.Parse("""{"query":"пример"}""");
+        using var empty = JsonDocument.Parse("{}");
+        var registry = new CommandRegistry(new Dictionary<string, CommandAction[]>
+        {
+            ["найди адрес и время"] =
+            [
+                new(ToolNames.FindSite, args.RootElement),
+                new(ToolNames.GetDateTime, empty.RootElement)
+            ]
+        });
+        var brain = new CommandOnlyBrain(loadRegistry: () => registry);
+        var response = await brain.ProcessAsync(new BrainRequest
+        {
+            Message = "найди адрес и время",
+            ToolResults = [new ToolResultInfo
+            {
+                ToolName = ToolNames.FindSite, Status = "Executed", Content = "https://example.org"
+            }]
+        });
+        Assert.Equal(ToolNames.GetDateTime, Assert.Single(response.ToolCalls).ToolName);
     }
 
     [Fact]

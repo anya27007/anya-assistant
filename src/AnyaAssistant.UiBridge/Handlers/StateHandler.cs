@@ -20,6 +20,7 @@ internal sealed class StateHandler(Voice voice, NeuralSpeech speech) : IBridgeHa
             session.Chats,
             session.Workspace,
             session.Tools,
+            session.SearchProviders,
             session.History,
             session.UndoPath,
             voice = voice.Available,

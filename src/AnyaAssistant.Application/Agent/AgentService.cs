@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Text.Json;
 using AnyaAssistant.Abstractions.Enums;
 using AnyaAssistant.Abstractions.Interfaces;
 using AnyaAssistant.Abstractions.Models;
@@ -87,26 +88,25 @@ public sealed class AgentService
     /// <paramref name="confirmationHandler"/> спрашивает пользователя, а результат
     /// подтверждённого или отклонённого вызова возвращается в Brain.
     /// </summary>
-    public async Task<AgentResponse> ProcessAsync(
+    public Task<AgentResponse> ProcessAsync(
         string message,
         AgentConfirmationHandler? confirmationHandler,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        ProcessAsync(message, confirmationHandler, true, cancellationToken);
+
+    internal async Task<AgentResponse> ProcessAsync(
+        string message,
+        AgentConfirmationHandler? confirmationHandler,
+        bool allowTools,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(message);
         cancellationToken.ThrowIfCancellationRequested();
 
-        var availableTools = _toolRegistry
-            .GetAll()
-            .Select(tool => new ToolDefinition
-            {
-                Name = tool.Name,
-                Description = tool.Description,
-                ParametersJsonSchema = tool.ParametersJsonSchema
-            })
-            .ToArray();
+        var availableTools = allowTools ? _toolRegistry.GetDefinitions() : [];
+        var brain = _brain.CreateRequestScope();
 
         var results = new List<ToolCallResult>();
-        var approvals = new HashSet<(string, string)>();
         var previousCalls = new List<ToolCallRequest>();
         var toolResults = new List<ToolResultInfo>();
 
@@ -128,7 +128,7 @@ public sealed class AgentService
 
             iterations++;
 
-            var brainResponse = await _brain.ProcessAsync(
+            var brainResponse = await brain.ProcessAsync(
                 new BrainRequest
                 {
                     History = history,
@@ -146,7 +146,15 @@ public sealed class AgentService
                 break;
             }
 
+            if (!allowTools)
+            {
+                lastText = "Для запуска инструмента добавьте фразу в реестр команд или используйте /agent.";
+                break;
+            }
+
             var waitingForUser = false;
+            var processedCall = false;
+            string? repeatedSuccess = null;
 
             foreach (var toolCall in brainResponse.ToolCalls)
             {
@@ -156,17 +164,29 @@ public sealed class AgentService
                 // «заражённый» сетевой вызов тоже нельзя повторить без нового решения.
                 var tool = _toolRegistry.Get(toolCall.ToolName);
                 if (tool is not null
-                    && GetEffectiveRisk(tool, toolCall.Arguments) is RiskLevel.Dangerous or RiskLevel.Critical
-                    && !approvals.Add((toolCall.ToolName, toolCall.Arguments)))
+                    && GetEffectiveRisk(tool, toolCall.Arguments) is RiskLevel.Dangerous or RiskLevel.Critical)
                 {
-                    lastText = "Повторный запрос того же действия остановлен.";
-                    stop = true;
-                    break;
+                    var previous = previousCalls.FindIndex(call => IsSameCall(call, toolCall));
+                    if (previous >= 0)
+                    {
+                        if (results[previous].Status == ToolCallStatus.Executed)
+                        {
+                            repeatedSuccess = toolCall.ToolName == ToolNames.OpenApp
+                                ? "Приложение открыто."
+                                : "Действие уже выполнено.";
+                            continue;
+                        }
+
+                        lastText = "Повторный запрос того же действия остановлен.";
+                        stop = true;
+                        break;
+                    }
                 }
 
                 var result = await ProcessToolCallAsync(
                     toolCall,
                     cancellationToken);
+                processedCall = true;
 
                 results.Add(result);
                 previousCalls.Add(toolCall);
@@ -178,6 +198,12 @@ public sealed class AgentService
                     waitingForUser = true;
                     break;
                 }
+            }
+
+            if (!stop && !processedCall && repeatedSuccess != null)
+            {
+                lastText = repeatedSuccess;
+                break;
             }
 
             // Пользователь должен решить. Без обработчика запрос остаётся открытым,
@@ -446,7 +472,7 @@ public sealed class AgentService
             {
                 ToolName = toolCall.ToolName,
                 Status = ToolCallStatus.NotFound,
-                Reason = "Инструмент не зарегистрирован."
+                Reason = $"Инструмент «{toolCall.ToolName}» недоступен. Проверьте плагины."
             };
         }
 
@@ -636,6 +662,36 @@ public sealed class AgentService
         }
 
         return text[..cut] + "…";
+    }
+
+    private static bool IsSameCall(ToolCallRequest first, ToolCallRequest second)
+    {
+        if (first.ToolName != second.ToolName)
+            return false;
+        if (first.Arguments == second.Arguments)
+            return true;
+
+        try
+        {
+            using var firstJson = JsonDocument.Parse(first.Arguments);
+            using var secondJson = JsonDocument.Parse(second.Arguments);
+            var left = firstJson.RootElement;
+            var right = secondJson.RootElement;
+            if (first.ToolName == ToolNames.OpenApp
+                && left.ValueKind == JsonValueKind.Object && right.ValueKind == JsonValueKind.Object
+                && left.EnumerateObject().Count() == 1 && right.EnumerateObject().Count() == 1
+                && left.TryGetProperty("application", out var leftApp) && leftApp.ValueKind == JsonValueKind.String
+                && right.TryGetProperty("application", out var rightApp) && rightApp.ValueKind == JsonValueKind.String)
+            {
+                return string.Equals(leftApp.GetString()?.Trim(), rightApp.GetString()?.Trim(), StringComparison.OrdinalIgnoreCase);
+            }
+
+            return JsonElement.DeepEquals(left, right);
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     private static bool IsLocalContentTool(string toolName) =>

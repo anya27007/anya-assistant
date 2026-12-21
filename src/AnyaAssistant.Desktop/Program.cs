@@ -40,6 +40,9 @@ internal static class Program
         var ready = false;
         if (check)
             bridge.Ready += () => window.Invoke(() => { ready = true; window.Close(); });
+        using var tray = check ? null : new TrayIcon(window);
+        if (tray != null)
+            window.RegisterWindowCreatedHandler((_, _) => tray.Attach());
         // Photino 4 не принимает app:// как StartUrl. Стартовый HTML берём из того же
         // обработчика ресурсов, а CSS и JS WebView запрашивает через app://.
         using var html = new StreamReader(assets.Open(window, "app", "app://anya/index.html", out _));

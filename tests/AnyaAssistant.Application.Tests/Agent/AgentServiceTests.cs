@@ -626,7 +626,36 @@ public class AgentServiceTests
 
         Assert.Equal(1, confirmations);
         Assert.Equal(1, web.ExecutionCount);
-        Assert.Equal("Повторный запрос того же действия остановлен.", response.BrainText);
+        Assert.Equal("Действие уже выполнено.", response.BrainText);
+    }
+
+    [Fact]
+    public async Task ProcessAsync_RepeatedSuccessfulOpenApp_ReportsSuccessWithoutLaunchingAgain()
+    {
+        var tool = new NamedTestTool(ToolNames.OpenApp, RiskLevel.Dangerous);
+        var brain = new TestBrain(
+            ToolCallResponse(tool.Name, """{"application":"блокнот"}"""),
+            ToolCallResponse(tool.Name, """{ "application": "Блокнот" }"""),
+            ToolCallResponse(tool.Name, """{"application":"блокнот"}"""),
+            new BrainResponse { Text = "Приложение открыто." });
+        var agent = CreateAgentWithTools(brain, null, tool);
+        var confirmations = 0;
+        ValueTask<AgentConfirmation> Confirm(ToolCallResult _, CancellationToken __)
+        {
+            confirmations++;
+            return ValueTask.FromResult(new AgentConfirmation(true));
+        }
+
+        var response = await agent.ProcessAsync("открой блокнот", Confirm);
+
+        Assert.Equal("Приложение открыто.", response.BrainText);
+        Assert.Equal(ToolCallStatus.Executed, Assert.Single(response.ToolCalls).Status);
+        Assert.Equal(1, tool.ExecutionCount);
+        Assert.Equal(1, confirmations);
+
+        Assert.Equal(ToolCallStatus.Executed, Assert.Single((await agent.ProcessAsync("открой блокнот", Confirm)).ToolCalls).Status);
+        Assert.Equal(2, tool.ExecutionCount);
+        Assert.Equal(2, confirmations);
     }
 
     [Fact]

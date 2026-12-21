@@ -20,6 +20,114 @@ public sealed class ModeSwitchTests : IDisposable
     }
 
     [Fact]
+    public async Task CommandOnlyMigratesLegacyBindingsIntoCommandsFile()
+    {
+        var path = Path.Combine(_temp.FullName, "appsettings.json");
+        await File.WriteAllTextAsync(path, """
+            {
+              "Brain": {
+                "CommandOnly": {
+                  "Commands": {
+                    "покажи часы": ["сколько времени"]
+                  }
+                }
+              }
+            }
+            """);
+        Environment.SetEnvironmentVariable("ANYA_CONFIG", path);
+        using var session = new StudioSession(_temp.FullName, catalog: new EmptyCatalog(), secrets: new EmptySecretStore());
+
+        Assert.Contains("Местное время", (await session.Ask("Покажи часы", Deny, default)).Text);
+        Assert.Contains("покажи часы", (await session.Ask("/commands", Deny, default)).Text);
+        Assert.True(File.Exists(Path.Combine(_temp.FullName, "commands", "commands.json")));
+    }
+
+    [Fact]
+    public async Task DesktopAndChatCanAddCommandsAndUseThemImmediately()
+    {
+        using var session = new StudioSession(_temp.FullName, catalog: new EmptyCatalog(), secrets: new EmptySecretStore());
+        var messages = new List<string>();
+        using var bridge = new AnyaAssistant.UiBridge.ChatBridge(session, messages.Add, "test");
+        await bridge.ReceiveAsync("""
+            {"channel":"test","id":1,"type":"commandAdd","phrase":"привет","actions":["время"]}
+            """);
+        using (var added = JsonDocument.Parse(Assert.Single(messages)))
+            Assert.Equal("reply", added.RootElement.GetProperty("type").GetString());
+        Assert.Contains("Местное время", (await session.Ask("Привет!", Deny, default)).Text);
+
+        Assert.Equal("Команда добавлена.", (await session.Ask("/commands add часы => время + время", Deny, default)).Text);
+        Assert.Contains("уже существует", (await session.Ask("/commands add ЧАСЫ! => время", Deny, default)).Text);
+        Assert.Contains("распознать", (await session.Ask("/commands add ошибка => неизвестное действие", Deny, default)).Text);
+        messages.Clear();
+        await bridge.ReceiveAsync("""{"channel":"test","id":2,"type":"commandList"}""");
+        using var listed = JsonDocument.Parse(Assert.Single(messages));
+        Assert.Equal(2, listed.RootElement.GetProperty("data").GetProperty("commands").GetArrayLength());
+
+        using var reloaded = new StudioSession(_temp.FullName, catalog: new EmptyCatalog(), secrets: new EmptySecretStore());
+        Assert.Equal(2, (await reloaded.Ask("часы", Deny, default)).Actions.Length);
+    }
+
+    [Fact]
+    public async Task DesktopEditorUsesPluginSchemaAndCanRenameAndRemoveCommand()
+    {
+        using var session = new StudioSession(_temp.FullName, catalog: new EmptyCatalog(), secrets: new EmptySecretStore());
+        var messages = new List<string>();
+        using var bridge = new AnyaAssistant.UiBridge.ChatBridge(session, messages.Add, "test");
+
+        await bridge.ReceiveAsync("""{"channel":"test","id":1,"type":"commandList"}""");
+        using (var listed = JsonDocument.Parse(Assert.Single(messages)))
+            Assert.Contains(listed.RootElement.GetProperty("data").GetProperty("tools").EnumerateArray(),
+                tool => tool.GetProperty("name").GetString() == "system.open_app" &&
+                    tool.GetProperty("parametersJsonSchema").GetString()!.Contains("application", StringComparison.Ordinal));
+
+        messages.Clear();
+        await bridge.ReceiveAsync("""
+            {"channel":"test","id":2,"type":"commandSave","originalPhrase":"","phrase":"часы","actions":[
+                {"toolName":"system.open_app","arguments":"{}","openFoundSite":false}]}
+            """);
+        using (var invalid = JsonDocument.Parse(Assert.Single(messages)))
+            Assert.Equal("error", invalid.RootElement.GetProperty("type").GetString());
+        Assert.Empty(session.Commands.List());
+
+        messages.Clear();
+        session.Commands.Add("часы", ["время"]);
+        var toolName = Assert.Single(Assert.Single(session.Commands.List()).Actions).ToolName;
+        await bridge.ReceiveAsync(JsonSerializer.Serialize(new
+        {
+            channel = "test", id = 3, type = "commandSave", originalPhrase = "часы", phrase = "покажи часы",
+            aliases = new[] { "часики", "что на часах" },
+            actions = new[] { new { toolName, arguments = "{}", openFoundSite = false } }
+        }));
+        using (var saved = JsonDocument.Parse(Assert.Single(messages)))
+            Assert.Equal("reply", saved.RootElement.GetProperty("type").GetString());
+        Assert.Equal("покажи часы", Assert.Single(session.Commands.List()).Phrase);
+        Assert.Contains("Местное время", (await session.Ask("Часики!", Deny, default)).Text);
+        Assert.Contains("Местное время", (await session.Ask("что на часах", Deny, default)).Text);
+        Assert.Throws<ArgumentException>(() => session.Commands.Add("часики", ["время"]));
+        Assert.Contains("Местное время", (await session.Ask("покажи часы", Deny, default)).Text);
+
+        messages.Clear();
+        await bridge.ReceiveAsync("""{"channel":"test","id":4,"type":"commandRemove","phrase":"покажи часы"}""");
+        using (var deleted = JsonDocument.Parse(Assert.Single(messages)))
+            Assert.Equal("reply", deleted.RootElement.GetProperty("type").GetString());
+        Assert.Empty(session.Commands.List());
+    }
+
+    [Fact]
+    public async Task MissingPluginStopsChainBeforeFirstAction()
+    {
+        var folder = _temp.CreateSubdirectory("commands");
+        await File.WriteAllTextAsync(Path.Combine(folder.FullName, "commands.json"), """
+            {"проверка":["время",{"toolName":"missing.tool","arguments":{}}]}
+            """);
+        using var session = new StudioSession(_temp.FullName, catalog: new EmptyCatalog(), secrets: new EmptySecretStore());
+        session.Commands.AddAlias("проверка", "проверь");
+        var response = await session.Ask("Проверь", Deny, default);
+        Assert.Contains("Инструмент «missing.tool» недоступен", response.Text);
+        Assert.Empty(response.Actions);
+    }
+
+    [Fact]
     public async Task SlashModeSwitchesBetweenCommandOnlyLocalAndCloud()
     {
         ConfigureTestModes();

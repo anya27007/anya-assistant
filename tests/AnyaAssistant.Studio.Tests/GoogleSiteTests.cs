@@ -39,6 +39,23 @@ public sealed class GoogleSiteTests
     }
 
     [Fact]
+    public async Task ReadsTitlesAndSnippetsFromSearchPage()
+    {
+        using var client = new HttpClient(new Handler(_ => new(HttpStatusCode.OK)
+        {
+            Content = new StringContent("""
+                <div class="g"><a href="https://example.org/news"><h3>Новости</h3></a><div class="VwiC3b">Текст</div></div>
+                <a href="/url?q=https%3A%2F%2Fexample.org%2Fdocs"><h3>Документы</h3></a>
+                """)
+        }));
+        var results = await new GoogleSiteProvider(client).SearchAsync("тест", 5);
+        Assert.Equal(2, results.Count);
+        Assert.Equal("Новости", results[0].Title);
+        Assert.Equal("Текст", results[0].Snippet);
+        Assert.Equal("https://example.org/docs", results[1].Url);
+    }
+
+    [Fact]
     public async Task UsesGoogleSuggestionsWhenRedirectIsUnsafe()
     {
         var handler = new Handler(uri => uri.AbsolutePath == "/search"

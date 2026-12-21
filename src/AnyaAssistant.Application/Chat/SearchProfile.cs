@@ -11,9 +11,11 @@ public static class SearchProviders
     public const string Google = "google";
     public const string Bing = "bing";
     public const string SearXng = "searxng";
-    public const string Default = Google;
+    public const string Custom = "custom";
+    public const string DuckDuckGo = "duckduckgo";
+    public const string Default = DuckDuckGo;
 
-    public static IReadOnlyList<string> All { get; } = [Google, Bing, SearXng];
+    public static IReadOnlyList<string> All { get; } = [DuckDuckGo, Google, Bing, SearXng, Custom];
 
     public static string NormalizeProvider(string? provider)
     {
@@ -21,7 +23,7 @@ public static class SearchProviders
         if (value.Length == 0) return Default;
         return value switch
         {
-            Google or Bing or SearXng => value,
+            DuckDuckGo or Google or Bing or SearXng or Custom => value,
             _ when value.StartsWith("plugin.", StringComparison.Ordinal) => value,
             _ => throw new InvalidOperationException(
                 $"Неизвестный провайдер поиска: {provider}. Доступны: {string.Join(", ", All)}.")
@@ -31,18 +33,19 @@ public static class SearchProviders
     public static string DisplayName(string provider) => NormalizeProvider(provider) switch
     {
         Google => "Google",
+        DuckDuckGo => "DuckDuckGo",
         Bing => "Bing",
         SearXng => "SearXNG",
         _ => provider
     };
 
-    public static bool NeedsEndpoint(string provider) => NormalizeProvider(provider) == SearXng;
+    public static bool NeedsEndpoint(string provider) => NormalizeProvider(provider) is SearXng or Custom;
 
-    public static string NormalizeEndpoint(string? endpoint, bool allowInsecureHttp)
+    public static string NormalizeEndpoint(string? endpoint, bool allowInsecureHttp, bool exactPath = false)
     {
         string raw = endpoint?.Trim() ?? string.Empty;
         if (raw.Length == 0)
-            throw new InvalidOperationException("Для провайдера SearXNG необходимо указать WebSearch:Endpoint.");
+            throw new InvalidOperationException("Укажите адрес провайдера поиска в WebSearch:Endpoint.");
         if (raw.Length > 500 || raw.Any(char.IsControl))
             throw new ArgumentException("Недопустимый адрес SearXNG.");
         if (!Uri.TryCreate(raw, UriKind.Absolute, out Uri? uri) ||
@@ -56,6 +59,7 @@ public static class SearchProviders
             throw new ArgumentException(
                 "HTTP разрешён только для localhost. Используйте HTTPS или включите WebSearch:AllowInsecureHttp.");
 
+        if (exactPath) return uri.AbsoluteUri;
         string path = uri.AbsolutePath.EndsWith('/') ? uri.AbsolutePath : uri.AbsolutePath + "/";
         return new UriBuilder(uri) { Path = path }.Uri.ToString();
     }
