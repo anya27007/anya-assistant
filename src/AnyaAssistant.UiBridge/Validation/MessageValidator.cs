@@ -43,6 +43,16 @@ internal static class MessageValidator
             case "state":
                 message = new StateMessage(id);
                 return true;
+            case "desktop" or "desktopSave" or "desktopHide":
+                return DesktopMessage.TryParse(root, id, type, out message);
+            case "voiceSettings" or "voiceSave" or "voicePreview":
+                return VoiceSettingsMessage.TryParse(root, id, type, out message);
+            case "toolSettings" or "toolToggle" or "toolRun":
+                return ToolSettingsMessage.TryParse(root, id, type, out message);
+            case "profile" or "modelSave" or "storageSave" or "behavior" or "cloudClear":
+                return PreferencesMessage.TryParse(root, id, type, out message);
+            case "historySearch" or "historyPage" or "chatPin" or "chatDelete" or "historyClear" or "historyExport":
+                return HistoryMessage.TryParse(root, id, type, out message);
             case "speak" when HasText(root, out var speech, 400):
                 message = new SpeakMessage(id, speech!);
                 return true;
@@ -79,13 +89,20 @@ internal static class MessageValidator
                 HasCloudField(root, "key", 0, 512, out var cloudKey):
                 message = new CloudMessage(id, provider!, endpoint!, model!, cloudKey!);
                 return true;
-            case "search" when count == 5 &&
+            case "search" when
                 HasCloudField(root, "provider", 1, 256, out var searchProvider) &&
                 HasCloudField(root, "endpoint", 0, 500, out var searchEndpoint):
-                message = new SearchMessage(id, searchProvider!, searchEndpoint!);
+                bool? insecure = null;
+                if (count == 6)
+                {
+                    if (!root.TryGetProperty("allowInsecureHttp", out var http) ||
+                        http.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) return false;
+                    insecure = http.GetBoolean();
+                }
+                message = new SearchMessage(id, searchProvider!, searchEndpoint!, insecure);
                 return true;
             case "mode" when count == 4 &&
-                HasCloudField(root, "mode", 1, 32, out var mode):
+                HasCloudField(root, "mode", 1, 256, out var mode):
                 message = new ModeMessage(id, mode!);
                 return true;
             case "commandList":
@@ -131,10 +148,18 @@ internal static class MessageValidator
 
         return type.GetString() switch
         {
+            "desktop" or "desktopHide" or "voiceSettings" or "toolSettings" or "cloudClear"
+                or "historyClear" or "historyExport" => root.EnumerateObject().Count() == 3,
+            "voiceSave" or "voicePreview" or "chatDelete" or "historyPage" => root.EnumerateObject().Count() == 4,
+            "profile" or "chatPin" or "historySearch" or "toolRun" => root.EnumerateObject().Count() == 5,
+            "desktopSave" or "toolToggle" => root.EnumerateObject().Count() == 6,
+            "storageSave" or "behavior" => root.EnumerateObject().Count() == 7,
+            "modelSave" => root.EnumerateObject().Count() == 9,
+            "search" => root.EnumerateObject().Count() is 5 or 6,
             "ready" or "state" or "voice" or "stop" or "cancel" or "commandList" => root.EnumerateObject().Count() == 3,
             "ask" => root.EnumerateObject().Count() is 4 or 5,
             "speak" or "mode" or "commandRemove" => root.EnumerateObject().Count() == 4,
-            "decision" or "search" or "commandAdd" => root.EnumerateObject().Count() == 5,
+            "decision" or "commandAdd" => root.EnumerateObject().Count() == 5,
             "commandSave" => root.EnumerateObject().Count() is 6 or 7,
             "cloud" => root.EnumerateObject().Count() == 7,
             _ => false

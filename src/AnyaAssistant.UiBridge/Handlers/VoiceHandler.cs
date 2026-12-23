@@ -13,7 +13,7 @@ internal sealed class VoiceHandler(Voice voice) : IBridgeHandler
     public async Task<object> HandleAsync(BridgeMessage message, BridgeHandlerContext context)
     {
         if (!voice.Available) throw new InvalidOperationException("Модель sherpa-onnx не установлена.");
-        var microphone = new Microphone();
+        var microphone = new Microphone(voice.Settings);
         context.SetCapture(microphone);
         try
         {
@@ -21,6 +21,10 @@ internal sealed class VoiceHandler(Voice voice) : IBridgeHandler
             var frames = microphone.CaptureAsync(level => context.Emit("level", level), token);
             var text = await RecognizeAsync(frames, context.Emit, token);
             return new { text };
+        }
+        catch (NAudio.MmException error)
+        {
+            throw new InvalidOperationException("Проверьте микрофон и доступ к нему в Windows.", error);
         }
         finally
         {

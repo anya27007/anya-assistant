@@ -1,13 +1,10 @@
 # WebUI Studio и контракт моста
 
-Здесь описаны
-границы файлов, протокол моста, доступные данные и инструменты, ограничения
-безопасности и критерии готовности.
+Здесь описаны структура встроенного WebUI, протокол `ChatBridge`, доступные
+данные и инструменты, ограничения безопасности и критерии готовности.
+Машиночитаемая сводка лежит рядом: [`webui-contract.json`](webui-contract.json).
 
-Машиночитаемая сводка контракта лежит рядом:
-[`webui-contract.json`](webui-contract.json).
-
-## Что это за приложение
+## Как устроен Desktop
 
 Desktop — окно Photino.NET (WinExe, x64), которое открывает локальный HTML из
 встроенных ресурсов сборки. Сеть для загрузки страницы не используется: нет
@@ -17,334 +14,336 @@ JSON-протокол `ChatBridge`.
 
 ```
 src/AnyaAssistant.Desktop/
-  Program.cs              окно, запуск StudioSession и ChatBridge, --smoke-test
-  EmbeddedUi.cs           отдача app://anya/* из ресурсов и проверка channel
+  Program.cs              окно Photino, режим --smoke-test, запуск ChatBridge
+  EmbeddedUi.cs           отдача app://anya/* из ресурсов, CSP и channel
+  GlobalHotkeys.cs        глобальные горячие клавиши Windows
+  TrayIcon.cs             значок в трее, настройки окна и desktopAction
   WebUI/
-    index.html            разметка, CSP, SVG-спрайт
-    styles.css            тёмная тема и адаптивность
-    orb.js                анимация сферы
-    app.js                клиент WebUI и мост
+    index.html            разметка, CSP, SVG-иконки
+    app.js                точка входа и карта действий
+    core/                 dom.js, bridge.js, session.js
+    components/           markdown.js, arguments.js, search-settings.js,
+                          tool-runner.js, orb.js, messages.js
+    features/             voice.js, chat.js, history.js, commands.js,
+                          shortcuts.js, voice-settings.js, tools.js, settings.js
+    styles/               base.css, chat.css, voice.css, settings.css,
+                          commands.css, responsive.css
+    assets/               fonts/*.woff2, icons/*.svg
 src/AnyaAssistant.UiBridge/
-  ChatBridge.cs           приём сообщений, лимиты запросов, подтверждения, отправка событий
-  Messages/
-    BridgeMessage.cs      типизированные входящие сообщения
-    OutgoingMessage.cs    сборка и очистка исходящих конвертов
-  Validation/
-    MessageValidator.cs   проверка JSON, channel, id, type, схем и лимитов
-  Handlers/
-    IBridgeHandler.cs     контракт обработчика сообщения
-    BridgeHandlerDispatcher.cs  выбор обработчика и exclusive-режима
-    BridgeHandlerContext.cs     контекст запроса (сессия, emit, confirm, cancel)
-    StateHandler.cs / CloudHandler.cs / SearchHandler.cs / ModeHandler.cs / AskHandler.cs / VoiceHandler.cs
-  Microphone.cs           запись голоса
-  Voice.cs                sherpa-onnx-распознавание
-src/AnyaAssistant.Runtime/
-  StudioSession.cs        тонкая оболочка над ChatSession
-  SessionErrors.cs        преобразование ошибок в пользовательский текст
-tests/AnyaAssistant.Studio.Tests/
-  StudioTests.cs          тесты ChatBridge, профиля, записи, cloud и т.п.
+  ChatBridge.cs           приём сообщений, лимиты, отмена, подтверждения
+  Desktop/                DesktopPreferences.cs, Shortcut.cs
+  Messages/               BridgeMessage.cs и сообщения по группам
+  Validation/             MessageValidator.cs
+  Handlers/               обработчики и BridgeHandlerDispatcher
+  Speech/                 Voice.cs, Speaker.cs, Microphone.cs, VoiceCatalog.cs,
+                          VoiceSettings.cs, WindowsSpeech.cs
 ```
 
-## Что можно менять, а что трогать осторожно
+`EmbeddedUi` отдаёт только пути `app://anya/*` без `..` и `\`. Поддерживаются
+только `index.html`, `.css`, `.js` и `.svg`; остальные запросы получают пустой
+поток. Для `index.html` подменяются `CHANNEL_TOKEN` (64 hex-символа),
+относительные ссылки `"./` на `"app://anya/`, а CSP ослабляется до `app:` и
+`font-src data:`. Шрифты Manrope из `styles/base.css` встраиваются в CSS как
+`data:font/woff2;base64,...`, поэтому пути `../assets/fonts/...` в `base.css`
+должны сохраняться дословно.
 
-Менять свободно:
+CSP в исходном `index.html`:
 
-- `src/AnyaAssistant.Desktop/WebUI/*` — разметка, стили, клиентский JS;
-- при необходимости — `EmbeddedUi.cs`, если добавлен новый файл WebUI
-  (новые файлы в `WebUI/` автоматически попадают в EmbeddedResource);
-- новые тесты WebUI в `tests/AnyaAssistant.Studio.Tests`.
-
-Не менять без отдельной задачи и обновления тестов/документации:
-
-- `src/AnyaAssistant.UiBridge/` — контракт сообщений (`Messages/`),
-  валидация и лимиты (`Validation/`), обработчики и имена событий
-  (`Handlers/`), порядок обработки и подтверждения (`ChatBridge.cs`).
-  Любое изменение сломает существующие клиенты и тесты
-  `Bridge...` / `BridgeCloudMessage...`.
-- `src/AnyaAssistant.Desktop/Program.cs` — запуск, безопасность Photino,
-  `--smoke-test`.
-- Ключи API и история: ключ никогда не возвращается из моста и не должен
-  попадать в DOM/лог/историю. Ключ вводится только в поле password и уходит
-  отдельным сообщением `cloud`.
-
-## Транспорт
-
-- Канал: случайная строка 64 hex-символа из `meta[name=channel]` и
-  `CHANNEL_TOKEN` в `index.html`. Сообщение с другим `channel` отклоняется
-  без ответа и без объяснений (пишется аудит отказа).
-- Клиент → хост: `window.external.sendMessage(JSON.stringify(obj))`.
-- Хост → клиент: `window.external.receiveMessage(rawJsonString)`, объект
-  `{"id": number, "type": string, "data": any}`.
-- Максимальный размер сообщения: **16384 символа и 16384 байта UTF-8**.
-- JSON: объект, максимальная глубина **3**, дублирующихся свойств нет.
-  Лишние поля запрещены — количество свойств проверяется точно.
-- `id`: положительное целое, клиент назначает сам. Один `id` на один
-  активный запрос. Максимум 8 одновременных запросов; все запросы кроме
-  `state` выполняются эксклюзивно. При занятости мост отвечает
-  `{"id": ..., "type": "error", "data": "Дождитесь завершения запроса."}`.
-- Ошибки валидации не получают ответа, только `session.AuditRejection()`.
-- Все строки, уходящие из моста, очищаются от управляющих символов
-  (`UiText.Clean`: остаются только `\n` и `\t`).
-
-### Входящие сообщения (клиент → хост)
-
-| `type` | Обязательные поля (кроме channel, id, type) | Назначение |
-| --- | --- | --- |
-| `ready` | нет | Сообщить, что WebUI загрузился (завершает `--smoke-test`). Ответа нет. |
-| `state` | нет | Получить полный снимок состояния. Разрешён параллельно другим запросам. |
-| `ask` | `text`: непустая строка, ≤ 4096 | Отправить реплику в `ChatSession` (включая slash-команды). |
-| `voice` | нет | Потоковое распознавание sherpa-onnx. Во время записи приходят `level` и `partial`, перед финализацией приходит `recognizing`. |
-| `stop` | нет | Остановить активную запись для указанного `id`. Ответа может не быть. |
-| `cancel` | нет | Отменить запрос с указанным `id`. |
-| `decision` | `key`: строка GUID, `allow`: bool | Ответ на подтверждение действия. Ответа нет. |
-| `cloud` | `provider` 1..32, `endpoint` 0..500, `model` 0..200, `key` 0..512 | Сохранить настройки облака и, если хватает данных, переключиться на Cloud. |
-| `search` | `provider` 1..32 (`google`/`bing`/`searxng`), `endpoint` 0..500 | Сохранить провайдера веб-поиска в `search.json`; для `searxng` нужен адрес. |
-| `mode` | `mode` 1..32 (`CommandOnly`/`Local`/`Cloud`) | Переключить режим мозга без перезапуска. |
-
-Примеры:
-
-```json
-{"channel":"<64 hex>","id":1,"type":"state"}
-{"channel":"<64 hex>","id":2,"type":"ask","text":"сколько времени"}
-{"channel":"<64 hex>","id":3,"type":"decision","key":"8d1a...","allow":true}
-{"channel":"<64 hex>","id":4,"type":"cloud","provider":"openrouter","endpoint":"https://openrouter.ai/api/v1/chat/completions","model":"openai/gpt-4o-mini","key":"sk-or-..."}
-{"channel":"<64 hex>","id":5,"type":"search","provider":"searxng","endpoint":"https://searx.example.com"}
-{"channel":"<64 hex>","id":6,"type":"mode","mode":"Cloud"}
+```
+default-src 'none'; script-src 'self' app:; style-src 'self' app:;
+img-src 'self' app:; font-src 'self' app:; base-uri 'none';
+form-action 'none'; object-src 'none'
 ```
 
-### Исходящие события (хост → клиент)
+Встроенные скрипты и стили не используются. Photino запускается без DevTools,
+контекстного меню и разрешений браузера. В `--smoke-test` окно закрывается
+после сообщения `ready`, трей не создаётся; при ошибке запуска пишется
+`desktop-error.log` и показывается MessageBox.
 
-Всегда имеет вид `{"id": <id запроса>, "type": <kind>, "data": <data>}`.
+## Загрузка WebUI
 
-| `type` | `data` | Когда приходит |
+Порядок `<script defer>` в `index.html` важен: модули регистрируют части
+`window.Anya` до запуска `app.js`.
+
+1. `core/dom.js` — `$`, `element`, `asset`, `picture`, `action`, `dialog`,
+   `notify`, `copy`. `asset` вычисляет путь относительно текущего скрипта,
+   `dialog` поддерживает поля, списки, пароли, многострочный текст и Esc.
+2. `core/bridge.js` — офлайн-режим и `api(type, fields, signal, event, id)`;
+   обрабатывает `reply`, `error`, `confirm`, события и `desktopAction` с `id: 0`.
+3. `core/session.js` — вкладки, навигация, `session.state`, `refresh` с защитой
+   от устаревших ответов, загрузка разделов и инвалидация команд.
+4. `components/markdown.js` — безопасный рендер Markdown в DOM, таблицы,
+   блоки кода, ссылки только `http(s)`.
+5. `components/arguments.js` — поля аргументов по JSON Schema и проверка
+   глубины/дубликатов ключей.
+6. `components/search-settings.js` — выбор провайдера веб-поиска, endpoint и
+   `allowInsecureHttp` для `search`.
+7. `components/tool-runner.js` — ручной запуск инструмента через `toolRun`.
+8. `components/orb.js` — анимация сферы голосового режима.
+9. `components/messages.js` — пузыри сообщений, Markdown, карточки
+   инструментов, копирование, повтор, озвучивание и постраничная история.
+10. `features/voice.js` — запись, потоковые события, hands-free, озвучивание,
+    расшифровка и переходы.
+11. `features/chat.js` — отправка, потоковые `delta`, `/chat`, `/undo`,
+    вложения, «Поделиться», автооткрытие и отмена.
+12. `features/history.js` — поиск, закрепление, удаление, экспорт и новые чаты.
+13. `features/commands.js` — редактор команд без ИИ и шагов инструментов.
+14. `features/shortcuts.js` — настройки окна и горячих клавиш, локальные
+    сочетания и `desktopAction`.
+15. `features/voice-settings.js` — микрофон, распознавание, голос, параметры
+    синтеза и предпрослушивание.
+16. `features/tools.js` — список плагинов/инструментов, переключатели,
+    сведения, ошибки загрузки, поиск и ручной запуск.
+17. `features/settings.js` — вкладки настроек, черновики форм, сохранение
+    моделей/профиля/облака/хранилища/поведения.
+18. `app.js` — карта действий (`chat`, `voice`, `history`, `settings`,
+    `newChat`, `search`, `cancel`, `send`, `activateVoice`, `hidden`),
+    офлайн-заглушка и первичный `refresh` + `ready`.
+
+Стили разделены по назначению: `base.css` (токены, общие элементы, формы,
+диалоги), `chat.css`, `voice.css`, `settings.css`, `commands.css`,
+`responsive.css`. Адаптивные правила собраны в `responsive.css`: ширины
+980/950/780/620/570 px и низкое окно (`max-height: 500px` при ширине > 781 px).
+Новых CSS-зависимостей и внешних URL нет; все ссылки на иконки и шрифты
+существуют в `assets/`.
+
+## Транспорт и безопасность
+
+Канал берётся из `<meta name="channel" content="CHANNEL_TOKEN">`, где токен
+генерируется на стороне Desktop. Клиент вызывает
+`window.external.sendMessage(JSON.stringify(obj))`, хост отправляет
+`window.external.receiveMessage(rawJsonString)`. Исходящее событие имеет вид
+`{id, type, data}`, все строки в `data` очищаются `UiText.Clean` (сохраняются
+только `\n` и `\t`).
+
+Ограничения `MessageValidator` и `ChatBridge`:
+
+- Сообщение — не более 16384 символов и 16384 байт UTF-8.
+- JSON-объект глубиной не более 3, без дублирующихся свойств.
+- В конверте ровно `channel`, `id`, `type` и точное число полей для типа;
+  лишние и отсутствующие поля отклоняются.
+- `channel` совпадает с токеном, `id` — положительное 32-битное целое.
+- Тип известен, вложенные объекты (`actions`, `arguments`, `settings`,
+  `shortcuts`) имеют строго заданный набор полей и типов.
+- Одновременно выполняется не более 8 запросов; превышение возвращает
+  `error` «Слишком много одновременных запросов.».
+- Все обработчики, кроме `state`, `desktop` и `speak`, эксклюзивны. Пока
+  эксклюзивный запрос выполняется, следующий эксклюзивный запрос получает
+  `error` «Дождитесь завершения запроса.».
+- Невалидное сообщение, повтор `id`, неизвестный тип или `decision` без
+  ожидающего подтверждения молча отклоняются и попадают в аудит
+  (`_session.AuditRejection()`) без содержимого.
+- `confirm` отправляется как событие `{id, type: "confirm", data: {key, prompt}}`
+  с тем же `id` запроса. Ответ — `decision` с `key` и `allow`; таймаут 4 минуты
+  считается отказом.
+- `cancel` отменяет запрос по `id` через `CancellationTokenSource`. Для `ask`
+  отмена возвращает терминальную ошибку с текстом, содержащим «отменён».
+- `stop` останавливает микрофон, только если его `id` совпадает с активным
+  захватом голоса.
+- `ready` не получает ответа: он поднимает событие `ChatBridge.Ready`.
+- Клиент ограничивает исходящее сообщение теми же 16384 байтами, блокирует
+  drag/drop и перехватывает клики по ссылкам (копирует адрес после диалога).
+
+## Сообщения клиента
+
+Во всех строках ниже подразумеваются поля конверта `channel`, `id`, `type`;
+указаны дополнительные поля и ограничения валидатора. Строковые поля
+обязательны, если не указано иное.
+
+| Тип | Доп. поля | Ответ `data` |
 | --- | --- | --- |
-| `reply` | Зависит от запроса (см. ниже) | Успешное завершение запроса. Терминальное событие. |
-| `error` | строка с русским текстом ошибки | Ошибка или отказ. Терминальное событие. |
-| `confirm` | `{"key": "<guid>", "prompt": "текст"}` | Запрос подтверждения во время `ask`. Нужно ответить `decision` с тем же `id` и `key`. Ожидание до 4 минут, по таймауту считается отказом. |
-| `delta` | строка-кусок ответа | Локальный streaming ответа во время `ask`. |
-| `level` | число (уровень громкости) | Во время `voice`. |
-| `partial` | строка | Заменяет текущий черновик расшифровки. В чат отправляется только итоговый текст из `reply`. |
-| `recognizing` | `true` | Перед завершением распознавания. |
+| `ready` | — | нет ответа, событие `Ready` |
+| `state` | — | полный снимок состояния (см. ниже) |
+| `desktop` | — | `{settings, defaults, warning?}` |
+| `desktopHide` | — | как `desktop`, но сначала скрывает окно в трей |
+| `desktopSave` | `closeToTray: bool`, `startHidden: bool`, `shortcuts: {11 клавиш}` | `{settings, defaults, warning?}` |
+| `profile` | `name <= 60`, `preferences <= 500` (trim) | `{text: "Настройки сохранены."}` |
+| `modelSave` | `mode 1..256`, `localModel <= 200`, `localEndpoint <= 500`, `fallback <= 16`, `title <= 100`, `referer <= 500` (trim) | `{text}` |
+| `storageSave` | `workspace <= 1024`, `pluginsDirectory <= 1024`, `pluginsEnabled: bool`, `trusted <= 1024` (trim) | `{text}` после подтверждения |
+| `behavior` | `saveHistory`, `handsFree`, `autoSpeak`, `captions`: bool | `{text}` |
+| `cloudClear` | — | `{text}` после подтверждения |
+| `cloud` | `provider 1..32`, `endpoint 0..500`, `model 0..200`, `key 0..512` | `{text, cloud}` |
+| `search` | `provider 1..256`, `endpoint 0..500`, `allowInsecureHttp?: bool` | `{text, search}` |
+| `mode` | `mode 1..256` | `{text, mode, model}` |
+| `ask` | `text 1..4096` (не пустой/пробельный), `autoOpen?: bool` | `{text, actions, toolCalls?}`, поток `delta` |
+| `voice` | — | `{text}`, события `level`, `partial`, `recognizing` |
+| `speak` | `text 1..400` | `{audio, rate}` |
+| `stop` | — | ответа нет |
+| `cancel` | — | ответа нет; отменяет запрос с тем же `id` |
+| `decision` | `key: guid`, `allow: bool` | ответа нет; завершает `confirm` |
+| `commandList` | — | `{commands: [...], tools: [...]}` |
+| `commandAdd` | `phrase 1..512`, `actions: string[1..4]` (строки 1..512) | `{text}` |
+| `commandSave` | `phrase 1..512`, `originalPhrase 0..512`, `actions: pluginActions[1..4]`, `aliases?: string[]` (1..512) | `{text}` |
+| `commandRemove` | `phrase 1..512` | `{text}` |
+| `historySearch` | `query <= 256`, `offset: int >= 0` | `ChatPreview[]` (`{chat, preview, at}`) |
+| `historyPage` | `offset: int >= 0` | `Turn[]` (`{question, answer}`), по 30 |
+| `chatPin` | `chat 1..64`, `pinned: bool` | `{text}` |
+| `chatDelete` | `chat 1..64` | `{deleted: bool}` после подтверждения |
+| `historyClear` | — | `{deleted: bool}` после подтверждения |
+| `historyExport` | — | `{path}` после подтверждения (`""` при отказе) |
+| `toolSettings` | — | `ToolSettings` |
+| `toolToggle` | `target: "tool"|"plugin"`, `name 1..512` без управляющих, `enabled: bool` | `ToolSettings` |
+| `toolRun` | `name 1..512` без управляющих, `arguments: string` с JSON-объектом | `ChatToolResult` (`{toolName, status, detail}`) |
+| `voiceSettings` | — | настройки голоса и каталоги |
+| `voiceSave` | `settings: VoiceSettings` | настройки голоса и каталоги |
+| `voicePreview` | `settings: VoiceSettings` | `{audio, rate}` |
 
-`reply.data` по типам запросов:
+`pluginActions` в `commandSave` — массив из 1..4 объектов ровно с тремя
+полями: `toolName` (непустая строка без пробельных), `arguments` (строка с
+JSON-объектом, глубина не более 16, без дубликатов ключей),
+`openFoundSite: bool`. `aliases` — необязательный массив непустых строк до
+512 символов. `commandAdd` принимает `actions` как массив строк до 512
+символов.
 
-- `state`:
+`shortcuts` в `desktopSave` должен содержать ровно 11 ключей:
+`toggleWindow`, `activateVoice`, `chat`, `voice`, `history`, `settings`,
+`newChat`, `search`, `cancel`, `send`, `lineBreak`; значения — строки до 32
+символов. Глобальные `toggleWindow`/`activateVoice` требуют `Ctrl` или `Alt`,
+`F12` запрещён; локальным действиям нужен `Ctrl`/`Alt` либо функциональная
+клавиша, исключения — `Escape` и `Enter`/`Shift+Enter` для `send`/`lineBreak`.
+Дубликаты привязок отклоняются. Повреждённый `desktop.json` заменяется
+умолчаниями с предупреждением.
+
+`VoiceSettings` — объект ровно из 8 полей: `microphone` (<=128),
+`recognizer` (<=300), `speaker` (<=300), `silenceMs` (400..3000),
+`maxSeconds` (5..60), `speed` (70..150), `pitch` (-6..6), `volume` (0..100).
+`voiceSave` проверяет выбранные модель/голос/микрофон и атомарно пишет
+`voice.json`; `voicePreview` не сохраняет настройки.
+
+## Снимок состояния `state`
 
 ```json
 {
-  "mode": "CommandOnly | Local | Cloud",
-  "user": {"name": "...", "preferences": "...", "chat": "Основной"},
-  "chats": ["Основной", "Учёба"],
-  "workspace": "C:\\...",
-  "tools": ["code.edit_file", "system.get_datetime", "..."],
-  "history": [{"question": "...", "answer": "..."}],
-  "undoPath": "C:\\...\\file.txt" ,
-  "voice": true,
-  "model": "...",
-  "cloud": {
-    "provider": "openai | openrouter | custom",
-    "endpoint": "https://...",
-    "model": "...",
-    "hasKey": true
+  "mode": "CommandOnly",
+  "modes": ["CommandOnly", "Local", "Cloud"],
+  "preferences": {
+    "models": {
+      "localModel": "",
+      "localEndpoint": "http://localhost:11434/",
+      "fallback": "",
+      "title": "",
+      "referer": ""
+    },
+    "storage": {
+      "workspace": "C:\\...\\Workspace",
+      "pluginsDirectory": "C:\\...\\plugins",
+      "pluginsEnabled": true,
+      "trusted": ""
+    },
+    "restartRequired": false,
+    "behavior": {
+      "saveHistory": false,
+      "handsFree": false,
+      "autoSpeak": true,
+      "captions": true
+    },
+    "dataDirectory": "C:\\Users\\...\\AppData\\Local\\AnyaAssistant"
   },
-  "search": {
-    "provider": "google | bing | searxng",
-    "endpoint": "https://...",
-    "allowInsecureHttp": false
-  }
+  "startupWarning": null,
+  "pins": [],
+  "user": { "name": "", "preferences": "", "chat": "Основной" },
+  "chats": ["Основной"],
+  "workspace": "C:\\...\\Workspace",
+  "tools": ["..."],
+  "searchProviders": ["duckduckgo", "google", "bing", "searxng", "custom"],
+  "history": [{ "question": "...", "answer": "..." }],
+  "undoPath": null,
+  "voice": true,
+  "microphone": "Микрофон",
+  "model": "command-only",
+  "cloud": { "provider": "openrouter", "endpoint": "...", "model": "...", "hasKey": true },
+  "search": { "provider": "duckduckgo", "endpoint": "", "allowInsecureHttp": false }
 }
 ```
 
-  `undoPath`, `cloud` и `search` могут быть `null`; `history` — до 8 последних
-  пар сообщений; `tools` — отсортированные имена инструментов.
+`cloud` и `search` могут быть `null` при ошибке чтения конфигурации.
+`history` содержит последние 8 пар; более старые загружаются через
+`historyPage` с шагом 30. Поиск по истории (`historySearch`) возвращает до 50
+записей; при `offset: 0` и выключенном сохранении истории в начало добавляется
+синтетическая запись чата «Основной» с пустой датой (`at` начинается с
+`0001`), которую WebUI отличает от реальных записей. История чата «Основной»
+по умолчанию живёт в памяти, именованные чаты пишутся в SQLite.
 
-- `ask`: `{"text": "...", "actions": ["tool — Executed", "..."], "toolCalls": [{"toolName": "...", "status": "Executed|Denied|Failed|NotFound|PendingConfirmation", "detail": "..."}]}`.
-  Поле `toolCalls` может отсутствовать или быть `null` для команд без вызовов.
-  `actions` — готовые строки для краткого отображения, `toolCalls` — подробности.
-- `cloud`: `{"text": "...", "cloud": { ... }}`. В `text` — результат сохранения
-  или русская ошибка; ключ API в ответе не возвращается.
-- `search`: `{"text": "...", "search": { "provider": "...", "endpoint": "...", "allowInsecureHttp": false }}`.
-  В `text` — результат выбора провайдера или ошибка.
-- `mode`: `{"text": "...", "mode": "CommandOnly|Local|Cloud", "model": "..."}`.
-  В `text` — результат переключения или ошибка; `mode`/`model` — фактическое
-  состояние после попытки (при ошибке остаётся прежний режим).
-- `voice`: `{"text": "распознанная фраза"}`.
-- `speak` принимает поле `text` до 400 символов. Возвращает `audio` (моно PCM16 LE в Base64) и `rate` (Гц). После голосового запроса клиент озвучивает итоговый ответ и ждёт окончания воспроизведения перед повторным включением микрофона.
-- `state`/`cloud`/`search`/`mode` не меняют `id` confirmation-ожиданий:
-  подтверждение всегда привязано к `id` исходного `ask`.
+## Ответы обработчиков
 
-## Возможности backend, которые доступны WebUI
+- `state` — см. выше. `desktop` — `{settings, defaults, warning?}`;
+  `desktopSave` применяет настройки окна и клавиш; `desktopHide` просит трей
+  скрыть окно. Без desktop-callback (например, `--smoke-test`) `desktop`
+  возвращает умолчания, а `desktopSave`/`desktopHide` возвращают ошибку.
+- `profile` сохраняет имя и текст профиля, `modelSave` проверяет пути,
+  резервный режим и переменные `ANYA_*`, атомарно применяет режим и модели,
+  `behavior` сохраняет переключатели, `storageSave` требует подтверждения,
+  проверяет существование каталогов и выставляет `restartRequired`.
+- `cloud` сохраняет провайдера/адрес/модель, ключ — в Windows Credential
+  Manager; ответ содержит только `hasKey`, не сам ключ. `cloudClear` после
+  подтверждения удаляет сохранённый ключ, сбрасывает облачный fallback и при
+  необходимости переводит режим в `CommandOnly`.
+- `search` сохраняет провайдера и endpoint в `search.json`. Провайдеры по
+  умолчанию: `duckduckgo`, `google`, `bing`, `searxng`, `custom`, а также
+  `plugin.<id>`. `searxng`/`custom` требуют endpoint; HTTP допустим только для
+  localhost или при `allowInsecureHttp` (или `WebSearch:AllowInsecureHttp`).
+- `mode` применяет режим сразу, без перезапуска, и сохраняет выбор в
+  `preferences.json`. Ошибка применения возвращается как `error`.
+- `commandList` возвращает `{commands, tools}`; команды содержат `phrase`,
+  `aliases` и `actions` с `arguments` в виде исходной JSON-строки.
+- `history*` — см. таблицу. Удаление и экспорт требуют `confirm`; отказ
+  возвращает `{deleted:false}` или `{path:""}`. Экспорт пишет
+  `Exports/history-<UTC>.json`.
+- `toolSettings` и `toolToggle` работают с `ToolSettings`:
+  `{plugins:[{id,name,version,enabled,trusted,tools:[{name,description,parametersJsonSchema,risk,enabled}]}],failures:[{directory,message}],providerLocked,endpointLocked,forcedAllowInsecureHttp}`.
+  `toolRun` выполняет инструмент через `AgentService` с подтверждением и
+  возвращает `{toolName,status,detail}`; ручной запуск не включает
+  автооткрытие и требует отдельного подтверждения для критических действий.
+- `voiceSettings`/`voiceSave` возвращают
+  `{settings, defaults, microphones, recognizers, speakers, modelsDirectory, warning}`.
+  Предупреждение появляется, если `voice.json` повреждён; выбираемые значения
+  проверяются по каталогу моделей и списку микрофонов.
+- `voice` требует установленную модель sherpa-onnx, иначе ошибка. Во время
+  записи отправляются `level` (уровень), `partial` (промежуточный текст) и
+  `recognizing: true`; итог — `{text}`.
+- `ask` передаёт вопрос в `StudioSession.Ask`, стримит `delta` и возвращает
+  `{text, actions, toolCalls?}`. `toolCalls` содержат `toolName`, `status`,
+  `detail`. Во время выполнения могут приходить `confirm` и `delta`.
 
-### Slash-команды `ChatSession`
+## События хоста
 
-Отправляются как обычный `ask` с `text`:
+| `type` | `data` | Назначение |
+| --- | --- | --- |
+| `confirm` | `{key, prompt}` | запрос подтверждения; ответ — `decision` |
+| `delta` | строка | часть потокового ответа `ask` |
+| `level` | число | уровень микрофона в `voice` |
+| `partial` | строка | промежуточное распознавание |
+| `recognizing` | `true` | запись завершена, идёт финальное распознавание |
+| `desktopAction` | `{action}` с `id: 0` | глобальная команда из трея/хука |
 
-- `/name <имя>` — имя пользователя (до 60 символов);
-- `/memory <текст>` — предпочтения/память (до 500 символов);
-- `/chat <название>` — перейти в чат (1..64 символа, без управляющих);
-- `/forget` — сбросить имя и память, оставить чат;
-- `/tools` — список имён инструментов;
-- `/status` — `режим модель\nрабочая папка`;
-- `/history` — последние пары `Вы: ... / Аня: ...`;
-- `/undo` — отменить последнюю запись (может запросить `confirm`);
-- `/help` — краткая справка по командам;
-- `/cloud` — статус облака; `/cloud use <openai|openrouter|custom> <модель> [адрес]`;
-  `/cloud clear-key`;
-- `/search` — статус провайдера поиска; `/search use <google|bing|searxng> [адрес]`;
-- `/mode` — статус режима; `/mode <CommandOnly|Local|Cloud>` — переключить
-  CommandOnly / Local Ollama / Cloud API;
-- `/agent <запрос>` — принудительно отправить запрос агенту;
-- `/write <путь> <текст>` — записать файл в рабочей папке (запрос `confirm`);
-- `/exit` — обрабатывается консолью, в WebUI не является командой выхода;
-- неизвестная команда `/...` вернёт: `Неизвестная команда: /... Введите /help, чтобы увидеть список команд.`
+## Связка с Runtime
 
-Приветствия («привет», «здравствуй» и т.п.) обрабатываются без модели.
-Локальный режим может отвечать потоково (`delta`). В облачном режиме
-ответы приходят целиком в `reply`.
+`StudioSession` — тонкая оболочка над `ChatSession` и сервисами Runtime.
+Пользовательские настройки хранятся в `preferences.json` (`Mode`, `Models`,
+`Storage`, `Behavior`, `Pins`) и перекрываются переменными `ANYA_*`
+(`ANYA_Brain__*`, `ANYA_SAVE_HISTORY`, `ANYA_WebSearch__*` и т.д.).
+Явные переменные блокируют изменение соответствующего поля из WebUI с
+понятной ошибкой. `cloud.json`, `search.json`, `voice.json`, `desktop.json`
+и `preferences.json` лежат в каталоге данных; ключ API — только в Windows
+Credential Manager. При смене `saveHistory` память встроенного хранилища
+очищается, чтобы старые записи не смешивались с сохранёнными.
 
-### Инструменты агента (имена из `ToolNames`)
+Голосовой ввод из фона: глобальный хук `activateVoice` (по умолчанию
+`Ctrl+Alt+Space`) отправляет `desktopAction` с `activateVoice`; WebUI
+вызывает `A.voice.activate()`, переходит на экран голоса и запускает запись.
+В режиме «Диалог без рук» после ответа снова включается микрофон, пока открыт
+голосовой экран. При уходе со вкладки или скрытии окна захват прекращается.
+Озвучивание ответов и расшифровка управляются `behavior` и кнопками экрана
+голоса; `speak` синтезирует фрагменты ответа.
 
-| Имя | Назначение |
-| --- | --- |
-| `system.get_datetime` | Локальные дата и время |
-| `system.get_system_info` | Сведения о системе |
-| `system.get_environment` | Переменные окружения (секреты фильтруются) |
-| `system.list_processes` | Список процессов |
-| `system.open_app` | Открыть приложение из каталога (требует подтверждения) |
-| `system.run_command` | Shell-команда в workspace: cmd.exe или /bin/sh (требует подтверждения) |
-| `code.list_files` | Список файлов рабочей папки |
-| `code.read_file` | Чтение файла (offset/limit) |
-| `code.search_files` | Поиск внутри рабочей папки |
-| `code.write_file` | Запись файла с diff-подтверждением и undo |
-| `code.edit_file` | Точечная правка файла с diff-подтверждением |
-| `code.delete_file` | Перемещение файла/папки workspace в корзину (требует подтверждения) |
-| `code.git_status` | Ветка и краткий статус репозитория |
-| `code.git_log` | Последние коммиты |
-| `code.git_diff` | Diff рабочей копии или файла |
-| `code.git_branch` | Список/создание/переключение веток (требует подтверждения) |
-| `code.git_commit` | Коммит подготовленных изменений (требует подтверждения) |
-| `web.search` | Поиск в интернете |
-| `web.fetch` | Загрузка HTTPS-страницы |
-| `web.find_site` | Поиск сайта и предложение открыть |
-| `web.open` | Открыть публичный URL в браузере |
+## Проверка и ограничения
 
-Плагины могут добавлять свои инструменты; точный список всегда в `state.tools`.
-Не зашивайте имена инструментов в логику WebUI без необходимости: для
-отображения статусов используйте `toolCalls`, а для кратких подписей —
-`actions`.
-
-### Подтверждения и безопасность
-
-`ask` может прислать `confirm` с текстом операции (например, запуск
-приложения, запись файла, сетевой запрос с query, `/undo`). UI обязан:
-
-1. показать модальный диалог с полным текстом `data.prompt`;
-2. отправить `{"channel", "id", "type":"decision", "key": data.key, "allow": true|false}`
-   с тем же `id`, что у активного `ask`;
-3. не отправлять новый `ask`, пока ожидается решение (или блокировать ввод);
-4. при отмене/закрытии/таймауте отправлять `allow:false`.
-
-`decision` не имеет ответного `reply`/`error`. После решения исходный `ask`
-продолжает присылать `delta`/`reply`/`error`. Несколько подтверждений в
-одном запросе возможны (например, поиск сайта → подтверждение поиска →
-подтверждение открытия).
-
-### Облако и профиль
-
-- Поле `key` в `cloud` — только для ввода. Пустая строка означает «не менять
-  сохранённый ключ»; ключ пишется в Windows Credential Manager, не в
-  `cloud.json` и не в историю чата.
-- `cloud` вызывается после сохранения `/name` и `/memory` в диалоге
-  «Память, профиль и облако». При успешном наличии ключа и модели backend
-  переключает чат в режим Cloud; ответ содержит текст и новый `cloud`.
-- Если ключа нет, backend вернёт понятную ошибку в `reply.data.text`
-  (не `error`), настройки при этом уже сохранены.
-- Никогда не выводите `key` обратно в DOM, консоль или логи. Показывайте
-  только `hasKey` («ключ сохранён/не задан»).
-- Провайдеры: `openai` (по умолчанию `https://api.openai.com/v1/chat/completions`),
-  `openrouter` (`https://openrouter.ai/api/v1/chat/completions`), `custom`
-  (нужен явный HTTPS-адрес). Если адрес заканчивается на `/v1`, backend сам
-  дописывает `/chat/completions`.
-
-## Текущие ограничения WebUI
-
-- CSP в `index.html`: `default-src 'none'; script-src app:; style-src app:; img-src app:; base-uri 'none'; form-action 'none'; object-src 'none'`.
-  Нельзя подключать CDN, внешние шрифты, `<script>` с inline-кодом,
-  inline-обработчики и `style=`; всё только из `app://anya/`.
-- `EmbeddedUi.Open` отдаёт только явно перечисленные файлы: `index.html`,
-  `styles.css`, `orb.js`, `app.js`. Новый файл нужно добавить в `WebUI/` и
-  в таблицу MIME в `EmbeddedUi.cs`. Ресурсы в csproj подхватываются маской
-  `WebUI\*`.
-- Нельзя использовать `eval`, `new Function`, `innerHTML`/`outerHTML`/
-  `insertAdjacentHTML` с пользовательским текстом, `fetch`/XHR/WebSocket,
-  внешние ссылки и формы с реальной отправкой. Для текста ответов и путей
-  используйте `textContent` / `createElement`.
-- Окно Photino: 1100×790, DevTools отключены, контекстное меню отключено,
-  разрешения браузера отключены.
-- Сейчас WebUI умеет: голосовой ввод через sherpa-onnx, потоковые `delta`,
-  профиль/память/облачный диалог, чаты, историю, `/undo`, `/write`,
-  простые системные команды и показ `actions` строкой.
-  Он **не** умеет (кандидаты на доработку): красивый рендер markdown без
-  небезопасного HTML, карточки `toolCalls` с деталями и статусами, автодополнение
-  slash-команд, богатый экран ошибок/ожидания подтверждения, поиск и
-  пагинацию истории, доступность с клавиатуры/скринридеров, тесты JS.
-
-## Рекомендуемые задачи для ChatGPT (по приоритету)
-
-1. **Карточки инструментов.** Использовать `reply.toolCalls` (если есть) для
-   аккуратного списка: человекочитаемый статус, имя инструмента, деталь в
-   сворачиваемом блоке, ограничение длины детали, без `innerHTML`.
-   Сохранить совместимость с `actions`, когда `toolCalls` отсутствует.
-2. **Безопасный markdown.** Мини-рендерер (жирный, курсив, списки, код,
-   ссылки только как текст) на DOM-узлах через `textContent`; ссылки не
-   должны открывать внешние URL без подтверждения. Не подключать библиотеки
-   с CDN и не использовать `innerHTML`.
-3. **Обработка подтверждений.** Явный экран ожидания подтверждения, блокировка
-   ввода, отображение полного `prompt`, корректный `allow:false` при
-   закрытии/Esc/отмене, повторная привязка `decision` к нужному `id`.
-4. **Ошибки и состояния.** Различать `error`, отмену `AbortError`, таймаут
-   подтверждения, занятость моста «Дождитесь завершения запроса.», ошибки
-   облачного ключа; понятные русские сообщения, `aria-live`.
-5. **Облачный диалог.** Валидация полей, подсказки для OpenRouter
-   (`openai/gpt-4o-mini`, `https://openrouter.ai/api/v1/chat/completions`),
-   показ `hasKey`, никогда не показывать сохранённый ключ; после сохранения
-   обновлять `state` и статус режима/модели.
-6. **Команды и навигация.** Автодополнение slash-команд по списку из раздела
-   выше, подсказки в пустом чате, клавиатурная навигация по истории/меню,
-   фокус-ловушка в dialog, закрытие по Esc.
-7. **Голосовой ввод.** Индикация записи/остановки, защита от двойного запуска,
-   отмена `voice` через `cancel`, корректное поведение `reduced-motion`.
-8. **Тесты и проверка.** Юнит-тесты JS, если выбранный инструмент позволяет,
-   или хотя бы ручной чек-лист; проверить `dotnet build`, `dotnet test`,
-   `reuse lint`, `Desktop --smoke-test`.
-
-## Команды разработки
-
-Запускать последовательно (не параллелить build и test: тесты блокируют DLL):
-
-```powershell
-dotnet build AnyaAssistant.slnx --no-incremental
-dotnet test AnyaAssistant.slnx --no-build
-dotnet run --project src/AnyaAssistant.Desktop -- --smoke-test
-reuse lint
-```
-
-В проекте включены `TreatWarningsAsErrors` и анализаторы: сборка должна быть
-с 0 ошибок и 0 предупреждений. Файлы — UTF-8 без BOM, LF. Заголовок SPDX в
-новых файлах кода ставить не обязательно (REUSE покрывает `**`), но если
-ставить — строку идентификатора SPDX с лицензией GPL-3.0-or-later. Изменение C#-кода
-требует `reuse lint`. Документацию и JSON можно писать без SPDX.
-
-## Критерии готовности задачи
-
-- Изменены только разрешённые файлы (или явно обосновано изменение C#).
-- Протокол моста не изменён без обновления `ChatBridge.cs`, тестов и
-  `webui-contract.json`.
-- Нет `eval`, `innerHTML` с пользовательскими данными, сетевых запросов,
-  inline-скриптов/стилей; CSP не ослаблен.
-- Клавиатура и Esc работают; диалоги возвращают фокус; ошибки видимы.
-- `dotnet build AnyaAssistant.slnx --no-incremental` — 0 ошибок/предупреждений.
-- `dotnet test AnyaAssistant.slnx --no-build` — все тесты зелёные.
-- `reuse lint` — без ошибок.
-- Ручной smoke в Desktop: `/help`, обычный вопрос, подтверждение действия,
-  запись `/write` + `/undo`, облачный диалог (без показа ключа), голос.
+- Регрессионные тесты WebUI-протокола и Runtime лежат в
+  `tests/AnyaAssistant.Studio.Tests` (`HistoryTests`, `SettingsRegressionTests`,
+  `BridgeReliabilityTests`, `DesktopSettingsTests`, `VoiceSettingsTests`,
+  `ToolSettingsTests`, `ModeSwitchTests`, `SearchSettingsTests` и др.).
+- JS-тестового рантайма в репозитории нет; синтаксис проверяется
+  `node --check` по всем `WebUI/**/*.js`.
+- Полная ручная проверка отображения на реальных DPI/разрешениях и голосового
+  железа (микрофон, системные голоса, sherpa-onnx) остаётся задачей ручного
+  прогона: автоматические проверки покрывают сборку, протокол и smoke-test.

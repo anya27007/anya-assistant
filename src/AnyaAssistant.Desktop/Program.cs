@@ -31,18 +31,22 @@ internal static class Program
         var window = new PhotinoWindow().SetTitle("Аня · Локальный ассистент").SetSize(1100, 790)
             .SetDevToolsEnabled(false).SetContextMenuEnabled(false).SetGrantBrowserPermissions(false)
             .RegisterCustomSchemeHandler("app", assets.Open);
-        using var bridge = new ChatBridge(session, window.SendWebMessage, assets.Channel);
+        var check = args is ["--smoke-test"];
+        using var tray = check ? null : new TrayIcon(window, session.DataDirectory);
+        using var bridge = new ChatBridge(session, window.SendWebMessage, assets.Channel,
+            desktop: tray == null ? null : tray.HandleRequest);
         window.RegisterWebMessageReceivedHandler((sender, json) =>
         {
             _ = Task.Run(() => bridge.ReceiveAsync(json));
         });
-        var check = args is ["--smoke-test"];
         var ready = false;
         if (check)
             bridge.Ready += () => window.Invoke(() => { ready = true; window.Close(); });
-        using var tray = check ? null : new TrayIcon(window);
         if (tray != null)
+        {
             window.RegisterWindowCreatedHandler((_, _) => tray.Attach());
+            bridge.Ready += () => window.Invoke(tray.WebReady);
+        }
         // Photino 4 не принимает app:// как StartUrl. Стартовый HTML берём из того же
         // обработчика ресурсов, а CSS и JS WebView запрашивает через app://.
         using var html = new StreamReader(assets.Open(window, "app", "app://anya/index.html", out _));

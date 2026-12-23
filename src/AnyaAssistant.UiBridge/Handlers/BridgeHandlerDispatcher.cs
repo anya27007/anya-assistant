@@ -8,11 +8,17 @@ internal sealed class BridgeHandlerDispatcher
 {
     private readonly IBridgeHandler[] _handlers;
 
-    public BridgeHandlerDispatcher(Voice voice, Speaker speaker)
+    public BridgeHandlerDispatcher(Voice voice, Speaker speaker, string dataDirectory,
+        Func<DesktopRequest, DesktopState>? desktop)
     {
         _handlers =
         [
             new StateHandler(voice),
+            new DesktopHandler(desktop),
+            new VoiceSettingsHandler(voice, speaker, dataDirectory),
+            new ToolSettingsHandler(),
+            new PreferencesHandler(),
+            new HistoryHandler(),
             new CloudHandler(),
             new SearchHandler(),
             new ModeHandler(),

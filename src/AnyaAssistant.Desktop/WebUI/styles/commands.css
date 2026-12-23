@@ -1,0 +1,91 @@
+.command-editor-layout {
+    display: grid;
+    grid-template-columns: minmax(155px, 1fr) minmax(0, 2.4fr);
+    gap: 20px;
+    margin-top: 16px;
+}
+
+.command-editor-list,
+#commandForm,
+#commandSteps,
+.command-fields {
+    display: grid;
+    gap: 8px;
+    align-content: start;
+    min-width: 0;
+}
+
+#commandEditor :is(select, input:not([type=checkbox]), textarea) {
+    width: 100%;
+    padding: 8px 10px;
+    background: var(--base);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+}
+
+#commandEditor select[size] {
+    min-height: 110px;
+    max-height: 265px;
+}
+
+#commandEditor option {
+    padding: 4px 6px;
+}
+
+.command-step {
+    min-width: 0;
+    padding: 10px 12px 12px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+}
+
+.command-step legend {
+    padding: 0 6px;
+}
+
+.command-step-header {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.command-step-header select {
+    min-width: 0;
+    flex: 1;
+}
+
+.command-step-header button {
+    padding: 6px;
+    min-width: 28px;
+}
+
+.command-step p,
+.command-fields small {
+    display: block;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+}
+
+.command-step p,
+.command-fields {
+    margin-top: 8px;
+}
+
+.command-fields label[hidden],
+.command-step p[hidden] {
+    display: none;
+}
+
+#commandStatus {
+    min-height: 1.4em;
+    margin: 4px 0;
+    color: var(--muted);
+}
+
+#commandStatus[data-error=true] {
+    color: #ffabbc;
+}
+
+#commandEditor .actions {
+    flex-wrap: wrap;
+}

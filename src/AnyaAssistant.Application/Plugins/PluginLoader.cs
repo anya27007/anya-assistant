@@ -38,6 +38,9 @@ public sealed class PluginLoader : IDisposable
     private readonly List<PluginLoadContext> _contexts = new ();
     private readonly List<LoadedPlugin> _plugins = new ();
     private readonly List<PluginLoadFailure> _failures = new ();
+    private readonly object _activation = new();
+    private readonly Dictionary<string, (PluginManifest Manifest, string Directory, bool Bundled)> _deferred =
+        new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _loadedIds = new (StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _newLockEntries =
         new (StringComparer.OrdinalIgnoreCase);
@@ -45,16 +48,43 @@ public sealed class PluginLoader : IDisposable
 
     public string? BundledDirectory { get; init; }
     public PluginContext? Context { get; init; }
-    public ISearchProviderFactory? SearchFactory { get; private set; }
+    private (string Id, ISearchProviderFactory Factory)? _searchFactory;
+    public IReadOnlyDictionary<string, string[]> DisabledPlugins { get; set; } =
+        new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
+    public ISearchProviderFactory? SearchFactory
+    {
+        get
+        {
+            lock (_activation)
+                return _searchFactory is { } entry && !DisabledPlugins.ContainsKey(entry.Id) ? entry.Factory : null;
+        }
+    }
+
+    public IReadOnlyList<PluginManifest> DeferredPlugins
+    {
+        get
+        {
+            lock (_activation) return _deferred.Values.Select(entry => entry.Manifest).ToArray();
+        }
+    }
+
     private readonly Dictionary<string, IAnyaPlugin> _providers = new(StringComparer.OrdinalIgnoreCase);
 
-    public IEnumerable<string> ProviderNames<T>() where T : IAnyaPlugin =>
-        _providers.Where(pair => pair.Value is T).Select(pair => pair.Key);
+    public IEnumerable<string> ProviderNames<T>() where T : IAnyaPlugin
+    {
+        lock (_activation)
+            return _providers.Where(pair => pair.Value is T && !DisabledPlugins.ContainsKey(pair.Key["plugin.".Length..]))
+                .Select(pair => pair.Key).ToArray();
+    }
 
-    public T ResolveProvider<T>(string name) where T : IAnyaPlugin =>
-        _providers.TryGetValue(name, out IAnyaPlugin? plugin) && plugin is T provider
-            ? provider
-            : throw new InvalidOperationException($"Провайдер {name} не загружен или не входит в Plugins:Trusted.");
+    public T ResolveProvider<T>(string name) where T : IAnyaPlugin
+    {
+        lock (_activation)
+            return _providers.TryGetValue(name, out IAnyaPlugin? plugin) && plugin is T provider
+                && !DisabledPlugins.ContainsKey(name["plugin.".Length..])
+                ? provider
+                : throw new InvalidOperationException($"Провайдер {name} недоступен или не входит в Plugins:Trusted.");
+    }
 
     public PluginLoader (
         string pluginsDirectory,
@@ -112,9 +142,27 @@ public sealed class PluginLoader : IDisposable
     public bool IsLoaded => _loaded;
 
     /// <summary>Результат последней загрузки.</summary>
-    public PluginLoadReport Report => new (
-        _plugins.ToArray (),
-        _failures.ToArray ());
+    public PluginLoadReport Report
+    {
+        get
+        {
+            lock (_activation) return new(_plugins.ToArray(), _failures.ToArray());
+        }
+    }
+
+    /// <summary>Включает ранее отключённый пакет с повторной проверкой манифеста и plugins.lock.</summary>
+    public void LoadDeferred(string id, ToolRegistry registry)
+    {
+        lock (_activation)
+        {
+            if (!_deferred.TryGetValue(id, out var entry)) return;
+            string root = Path.GetDirectoryName(entry.Directory)!;
+            var hashes = ReadLockFile(Path.Combine(root, LockFileName))
+                ?? throw new InvalidOperationException("Для повторного включения плагина требуется plugins.lock.");
+            LoadPlugin(entry.Directory, registry, hashes, entry.Bundled, id);
+            _deferred.Remove(id);
+        }
+    }
 
     /// <summary>
     /// Каталог по умолчанию: <c>./plugins</c>, если он существует, иначе
@@ -301,16 +349,17 @@ public sealed class PluginLoader : IDisposable
             context.Unload ();
         }
 
-        SearchFactory = null;
+        _searchFactory = null;
         _providers.Clear ();
         _contexts.Clear ();
     }
 
-    private void LoadPlugin (string directory, ToolRegistry registry, Dictionary<string, string>? hashes, bool bundled)
+    private void LoadPlugin (string directory, ToolRegistry registry, Dictionary<string, string>? hashes, bool bundled,
+        string? deferredId = null)
     {
         string manifestPath = Path.Combine (directory, ManifestFileName);
 
-        if (!File.Exists (manifestPath))
+        if (deferredId == null && !File.Exists (manifestPath))
         {
             return;
         }
@@ -322,15 +371,25 @@ public sealed class PluginLoader : IDisposable
             PluginManifest manifest = ReadManifest (manifestPath);
             ValidateManifest (manifest);
 
+            if (deferredId != null && (!manifest.Enabled ||
+                !manifest.Id.Equals(deferredId, StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidOperationException("Манифест плагина изменился. Перезапустите приложение.");
+
             if (!manifest.Enabled)
             {
                 return;
             }
 
-            if (!_loadedIds.Add (manifest.Id))
+            if (deferredId == null && !_loadedIds.Add (manifest.Id))
             {
                 throw new InvalidOperationException (
                     $"Плагин с id '{manifest.Id}' уже загружен.");
+            }
+
+            if (deferredId == null && DisabledPlugins.ContainsKey(manifest.Id))
+            {
+                _deferred.Add(manifest.Id, (manifest, directory, bundled));
+                return;
             }
 
             string assemblyPath = ResolveAssemblyPath (
@@ -368,8 +427,8 @@ public sealed class PluginLoader : IDisposable
             IReadOnlyCollection<ITool> tools = plugin.CreateTools()
                 ?? throw new InvalidOperationException("Плагин вернул null вместо коллекции инструментов.");
 
-            ValidateTools (tools, registry);
-            if (trusted && plugin is ISearchProviderFactory && SearchFactory != null)
+            ValidateTools (tools, registry, manifest.Id);
+            if (trusted && plugin is ISearchProviderFactory && _searchFactory != null)
                 throw new InvalidOperationException("Фабрика поиска уже зарегистрирована.");
 
             if (hashes is null)
@@ -396,13 +455,15 @@ public sealed class PluginLoader : IDisposable
                 effectiveTools,
                 trusted));
             if (trusted && plugin is ISearchProviderFactory factory)
-                SearchFactory = factory;
+                _searchFactory = (manifest.Id, factory);
             if (trusted && plugin is IBrainPlugin or ISearchPlugin)
                 _providers.Add("plugin." + manifest.Id.ToLowerInvariant(), plugin);
         }
         catch (Exception exception)
         {
             context?.Unload ();
+            if (deferredId != null)
+                throw new InvalidOperationException($"Плагин {deferredId} не загружен. {exception.Message}", exception);
             _failures.Add (new PluginLoadFailure (
                 directory,
                 exception.Message));
@@ -545,9 +606,10 @@ public sealed class PluginLoader : IDisposable
         return assemblyPath;
     }
 
-    private static void ValidateTools (
+    private void ValidateTools (
         IReadOnlyCollection<ITool> tools,
-        ToolRegistry registry)
+        ToolRegistry registry,
+        string pluginId)
     {
         HashSet<string> names = new (StringComparer.Ordinal);
 
@@ -571,7 +633,8 @@ public sealed class PluginLoader : IDisposable
                     $"Плагин вернул инструмент '{tool.Name}' дважды.");
             }
 
-            if (registry.Get (tool.Name) is not null)
+            if (registry.IsRegistered(tool.Name) || DisabledPlugins.Any(pair =>
+                !pair.Key.Equals(pluginId, StringComparison.OrdinalIgnoreCase) && pair.Value.Contains(tool.Name, StringComparer.Ordinal)))
             {
                 throw new InvalidOperationException (
                     $"Инструмент '{tool.Name}' уже зарегистрирован в приложении.");

@@ -23,7 +23,6 @@ public sealed class ChatSession : IDisposable
     private readonly ToolRegistry _registry;
     private readonly IPermissionService _permissions;
     private readonly AgentOptions _options;
-    private readonly bool _saveHistory;
     private HttpClient? _local;
     private readonly IUndoableWriter? _writer;
     private readonly ICloudRuntime? _cloud;
@@ -63,7 +62,7 @@ public sealed class ChatSession : IDisposable
         _registry = registry;
         _permissions = permissions;
         _options = options;
-        _saveHistory = saveHistory;
+        SaveHistory = saveHistory;
         _local = localChatClient;
         _writer = writer;
         _cloud = cloudRuntime;
@@ -83,14 +82,15 @@ public sealed class ChatSession : IDisposable
     public string Mode { get; private set; }
     public string Model { get; private set; }
     public string Workspace { get; }
-    public bool SaveHistory => _saveHistory;
+    public bool SaveHistory { get; set; }
     public Profile User { get; private set; }
-    public string? UndoPath => _writer?.UndoPath;
+    private IUndoableWriter? Writer => _registry.Get(_writer?.Name ?? ToolNames.WriteFile) as IUndoableWriter;
+    public string? UndoPath => Writer?.UndoPath;
     public string[] Tools => _registry.GetAll().Select(t => t.Name).Order().ToArray();
     public string[] Chats => _storage.ChatNames();
     public IReadOnlyList<Turn> History => Store.Recent();
 
-    private bool PersistHistory => _saveHistory || User.Chat != DefaultChat;
+    private bool PersistHistory => SaveHistory || User.Chat != DefaultChat;
 
     private IConversationStore Store => _storage.GetStore(User.Chat, PersistHistory);
 
@@ -156,9 +156,11 @@ public sealed class ChatSession : IDisposable
                 case "/status": return new($"{Mode} {Model}\n{Workspace}", []);
                 case "/history": return new(string.Join("\n", History.Select(h => $"Вы: {h.Question}\nАня: {h.Answer}")), []);
                 case "/undo":
-                    if (_writer?.UndoPath == null) return new("Нет правок для отмены.", []);
-                    if (!await confirm($"Отменить последнюю правку в {_writer.UndoPath}?")) return new("Отмена не выполнена.", []);
-                    await _writer.UndoAsync(token);
+                    var undo = Writer;
+                    if (undo?.UndoPath == null) return new("Нет правок для отмены.", []);
+                    if (!await confirm($"Отменить последнюю правку в {undo.UndoPath}?") || Writer != undo)
+                        return new("Отмена не выполнена.", []);
+                    await undo.UndoAsync(token);
                     Store.Audit("studio.undo", "Executed");
                     return new("Правка отменена.", ["studio.undo"]);
                 case "/cloud": return CloudCommand(value);
@@ -220,8 +222,9 @@ public sealed class ChatSession : IDisposable
             {
                 var args = value.Split(' ', 2);
                 if (args.Length != 2) return new("Используйте /write файл.txt текст", []);
-                if (_writer == null) return new("Запись недоступна.", []);
-                var call = await agent.ExecuteToolAsync(_writer.Name, JsonSerializer.Serialize(new
+                var writer = Writer;
+                if (writer == null) return new("Запись недоступна.", []);
+                var call = await agent.ExecuteToolAsync(writer.Name, JsonSerializer.Serialize(new
                     { path = args[0], content = args[1], overwrite = true }), Decision, token);
                 return new(call.Status == ToolCallStatus.Executed ? "Записано. Файл можно вернуть через /undo." : call.Reason,
                     [call.ToolName + " — " + call.Status],
@@ -278,7 +281,11 @@ public sealed class ChatSession : IDisposable
 
     /// <summary>Переключает режим CommandOnly / Local Ollama / Cloud API без перезапуска.</summary>
     public Reply ConfigureMode(string mode)
+        => ConfigureMode(mode, out _);
+
+    public Reply ConfigureMode(string mode, out bool applied)
     {
+        applied = false;
         // /config может уже записать новый профиль до пересоздания клиента.
         if (string.Equals(mode, BrainModes.Cloud, StringComparison.OrdinalIgnoreCase)) DisconnectCloud();
         if (_brains == null)
@@ -287,11 +294,16 @@ public sealed class ChatSession : IDisposable
         {
             string normalized = BrainModes.Normalize(mode);
             IBrain brain = _brains.CreateBrain(normalized);
-            if (normalized == BrainModes.Local && _local == null)
-                _local = _brains.CreateLocalChatClient();
             Model = _brains.ModelFor(normalized);
+            if (normalized == BrainModes.Local)
+            {
+                var previous = _local;
+                _local = _brains.CreateLocalChatClient();
+                previous?.Dispose();
+            }
             _brain = brain;
             Mode = normalized;
+            applied = true;
             string model = string.IsNullOrWhiteSpace(Model) ? "" : $", модель: {Model}";
             return new($"Режим переключён: {BrainModes.DisplayName(Mode)}{model}.", []);
         }
@@ -451,7 +463,7 @@ public sealed class ChatSession : IDisposable
         return new("Использование: /cloud, /cloud use <openai|openrouter|custom> <модель> [адрес], /cloud set-key <ключ>, /cloud clear-key", []);
     }
 
-    private Reply Update(Profile profile)
+    public Reply Update(Profile profile)
     {
         if (profile.Chat.Any(char.IsControl) || profile.Name.Any(char.IsControl) || profile.Name.Length > 60 || profile.Preferences.Length > 500 || profile.Chat.Length is 0 or > 64)
             throw new ArgumentException("Имя до 60 символов, предпочтения до 500, название чата от 1 до 64.");

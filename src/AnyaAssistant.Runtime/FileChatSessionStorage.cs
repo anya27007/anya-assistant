@@ -34,6 +34,11 @@ public sealed class FileChatSessionStorage(string directory) : IChatSessionStora
 
     public string[] ChatNames() => new ConversationStore(_directory, ChatSession.DefaultChat).ChatNames();
 
+    public void ForgetMemory()
+    {
+        lock (_memoryGate) _memory.Clear();
+    }
+
     public IConversationStore GetStore(string chat, bool persist)
     {
         if (persist) return new ConversationStore(_directory, chat);

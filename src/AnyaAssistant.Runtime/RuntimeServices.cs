@@ -31,7 +31,8 @@ public static class RuntimeServices
     public static void Add (
         ServiceCollection services,
         IConfiguration configuration, string workspaceRoot,
-        IApplicationCatalog? catalog = null, string? dataDirectory = null, bool? saveHistory = null)
+        IApplicationCatalog? catalog = null, string? dataDirectory = null, bool? saveHistory = null,
+        bool preferSavedProfiles = false)
     {
         string resolvedDirectory = ChatSession.ResolveDataDirectory(dataDirectory);
         services.AddSingleton (_ => new HttpClient (new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
@@ -46,12 +47,12 @@ public static class RuntimeServices
         services.AddSingleton<WorkspaceManager>();
         services.AddSingleton<SearchRuntime>(p => new SearchRuntime(
             resolvedDirectory, configuration,
-            p.GetRequiredService<HttpClient>(), new Lazy<PluginLoader>(() => LoadedPlugins(p))));
+            p.GetRequiredService<HttpClient>(), new Lazy<PluginLoader>(() => LoadedPlugins(p)), preferSavedProfiles));
         services.AddSingleton<ISearchRuntime>(p => p.GetRequiredService<SearchRuntime>());
         services.AddSingleton<IWebSearchProvider>(p => p.GetRequiredService<SearchRuntime>());
         services.AddSingleton<ICloudRuntime>(p => new CloudRuntime(
             resolvedDirectory, configuration,
-            p.GetRequiredService<ISecretStore>(), p.GetRequiredService<HttpClient>()));
+            p.GetRequiredService<ISecretStore>(), p.GetRequiredService<HttpClient>(), preferSavedProfiles));
         services.AddSingleton(p => new ChatSettingsService(
             p.GetRequiredService<ICloudRuntime>(), p.GetRequiredService<ISearchRuntime>()));
         services.AddSingleton(p => new CommandRegistryStore(resolvedDirectory, configuration, p.GetRequiredService<ToolRegistry>()));
@@ -76,6 +77,8 @@ public static class RuntimeServices
                     () => SearchProviders.DisplayName(p.GetRequiredService<ISearchRuntime>().Load().Provider))
             });
 
+        services.AddSingleton(p => new ToolSettingsStore(resolvedDirectory, p.GetRequiredService<PluginLoader>(),
+            p.GetRequiredService<SearchRuntime>()));
         services.AddSingleton (provider =>
         {
             ToolRegistry registry = new ();
@@ -85,8 +88,7 @@ public static class RuntimeServices
                 registry.Register (tool);
             }
 
-            PluginLoader pluginLoader = provider.GetRequiredService<PluginLoader> ();
-            PluginLoadReport report = pluginLoader.LoadInto (registry);
+            PluginLoadReport report = provider.GetRequiredService<ToolSettingsStore>().LoadInto(registry);
 
             if (report.HasFailures)
             {
@@ -112,6 +114,7 @@ public static class RuntimeServices
         services.AddSingleton(new AgentOptions { MaxIterations = 9 });
         services.AddSingleton<AgentService> ();
 
+        services.AddSingleton(new FileChatSessionStorage(resolvedDirectory));
         services.AddSingleton(provider => CreateChatSession(
             provider, configuration, workspaceRoot, dataDirectory, saveHistory));
     }
@@ -140,7 +143,7 @@ public static class RuntimeServices
         ISearchRuntime search = provider.GetRequiredService<ISearchRuntime>();
         ChatSettingsService settings = provider.GetRequiredService<ChatSettingsService>();
         return new ChatSession(
-            new FileChatSessionStorage(directory), brain, registry, permissions, options,
+            provider.GetRequiredService<FileChatSessionStorage>(), brain, registry, permissions, options,
             mode, model, workspaceRoot, persist, local, writer, configuration["Session:Name"],
             cloud, search, brains, settings, provider.GetRequiredService<ICommandSettings>());
     }

@@ -16,6 +16,10 @@ internal sealed class StateHandler(Voice voice) : IBridgeHandler
         object state = new
         {
             session.Mode,
+            session.Modes,
+            session.Preferences,
+            session.StartupWarning,
+            session.Pins,
             session.User,
             session.Chats,
             session.Workspace,
@@ -24,6 +28,7 @@ internal sealed class StateHandler(Voice voice) : IBridgeHandler
             session.History,
             session.UndoPath,
             voice = voice.Available,
+            microphone = voice.MicrophoneName,
             session.Model,
             cloud = session.CloudInfo,
             search = session.SearchInfo

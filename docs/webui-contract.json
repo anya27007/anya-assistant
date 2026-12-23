@@ -1,146 +1,436 @@
 {
-  "version": 1,
+  "version": 2,
   "transport": {
     "clientToHost": "window.external.sendMessage(JSON.stringify(obj))",
     "hostToClient": "window.external.receiveMessage(rawJsonString)",
-    "channelSource": "meta[name=channel]",
+    "channelSource": "meta[name=channel] / CHANNEL_TOKEN",
     "messageEnvelope": "{channel, id, type, ...fields}",
     "eventEnvelope": "{id, type, data}",
-    "limits": {
-      "maxMessageCharacters": 16384,
-      "maxMessageUtf8Bytes": 16384,
-      "maxJsonDepth": 3,
-      "duplicatePropertiesAllowed": false,
-      "extraPropertiesAllowed": false,
-      "maxConcurrentRequests": 8,
-      "maxAskText": 4096,
-      "confirmationTimeoutSeconds": 240,
-      "point": {
-        "id": "positive integer",
-        "channel": "string equal to meta channel",
-        "type": "string"
-      }
-    }
+    "outgoingStrings": "UiText.Clean: keep only \\n and \\t, strip other control characters"
+  },
+  "limits": {
+    "maxMessageCharacters": 16384,
+    "maxMessageUtf8Bytes": 16384,
+    "maxJsonDepth": 3,
+    "duplicatePropertiesAllowed": false,
+    "extraPropertiesAllowed": false,
+    "maxConcurrentRequests": 8,
+    "maxAskText": 4096,
+    "maxSpeakText": 400,
+    "maxCommandSteps": 4,
+    "historyInitialTurns": 8,
+    "historySearchPageSize": 50,
+    "historyTurnsPageSize": 30,
+    "confirmationTimeoutSeconds": 240,
+    "exclusiveBusyErrorIncludes": "Дождитесь завершения запроса.",
+    "tooManyRequestsErrorIncludes": "Слишком много одновременных запросов."
+  },
+  "envelope": {
+    "channel": "string equal to meta channel (64 hex)",
+    "id": "positive int32",
+    "type": "known message type string",
+    "totalProperties": "exact per type (envelope + fields)",
+    "invalidMessage": "silently audited via StudioSession.AuditRejection(), no reply"
   },
   "clientToHost": {
-    "ready": { "properties": ["channel", "id", "type"], "response": null },
-    "state": { "properties": ["channel", "id", "type"], "exclusive": false },
-    "ask": {
-      "properties": ["channel", "id", "type", "text"],
-      "text": { "type": "string", "minLength": 1, "maxLength": 4096 }
+    "ready": {
+      "totalProperties": 3,
+      "fields": [],
+      "special": true,
+      "response": "none; raises ChatBridge.Ready"
     },
-    "voice": { "properties": ["channel", "id", "type"] },
+    "state": {
+      "totalProperties": 3,
+      "fields": [],
+      "exclusive": false,
+      "response": "State"
+    },
+    "desktop": {
+      "totalProperties": 3,
+      "fields": [],
+      "exclusive": false,
+      "response": "DesktopState {settings, defaults, warning?}"
+    },
+    "desktopHide": {
+      "totalProperties": 3,
+      "fields": [],
+      "exclusive": false,
+      "special": "sets DesktopRequest.Hide=true",
+      "response": "DesktopState"
+    },
+    "desktopSave": {
+      "totalProperties": 6,
+      "fields": [
+        { "name": "closeToTray", "type": "bool" },
+        { "name": "startHidden", "type": "bool" },
+        { "name": "shortcuts", "type": "object", "exactKeys": ["toggleWindow", "activateVoice", "chat", "voice", "history", "settings", "newChat", "search", "cancel", "send", "lineBreak"], "valueType": "string", "maxLength": 32 }
+      ],
+      "exclusive": false,
+      "response": "DesktopState"
+    },
+    "voiceSettings": {
+      "totalProperties": 3,
+      "fields": [],
+      "exclusive": true,
+      "response": "VoiceSettingsState"
+    },
+    "voiceSave": {
+      "totalProperties": 4,
+      "fields": [
+        { "name": "settings", "type": "VoiceSettings" }
+      ],
+      "exclusive": true,
+      "response": "VoiceSettingsState"
+    },
+    "voicePreview": {
+      "totalProperties": 4,
+      "fields": [
+        { "name": "settings", "type": "VoiceSettings" }
+      ],
+      "exclusive": true,
+      "response": "{audio, rate}"
+    },
+    "toolSettings": {
+      "totalProperties": 3,
+      "fields": [],
+      "exclusive": true,
+      "response": "ToolSettings"
+    },
+    "toolToggle": {
+      "totalProperties": 6,
+      "fields": [
+        { "name": "target", "type": "string", "enum": ["tool", "plugin"] },
+        { "name": "name", "type": "string", "minLength": 1, "maxLength": 512, "noControlCharacters": true },
+        { "name": "enabled", "type": "bool" }
+      ],
+      "exclusive": true,
+      "response": "ToolSettings"
+    },
+    "toolRun": {
+      "totalProperties": 5,
+      "fields": [
+        { "name": "name", "type": "string", "minLength": 1, "maxLength": 512, "noControlCharacters": true },
+        { "name": "arguments", "type": "jsonObjectString", "maxDepth": 16, "duplicatePropertiesAllowed": false }
+      ],
+      "exclusive": true,
+      "response": "{toolName, status, detail}"
+    },
+    "profile": {
+      "totalProperties": 5,
+      "fields": [
+        { "name": "name", "type": "string", "maxLength": 60, "trimmed": true },
+        { "name": "preferences", "type": "string", "maxLength": 500, "trimmed": true }
+      ],
+      "exclusive": true,
+      "response": "{text: \"Настройки сохранены.\"}"
+    },
+    "modelSave": {
+      "totalProperties": 9,
+      "fields": [
+        { "name": "mode", "type": "string", "minLength": 1, "maxLength": 256, "trimmed": true },
+        { "name": "localModel", "type": "string", "maxLength": 200, "trimmed": true },
+        { "name": "localEndpoint", "type": "string", "maxLength": 500, "trimmed": true },
+        { "name": "fallback", "type": "string", "maxLength": 16, "trimmed": true, "allowed": ["", "local", "cloud"] },
+        { "name": "title", "type": "string", "maxLength": 100, "trimmed": true },
+        { "name": "referer", "type": "string", "maxLength": 500, "trimmed": true }
+      ],
+      "exclusive": true,
+      "response": "{text: \"Настройки сохранены.\"}"
+    },
+    "storageSave": {
+      "totalProperties": 7,
+      "fields": [
+        { "name": "workspace", "type": "string", "maxLength": 1024, "trimmed": true },
+        { "name": "pluginsDirectory", "type": "string", "maxLength": 1024, "trimmed": true },
+        { "name": "pluginsEnabled", "type": "bool" },
+        { "name": "trusted", "type": "string", "maxLength": 1024, "trimmed": true }
+      ],
+      "exclusive": true,
+      "confirmation": true,
+      "response": "{text: \"Настройки сохранены.\"}; cancel includes \"Сохранение отменено.\""
+    },
+    "behavior": {
+      "totalProperties": 7,
+      "fields": [
+        { "name": "saveHistory", "type": "bool" },
+        { "name": "handsFree", "type": "bool" },
+        { "name": "autoSpeak", "type": "bool" },
+        { "name": "captions", "type": "bool" }
+      ],
+      "exclusive": true,
+      "response": "{text: \"Настройки сохранены.\"}"
+    },
+    "cloudClear": {
+      "totalProperties": 3,
+      "fields": [],
+      "exclusive": true,
+      "confirmation": true,
+      "response": "{text}"
+    },
+    "historySearch": {
+      "totalProperties": 5,
+      "fields": [
+        { "name": "query", "type": "string", "maxLength": 256 },
+        { "name": "offset", "type": "int", "minimum": 0 }
+      ],
+      "exclusive": true,
+      "response": "ChatPreview[] {chat, preview, at}"
+    },
+    "historyPage": {
+      "totalProperties": 4,
+      "fields": [
+        { "name": "offset", "type": "int", "minimum": 0 }
+      ],
+      "exclusive": true,
+      "response": "Turn[] {question, answer} (page 30)"
+    },
+    "chatPin": {
+      "totalProperties": 5,
+      "fields": [
+        { "name": "chat", "type": "string", "minLength": 1, "maxLength": 64 },
+        { "name": "pinned", "type": "bool" }
+      ],
+      "exclusive": true,
+      "response": "{text}"
+    },
+    "chatDelete": {
+      "totalProperties": 4,
+      "fields": [
+        { "name": "chat", "type": "string", "minLength": 1, "maxLength": 64 }
+      ],
+      "exclusive": true,
+      "confirmation": true,
+      "response": "{deleted: bool}"
+    },
+    "historyClear": {
+      "totalProperties": 3,
+      "fields": [],
+      "exclusive": true,
+      "confirmation": true,
+      "response": "{deleted: bool}"
+    },
+    "historyExport": {
+      "totalProperties": 3,
+      "fields": [],
+      "exclusive": true,
+      "confirmation": true,
+      "response": "{path: string}; empty path when denied"
+    },
     "speak": {
-      "properties": ["channel", "id", "type", "text"],
-      "text": { "type": "string", "minLength": 1, "maxLength": 400 },
-      "exclusive": false
+      "totalProperties": 4,
+      "fields": [
+        { "name": "text", "type": "string", "minLength": 1, "maxLength": 400, "nonWhitespace": true }
+      ],
+      "exclusive": false,
+      "response": "{audio, rate}"
     },
-    "stop": { "properties": ["channel", "id", "type"], "response": null },
-    "cancel": { "properties": ["channel", "id", "type"], "response": null },
+    "voice": {
+      "totalProperties": 3,
+      "fields": [],
+      "exclusive": true,
+      "events": ["level", "partial", "recognizing"],
+      "confirmation": false,
+      "response": "{text}"
+    },
+    "stop": {
+      "totalProperties": 3,
+      "fields": [],
+      "special": true,
+      "response": "none; stops active microphone if capture id matches"
+    },
+    "cancel": {
+      "totalProperties": 3,
+      "fields": [],
+      "special": true,
+      "response": "none; cancels request with the same id"
+    },
     "decision": {
-      "properties": ["channel", "id", "type", "key", "allow"],
-      "key": { "type": "string", "format": "guid" },
-      "allow": { "type": "boolean" },
-      "response": null
+      "totalProperties": 5,
+      "fields": [
+        { "name": "key", "type": "guid" },
+        { "name": "allow", "type": "bool" }
+      ],
+      "special": true,
+      "response": "none; resolves pending confirm or audits"
+    },
+    "ask": {
+      "totalProperties": "4 or 5",
+      "fields": [
+        { "name": "text", "type": "string", "minLength": 1, "maxLength": 4096, "nonWhitespace": true },
+        { "name": "autoOpen", "type": "bool", "optional": true }
+      ],
+      "exclusive": true,
+      "events": ["delta", "confirm"],
+      "response": "{text, actions, toolCalls?}"
     },
     "cloud": {
-      "properties": ["channel", "id", "type", "provider", "endpoint", "model", "key"],
-      "provider": { "type": "string", "minLength": 1, "maxLength": 32 },
-      "endpoint": { "type": "string", "minLength": 0, "maxLength": 500 },
-      "model": { "type": "string", "minLength": 0, "maxLength": 200 },
-      "key": { "type": "string", "minLength": 0, "maxLength": 512 }
+      "totalProperties": 7,
+      "fields": [
+        { "name": "provider", "type": "string", "minLength": 1, "maxLength": 32 },
+        { "name": "endpoint", "type": "string", "minLength": 0, "maxLength": 500 },
+        { "name": "model", "type": "string", "minLength": 0, "maxLength": 200 },
+        { "name": "key", "type": "string", "minLength": 0, "maxLength": 512 }
+      ],
+      "exclusive": true,
+      "response": "{text, cloud}"
     },
     "search": {
-      "properties": ["channel", "id", "type", "provider", "endpoint"],
-      "provider": { "type": "string", "minLength": 1, "maxLength": 32 },
-      "endpoint": { "type": "string", "minLength": 0, "maxLength": 500 }
+      "totalProperties": "5 or 6",
+      "fields": [
+        { "name": "provider", "type": "string", "minLength": 1, "maxLength": 256 },
+        { "name": "endpoint", "type": "string", "minLength": 0, "maxLength": 500 },
+        { "name": "allowInsecureHttp", "type": "bool", "optional": true }
+      ],
+      "exclusive": true,
+      "response": "{text, search}"
     },
     "mode": {
-      "properties": ["channel", "id", "type", "mode"],
-      "mode": { "type": "string", "minLength": 1, "maxLength": 32, "enum": ["CommandOnly", "Local", "Cloud"] }
+      "totalProperties": 4,
+      "fields": [
+        { "name": "mode", "type": "string", "minLength": 1, "maxLength": 256 }
+      ],
+      "exclusive": true,
+      "response": "{text, mode, model}"
+    },
+    "commandList": {
+      "totalProperties": 3,
+      "fields": [],
+      "exclusive": true,
+      "response": "{commands, tools}"
+    },
+    "commandAdd": {
+      "totalProperties": 5,
+      "fields": [
+        { "name": "phrase", "type": "string", "minLength": 1, "maxLength": 512 },
+        { "name": "actions", "type": "array", "minItems": 1, "maxItems": 4, "items": { "type": "string", "minLength": 1, "maxLength": 512 } }
+      ],
+      "exclusive": true,
+      "response": "{text}"
+    },
+    "commandSave": {
+      "totalProperties": "6 or 7",
+      "fields": [
+        { "name": "phrase", "type": "string", "minLength": 1, "maxLength": 512 },
+        { "name": "originalPhrase", "type": "string", "minLength": 0, "maxLength": 512 },
+        { "name": "actions", "type": "array", "minItems": 1, "maxItems": 4, "items": { "type": "object", "exactKeys": ["toolName", "arguments", "openFoundSite"], "toolName": "nonblank string", "arguments": "jsonObjectString maxDepth 16 without duplicate keys", "openFoundSite": "bool" } },
+        { "name": "aliases", "type": "array", "optional": true, "items": { "type": "string", "minLength": 1, "maxLength": 512 } }
+      ],
+      "exclusive": true,
+      "response": "{text}"
+    },
+    "commandRemove": {
+      "totalProperties": 4,
+      "fields": [
+        { "name": "phrase", "type": "string", "minLength": 1, "maxLength": 512 }
+      ],
+      "exclusive": true,
+      "response": "{text}"
     }
   },
-  "hostToClientEvents": {
-    "reply": { "terminal": true, "data": "depends on request type" },
-    "error": { "terminal": true, "data": "string with Russian error text" },
-    "confirm": { "terminal": false, "data": { "key": "guid string", "prompt": "string" } },
-    "delta": { "terminal": false, "data": "string chunk (local streaming)" },
-    "level": { "terminal": false, "data": "number audio level" },
-    "partial": { "terminal": false, "data": "string current transcript, replaces previous partial" },
-    "recognizing": { "terminal": false, "data": true }
-  },
-  "replyData": {
-    "state": {
-      "mode": "CommandOnly | Local | Cloud",
-      "user": { "name": "string", "preferences": "string", "chat": "string" },
-      "chats": ["string"],
-      "workspace": "string path",
-      "tools": ["string tool name"],
-      "history": [{ "question": "string", "answer": "string" }],
-      "undoPath": "string path or null",
-      "voice": "boolean",
-      "model": "string",
-      "cloud": "{provider, endpoint, model, hasKey} or null",
-      "search": "{provider, endpoint, allowInsecureHttp} or null"
+  "hostToClient": {
+    "events": {
+      "confirm": { "data": "{key: guid, prompt: string}", "requestId": "same as pending request" },
+      "delta": { "data": "string chunk of ask reply" },
+      "level": { "data": "number microphone level during voice" },
+      "partial": { "data": "string partial recognition text" },
+      "recognizing": { "data": "true when recording ended and final recognition starts" },
+      "desktopAction": { "id": 0, "data": "{action: string}", "source": "tray/global hotkeys" }
     },
-    "ask": {
-      "text": "string",
-      "actions": ["string"],
-      "toolCalls": [
-        {
-          "toolName": "string",
-          "status": "Executed | Denied | Failed | NotFound | PendingConfirmation",
-          "detail": "string"
-        }
-      ]
-    },
-    "cloud": { "text": "string", "cloud": "{provider, endpoint, model, hasKey} or null" },
-    "search": { "text": "string", "search": "{provider, endpoint, allowInsecureHttp} or null" },
-    "mode": { "text": "string", "mode": "CommandOnly | Local | Cloud", "model": "string" },
-    "voice": { "text": "string" },
-    "speak": { "audio": "base64 PCM16 LE mono", "rate": "number" }
+    "replies": {
+      "State": "{mode, modes, preferences, startupWarning, pins, user, chats, workspace, tools, searchProviders, history, undoPath, voice, microphone, model, cloud, search}",
+      "preferences": "{models:{localModel, localEndpoint, fallback, title, referer}, storage:{workspace, pluginsDirectory, pluginsEnabled, trusted}, restartRequired, behavior:{saveHistory, handsFree, autoSpeak, captions}, dataDirectory}",
+      "CloudSettings": "{provider, endpoint, model, hasKey} or null",
+      "SearchSettings": "{provider, endpoint, allowInsecureHttp} or null",
+      "DesktopState": "{settings:{closeToTray, startHidden, shortcuts}, defaults:{11 shortcuts}, warning?}",
+      "DesktopAction": "desktopAction {id:0, action}",
+      "VoiceSettingsState": "{settings, defaults, microphones, recognizers, speakers, modelsDirectory, warning}",
+      "ToolSettings": "{plugins:[{id, name, version, enabled, trusted, tools:[{name, description, parametersJsonSchema, risk, enabled}]}], failures:[{directory, message}], providerLocked, endpointLocked, forcedAllowInsecureHttp}",
+      "CommandList": "{commands:[{phrase, aliases, actions:[{toolName, arguments:<raw json string>, openFoundSite}]}], tools:[...]}",
+      "AskReply": "{text, actions, toolCalls?: [{toolName, status, detail}]}",
+      "ChatToolResult": "{toolName, status, detail}",
+      "Turn": "{question, answer}",
+      "ChatPreview": "{chat, preview, at}",
+      "Speech": "{audio, rate}"
+    }
   },
-  "slashCommands": [
-    "/name", "/memory", "/chat", "/forget", "/tools", "/status", "/history",
-    "/undo", "/help", "/cloud", "/search", "/mode", "/agent", "/write"
-  ],
-  "toolNames": [
-    "system.get_datetime",
-    "code.list_files",
-    "code.read_file",
-    "code.write_file",
-    "code.edit_file",
-    "code.delete_file",
-    "code.search_files",
-    "code.git_status",
-    "code.git_log",
-    "code.git_diff",
-    "code.git_branch",
-    "code.git_commit",
-    "system.get_system_info",
-    "system.get_environment",
-    "system.list_processes",
-    "system.run_command",
-    "web.search",
-    "web.fetch",
-    "web.find_site",
-    "web.open",
-    "system.open_app"
-  ],
+  "desktopDefaults": {
+    "toggleWindow": "Ctrl+Alt+A",
+    "activateVoice": "Ctrl+Alt+Space",
+    "chat": "Ctrl+1",
+    "voice": "Ctrl+2",
+    "history": "Ctrl+3",
+    "settings": "Ctrl+4",
+    "newChat": "Ctrl+N",
+    "search": "Ctrl+K",
+    "cancel": "Escape",
+    "send": "Enter",
+    "lineBreak": "Shift+Enter"
+  },
+  "desktopValidation": {
+    "globalActions": ["toggleWindow", "activateVoice"],
+    "globalRequires": "Ctrl or Alt; F12 forbidden",
+    "localRequires": "Ctrl/Alt or function key, except Escape and Enter/Shift+Enter for send/lineBreak",
+    "duplicateBindings": "rejected",
+    "storageFile": "desktop.json",
+    "corruptFile": "fallback to defaults with warning"
+  },
   "searchProviders": {
-    "google": "Google (default)",
-    "bing": "Bing RSS",
-    "searxng": "SearXNG JSON API, endpoint required"
+    "default": "duckduckgo",
+    "builtIn": ["duckduckgo", "google", "bing", "searxng", "custom"],
+    "plugins": "plugin.<id>",
+    "needsEndpoint": ["searxng", "custom"],
+    "httpPolicy": "HTTP only for localhost or allowInsecureHttp/WebSearch:AllowInsecureHttp",
+    "storageFile": "search.json"
   },
-  "cloudProviders": {
-    "openai": "https://api.openai.com/v1/chat/completions",
-    "openrouter": "https://openrouter.ai/api/v1/chat/completions",
-    "custom": "explicit HTTPS endpoint required"
+  "voiceSettings": {
+    "exactFields": 8,
+    "schema": {
+      "microphone": { "type": "string", "maxLength": 128 },
+      "recognizer": { "type": "string", "maxLength": 300 },
+      "speaker": { "type": "string", "maxLength": 300 },
+      "silenceMs": { "type": "int", "minimum": 400, "maximum": 3000 },
+      "maxSeconds": { "type": "int", "minimum": 5, "maximum": 60 },
+      "speed": { "type": "int", "minimum": 70, "maximum": 150 },
+      "pitch": { "type": "int", "minimum": -6, "maximum": 6 },
+      "volume": { "type": "int", "minimum": 0, "maximum": 100 }
+    },
+    "defaults": { "microphone": "", "recognizer": "", "speaker": "", "silenceMs": 1200, "maxSeconds": 30, "speed": 100, "pitch": 4, "volume": 100 },
+    "storageFile": "voice.json"
   },
   "security": {
-    "csp": "default-src 'none'; script-src app:; style-src app:; img-src app:; base-uri 'none'; form-action 'none'; object-src 'none'",
-    "allowedAssets": ["app://anya/index.html", "app://anya/styles.css", "app://anya/orb.js", "app://anya/app.js"],
-    "forbiddenInWebUI": ["eval", "new Function", "innerHTML with user data", "fetch", "XMLHttpRequest", "WebSocket", "external CDN", "inline script", "inline event handlers", "inline style"],
-    "secretRule": "API key is write-only: never echo key, cloud.json, DOM or history"
+    "sourceCsp": "default-src 'none'; script-src 'self' app:; style-src 'self' app:; img-src 'self' app:; font-src 'self' app:; base-uri 'none'; form-action 'none'; object-src 'none'",
+    "runtimeCsp": "self/app rewritten to app:, font-src allows data:",
+    "noInlineScripts": true,
+    "noInlineStyles": true,
+    "noExternalNetwork": true,
+    "customScheme": "app://anya/*",
+    "servedExtensions": [".html", ".css", ".js", ".svg"],
+    "pathTraversalRejected": true,
+    "channelToken": "64 hex characters injected into index.html",
+    "fontEmbedding": "base.css Manrope ../assets/fonts/*.woff2 replaced with data:font/woff2;base64 URLs",
+    "photino": {
+      "devTools": false,
+      "contextMenu": false,
+      "browserPermissions": false,
+      "smokeTest": "closes after ready; no tray"
+    }
+  },
+  "allowedAssets": {
+    "entry": "WebUI/index.html",
+    "styles": ["base.css", "chat.css", "voice.css", "settings.css", "commands.css", "responsive.css"],
+    "scripts": [
+      "core/dom.js", "core/bridge.js", "core/session.js",
+      "components/markdown.js", "components/arguments.js", "components/search-settings.js", "components/tool-runner.js", "components/orb.js", "components/messages.js",
+      "features/voice.js", "features/chat.js", "features/history.js", "features/commands.js", "features/shortcuts.js", "features/voice-settings.js", "features/tools.js", "features/settings.js",
+      "app.js"
+    ],
+    "fonts": ["assets/fonts/manrope-latin-wght-normal.woff2", "assets/fonts/manrope-cyrillic-wght-normal.woff2"],
+    "icons": [
+      "arrow.svg", "attach.svg", "captions.svg", "chat-active.svg", "chat.svg", "close.svg",
+      "copy-muted.svg", "copy.svg", "history-active.svg", "history.svg", "keyboard.svg",
+      "logo-voice.svg", "logo.svg", "mic.svg", "pin-active.svg", "pin.svg", "plus-light.svg",
+      "plus.svg", "redo.svg", "search.svg", "send.svg", "settings-active.svg", "settings.svg",
+      "speak.svg", "trash.svg", "voice-active.svg", "voice.svg", "wave.svg"
+    ]
   }
 }

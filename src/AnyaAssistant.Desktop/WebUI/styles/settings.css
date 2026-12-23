@@ -1,0 +1,313 @@
+.settings-layout {
+    display: grid;
+    grid-template-columns: 180px minmax(0, 1fr);
+    flex: 1;
+}
+
+#tabs {
+    padding: 20px 10px;
+    border-right: 1px solid var(--edge);
+    overflow: auto;
+}
+
+#tabs button {
+    color: var(--muted);
+    font-size: 13px;
+    letter-spacing: .1px;
+}
+
+#tabs button.active {
+    color: var(--pink);
+    background: var(--hover);
+}
+
+#panels {
+    padding: 24px clamp(16px, 2.4vw, 36px) 48px;
+    overflow: auto;
+    container-type: inline-size;
+}
+
+.panel {
+    max-width: 760px;
+    margin: 0 auto;
+    overflow-wrap: anywhere;
+}
+
+.panel h2 {
+    font-size: 19px;
+    letter-spacing: -.3px;
+    margin: 0 0 16px;
+}
+
+.panel h3 {
+    color: var(--text);
+    font-size: 15px;
+    font-weight: 750;
+}
+
+.panel h3:not(:first-child) {
+    margin-top: 10px;
+    padding-top: 16px;
+    border-top: 1px solid var(--line);
+}
+
+.panel small,
+.hint {
+    display: block;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 450;
+    line-height: 1.55;
+}
+
+.panel p[role=status],
+#startupWarning,
+#offlineInfo {
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+    color: var(--pink);
+    margin: 14px 0;
+}
+
+.panel p[role=status]:empty {
+    display: none;
+}
+
+.setting-group {
+    background: var(--panel);
+    border: 1px solid var(--edge);
+    border-radius: 18px;
+    padding: 20px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    margin-bottom: 16px;
+}
+
+.setting-group > h3 + small {
+    margin-top: -6px;
+}
+
+.setting-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    min-height: 32px;
+    font-weight: 550;
+}
+
+.setting-row > span {
+    min-width: 0;
+}
+
+.setting-row small {
+    margin-top: 3px;
+    font-size: 12px;
+}
+
+.field,
+.command-fields label {
+    display: grid;
+    min-width: 0;
+    gap: 6px;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 550;
+}
+
+.panel :is(input:not([type=checkbox], [type=range]), textarea, select) {
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--base);
+    padding: 10px 12px;
+    color: var(--text);
+    font-weight: 500;
+    max-width: 100%;
+}
+
+.panel :is(.field, .command-fields) :is(input, textarea, select) {
+    width: 100%;
+    font-size: 14px;
+}
+
+.panel textarea {
+    resize: vertical;
+    min-height: 60px;
+}
+
+.panel input[type=range] {
+    width: 45%;
+    cursor: pointer;
+}
+
+.panel :is(select:not([size]), input[type=range]) {
+    max-width: 56%;
+}
+
+.panel select:disabled {
+    opacity: .55;
+}
+
+.panel [aria-invalid=true] {
+    border-color: #ff858a;
+}
+
+.panel label:has(input[type=checkbox]) {
+    cursor: pointer;
+}
+
+.panel input[type=checkbox] {
+    appearance: none;
+    display: inline-block;
+    background: var(--line);
+    width: 38px;
+    height: 22px;
+    border-radius: 13px;
+    cursor: pointer;
+    flex: none;
+    margin: 0;
+    vertical-align: middle;
+}
+
+.panel input[type=checkbox]::before {
+    content: '';
+    display: block;
+    width: 16px;
+    height: 16px;
+    margin: 3px;
+    border-radius: 50%;
+    background: var(--text);
+}
+
+.panel input[type=checkbox]:checked {
+    background: var(--pink);
+}
+
+.panel input[type=checkbox]:checked::before {
+    margin-left: 19px;
+    background: var(--base);
+}
+
+.panel input:disabled {
+    cursor: not-allowed;
+    opacity: .5;
+}
+
+.panel button {
+    font-size: 13px;
+    font-weight: 650;
+    padding: 8px 14px;
+    min-height: 38px;
+}
+
+.setting-group .outline {
+    background: transparent;
+}
+
+.setting-group .outline:hover:not(:disabled) {
+    background: var(--hover);
+}
+
+.panel .setting-row .actions {
+    flex: none;
+}
+
+.panel details .field,
+.panel details .setting-row {
+    margin-top: 12px;
+}
+
+.panel details code {
+    display: block;
+    margin: 10px 0;
+    color: var(--muted);
+    white-space: pre-wrap;
+}
+
+.panel details p {
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.panel details pre {
+    white-space: pre-wrap;
+    overflow: auto;
+    max-height: 260px;
+}
+
+.panel summary {
+    font-weight: 650;
+}
+
+#shortcutSettings [aria-pressed=true] {
+    border-color: var(--pink);
+    color: var(--pink);
+}
+
+#shortcutSettings .setting-row .actions button {
+    padding: 5px 10px;
+}
+
+#shortcutSettings .setting-row .actions button:last-child {
+    color: var(--muted);
+    background: none;
+    border-color: transparent;
+}
+
+#toolSettings > .field {
+    margin-bottom: 16px;
+}
+
+#toolSettings details > div {
+    border-top: 1px solid var(--line);
+    margin-top: 12px;
+}
+
+#toolSettings form {
+    margin: 12px 0;
+    padding: 14px;
+    background: var(--base);
+    border-radius: 14px;
+}
+
+#toolSettings .command-fields {
+    gap: 14px;
+    margin-bottom: 16px;
+}
+
+#toolSettings .setting-row > div:first-child {
+    min-width: 0;
+}
+
+@container (max-width: 500px) {
+    .panel h2 {
+        font-size: 17px;
+    }
+
+    .setting-group {
+        padding: 15px;
+        gap: 12px;
+    }
+
+    .setting-row:has(select),
+    .setting-row:has(.actions) {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+    }
+
+    .setting-row select:not([size]) {
+        max-width: 100%;
+        width: 100%;
+    }
+
+    .setting-row .actions {
+        justify-content: start;
+    }
+
+    .command-editor-layout {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 14px;
+    }
+}

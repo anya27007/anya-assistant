@@ -35,6 +35,7 @@ AnyaAssistant использует сторонние NuGet-пакеты. Лиц
 | Microsoft.Extensions.DependencyInjection | 10.0.16 | MIT | Microsoft — https://dot.net/ |
 | Microsoft.Extensions.Logging | 10.0.16 | MIT | Microsoft — https://dot.net/ |
 | Microsoft.Extensions.Logging.Debug | 10.0.16 | MIT | Microsoft — https://dot.net/ |
+| System.Speech | 10.0.16 | MIT | Microsoft — https://dot.net/ |
 | System.Text.Json | 10.0.16 | MIT | Microsoft — https://dot.net/ |
 
 ## Тестирование (не входит в распространяемую сборку)

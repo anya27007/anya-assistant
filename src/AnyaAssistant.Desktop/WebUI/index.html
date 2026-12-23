@@ -5,60 +5,82 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' app:; style-src 'self' app:; img-src 'self' app:; font-src 'self' app:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="channel" content="CHANNEL_TOKEN">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Anya assistant</title>
-<link rel="stylesheet" href="./styles.css">
-<script src="./orb.js" defer></script>
+<title>Аня · Локальный ассистент</title>
+<link rel="stylesheet" href="./styles/base.css">
+<link rel="stylesheet" href="./styles/chat.css">
+<link rel="stylesheet" href="./styles/voice.css">
+<link rel="stylesheet" href="./styles/settings.css">
+<link rel="stylesheet" href="./styles/commands.css">
+<link rel="stylesheet" href="./styles/responsive.css">
+<script src="./core/dom.js" defer></script>
+<script src="./core/bridge.js" defer></script>
+<script src="./core/session.js" defer></script>
+<script src="./components/markdown.js" defer></script>
+<script src="./components/arguments.js" defer></script>
+<script src="./components/search-settings.js" defer></script>
+<script src="./components/tool-runner.js" defer></script>
+<script src="./components/orb.js" defer></script>
+<script src="./components/messages.js" defer></script>
+<script src="./features/voice.js" defer></script>
+<script src="./features/chat.js" defer></script>
+<script src="./features/history.js" defer></script>
+<script src="./features/commands.js" defer></script>
+<script src="./features/shortcuts.js" defer></script>
+<script src="./features/voice-settings.js" defer></script>
+<script src="./features/tools.js" defer></script>
+<script src="./features/settings.js" defer></script>
 <script src="./app.js" defer></script>
-<script src="./commands.js" defer></script>
 </head>
 <body data-mode="idle" data-view="chat">
 <aside>
-  <div class="brand"><span class="logo"></span><strong>Anya assistant</strong></div>
-  <button id="new" class="pink"><img src="./imgPlus.svg" alt="">Новый чат</button>
+  <div class="brand"><span class="logo"></span><strong>Anya Assistant</strong></div>
+  <button id="new" class="pink"><img src="./assets/icons/plus.svg" alt="">Новый чат</button>
   <nav aria-label="Разделы">
-    <button data-page="chat" aria-current="page"><img src="./imgChat.svg" alt="">Чат<small>Ctrl + 1</small></button>
-    <button data-page="voice"><img src="./imgMic.svg" alt="">Голос<small>Ctrl + 2</small></button>
-    <button data-page="history"><img src="./imgClock.svg" alt="">История<small>Ctrl + 3</small></button>
-    <button data-page="settings"><img src="./imgGear.svg" alt="">Настройки<small>Ctrl + 4</small></button>
+    <button data-page="chat" aria-current="page"><img src="./assets/icons/chat-active.svg" alt="">Чат<small>Ctrl + 1</small></button>
+    <button data-page="voice"><img src="./assets/icons/voice.svg" alt="">Голос<small>Ctrl + 2</small></button>
+    <button data-page="history"><img src="./assets/icons/history.svg" alt="">История<small>Ctrl + 3</small></button>
+    <button data-page="settings"><img src="./assets/icons/settings.svg" alt="">Настройки<small>Ctrl + 4</small></button>
   </nav>
   <h3>Недавние</h3><div id="recent"></div>
 </aside>
 <main>
-<button id="menu" aria-label="Меню">☰</button>
+<button id="menu" aria-label="Меню" aria-expanded="false">☰</button>
 <section id="chat">
   <header>
     <div><h1 id="title">Основной</h1><small id="status">Подключение</small></div>
-    <button id="share" class="surface" aria-label="Поделиться"><img src="./imgCopy.svg" alt=""><span>Поделиться</span></button>
-    <button id="pin" title="Закрепить чат" aria-label="Закрепить чат"><img src="./imgPin.svg" alt=""></button>
+    <button id="share" class="surface" aria-label="Копировать чат"><img src="./assets/icons/copy.svg" alt=""><span>Копировать чат</span></button>
+    <button id="pin" title="Закрепить чат" aria-label="Закрепить чат"><img src="./assets/icons/pin.svg" alt=""></button>
   </header>
   <div id="log"><div class="thread">
+    <button type="button" class="outline" id="earlier" hidden>Показать предыдущие сообщения</button>
+    <div id="welcome" hidden><span class="logo"></span><h2>Чем помочь?</h2><p></p></div>
     <div id="messages" role="log"></div>
     <div id="suggestions"></div>
   </div></div>
   <form id="compose">
     <textarea placeholder="Напишите сообщение" aria-label="Сообщение" rows="2" maxlength="4096" required></textarea>
     <div class="row">
-      <button type="button" id="attach" title="Вставить текст из файла" aria-label="Вставить текст из файла"><img src="./imgClip.svg" alt=""></button>
+      <button type="button" id="attach" title="Вставить текст из файла" aria-label="Вставить текст из файла"><img src="./assets/icons/attach.svg" alt=""></button>
       <input id="file" type="file" accept=".txt,.md,.csv,.json,.cs,.js,.css,.html" hidden>
-      <button type="button" id="dictate" title="Голосовой ввод" aria-label="Голосовой ввод"><img src="./imgMic.svg" alt=""></button>
+      <button type="button" id="dictate" title="Голосовой ввод" aria-label="Голосовой ввод"><img src="./assets/icons/voice.svg" alt=""></button>
       <button type="button" id="autoOpen" aria-pressed="false" title="Открывать приложения и сайты из сохранённых команд без подтверждения в этом чате до закрытия окна">Автооткрытие<span class="switch"></span></button>
       <small><kbd>Enter</kbd> отправить • <kbd>Shift</kbd> + <kbd>Enter</kbd> новая строка</small>
-      <button id="send" class="pink" aria-label="Отправить" title="Отправить"><img src="./imgSend.svg" alt=""></button>
+      <button id="send" class="pink" aria-label="Отправить" title="Отправить"><img src="./assets/icons/send.svg" alt=""></button>
     </div>
   </form>
 </section>
 <section id="voice" hidden>
   <header><div><h1>Голосовой режим</h1></div>
-    <button id="keyboard" class="outline"><img src="./imgKbd.svg" alt="">К тексту</button>
+    <button id="voiceOptions" title="Настройки голоса" aria-label="Настройки голоса"><img src="./assets/icons/settings.svg" alt=""></button><button id="keyboard" class="outline"><img src="./assets/icons/keyboard.svg" alt="">К тексту</button>
   </header>
   <div class="voice-layout">
     <div class="stage">
-      <div class="meta">Микрофон: системный</div>
+      <div class="meta"><span id="micName"></span><button id="loop" aria-pressed="false">Диалог без рук</button></div>
       <button id="sphere"><canvas width="640" height="640"></canvas><strong id="phase"></strong></button>
       <div class="controls">
-        <button id="mic" aria-label="Начать запись"><img src="./imgMute.svg" alt=""></button>
-        <button id="end" title="Завершить" aria-label="Завершить"><img src="./imgX.svg" alt=""></button>
-        <button id="captions" title="Расшифровка" aria-label="Расшифровка" aria-pressed="true"><img src="./imgSubtitles.svg" alt=""></button>
+        <button id="mic" aria-label="Начать запись"><img src="./assets/icons/mic.svg" alt=""></button>
+        <button id="end" title="Завершить" aria-label="Завершить"><img src="./assets/icons/close.svg" alt=""></button>
+        <button id="captions" title="Расшифровка" aria-label="Расшифровка" aria-pressed="true"><img src="./assets/icons/captions.svg" alt=""></button>
       </div>
       <div id="notice" role="status"></div>
     </div>
@@ -66,69 +88,130 @@
   </div>
 </section>
 <section id="history" hidden>
-  <header><h1>История чатов</h1><button class="outline" id="create"><img src="./imgPlus1.svg" alt="">Новый чат</button></header>
+  <header><h1>История чатов</h1><button class="outline" id="create"><img src="./assets/icons/plus-light.svg" alt="">Новый чат</button></header>
   <div class="history-body">
-    <input id="search" type="search" placeholder="Поиск по чатам и сообщениям" aria-label="Поиск по истории">
-    <div id="results"></div>
+    <input id="search" maxlength="256" type="search" placeholder="Поиск по чатам и сообщениям" aria-label="Поиск по истории">
+    <div id="results" aria-live="polite"></div><button id="moreChats" class="outline" hidden>Ещё чаты</button>
   </div>
 </section>
 <section id="settings" hidden>
-  <header><h1>Настройки</h1></header>
-  <div class="settings-layout">
-    <div id="tabs"></div>
+<header><h1>Настройки</h1><small id="saveState" role="status"></small></header>
+<div class="settings-layout">
+    <div id="tabs" role="tablist" aria-label="Категории настроек"></div>
     <div id="panels">
-      <div class="panel"><h2>Anya assistant<</h2>
-        <label>Режим<small>Режим работы ассистента</small><select id="mode"><option>CommandOnly</option><option>Local</option><option>Cloud</option></select></label>
-        <button id="prefs">Память<small>Профиль, предпочтения и облако</small><span class="go"></span></button>
-        <button id="commandSettings">Команды без ИИ<small>Фразы и действия</small><span class="go"></span></button>
-        <button id="searchSettings">Веб-поиск<small>Провайдер и адрес поиска</small><span class="go"></span></button>
-      </div>
-      <div class="panel"><h2>Голос</h2>
-        <button id="audioSettings">Микрофон<span class="go">Системный</span></button>
-      </div>
-      <dialog id="audioPanel">
-        <h2>Голос</h2>
-        <button id="loop"><span>Диалог без рук</span><span class="go"></span></button>
-        <button id="closeAudio" class="pink">Закрыть</button>
-      </dialog>
-      <div class="panel"><h2><button id="tools" title="Инструменты и файлы">Плагины</button></h2><div id="plugins"></div>
-        <button id="undo" hidden>Отменить правку<span class="go"></span></button>
-      </div>
-      <div class="panel"><h2>Горячие клавиши</h2>
-        <div>Новый чат<span><kbd>Ctrl</kbd> <kbd>N</kbd></span></div>
-        <div>Голосовой режим<span><kbd>Ctrl</kbd> <kbd>2</kbd></span></div>
-        <div>Поиск по истории<span><kbd>Ctrl</kbd> <kbd>K</kbd></span></div>
-      </div>
-      <div class="panel" data-name="Данные">
-        <button id="export">Экспорт данных<span class="go"></span></button>
-        <button id="clear" disabled title="Удаление недоступно через UiBridge">Удалить всю историю</button>
-      </div>
+    <p id="offlineInfo" hidden>Для изменения настроек запустите Anya Assistant Desktop.</p>
+    <p id="startupWarning" role="alert" hidden></p>
+    <div class="panel" data-name="Ассистент" id="generalPanel">
+        <h2>Ассистент</h2>
+        <form id="models" class="setting-group">
+            <h3>Режим работы</h3>
+            <label class="setting-row"><span>Обработка запросов</span><select id="mode" name="mode">
+                <option value="CommandOnly">Только команды</option><option value="Local">Ollama</option><option value="Cloud">Облако</option>
+            </select></label>
+            <label class="setting-row"><span>Если команда не найдена<small>Только для режима команд</small></span><select name="fallback">
+                <option value="">Не отправлять модели</option><option value="local">Ollama</option><option value="cloud">Облако</option>
+            </select></label>
+            <p class="hint" id="modeHint"></p>
+            <h3>Локальная модель Ollama</h3>
+            <label class="field">Модель<input name="localModel" maxlength="200" placeholder="Например, gpt-oss:20b" spellcheck="false"></label>
+            <label class="field">Адрес сервера<input name="localEndpoint" maxlength="500" type="url" required spellcheck="false" placeholder="http://localhost:11434/"></label>
+            <details><summary>Заголовки OpenRouter</summary>
+                <label class="field">Название приложения<input name="title" maxlength="100" placeholder="Anya Assistant"></label>
+                <label class="field">Ссылка на приложение<input name="referer" maxlength="500" type="url" placeholder="https://example.org"></label>
+            </details>
+            <div class="actions"><button type="submit" class="pink">Сохранить и применить</button></div>
+        </form>
+        <form id="profile" class="setting-group">
+            <h3>Профиль и память</h3>
+            <small>Имя и предпочтения общие для всех чатов. Модель получает их вместе с запросом.</small>
+            <label class="field">Как к вам обращаться<input name="name" maxlength="60" autocomplete="off"></label>
+            <label class="field">Что Ане стоит помнить<textarea name="preferences" maxlength="500" rows="4" placeholder="Например, отвечай кратко и на русском языке"></textarea></label>
+            <div class="actions"><button type="button" class="danger" id="forget">Забыть данные</button><button type="submit" class="pink">Сохранить профиль</button></div>
+        </form>
     </div>
-  </div>
+    <div class="panel" data-name="Облако" id="cloudPanel" hidden>
+        <h2>Облачная модель</h2>
+        <form id="cloud" class="setting-group">
+            <p class="hint">Облачный сервис получает сообщения, профиль, описания и результаты инструментов, включая прочитанные файлы.</p>
+            <label class="setting-row">Провайдер<select name="provider"><option value="openai">OpenAI</option><option value="openrouter">OpenRouter</option><option value="custom">Свой сервер</option></select></label>
+            <label class="field">Название модели<input name="model" maxlength="200" required spellcheck="false"></label>
+            <label class="field">Адрес API<input name="endpoint" type="url" maxlength="500" placeholder="https://example.org/v1/chat/completions" spellcheck="false"></label>
+            <label class="field">Ключ API<input name="key" type="password" maxlength="512" autocomplete="new-password" spellcheck="false" placeholder="Оставьте пустым, чтобы сохранить текущий ключ"></label>
+            <small id="keyState"></small>
+            <div class="actions"><button type="button" id="clearKey" class="danger">Удалить ключ</button><button type="submit" class="pink">Сохранить и включить</button></div>
+            <p id="cloudResult" role="status"></p>
+        </form>
+    </div>
+    <div class="panel" id="voicePanel" data-name="Голос" hidden>
+        <h2>Голос</h2>
+        <form class="setting-group" id="voiceBehavior">
+            <h3>Разговор</h3>
+            <label class="setting-row"><span>Озвучивать голосовые ответы</span><input name="autoSpeak" type="checkbox"></label>
+            <label class="setting-row"><span>Диалог без рук<small>После ответа снова включать микрофон, пока открыт голосовой режим</small></span><input name="handsFree" type="checkbox"></label>
+            <label class="setting-row"><span>Показывать расшифровку</span><input name="captions" type="checkbox"></label>
+        </form>
+        <div id="voiceSettings"></div>
+    </div>
+    <div class="panel" id="searchPanel" data-name="Веб-поиск" hidden><h2>Веб-поиск</h2><div id="searchSettings"></div></div>
+    <div class="panel" id="commandEditor" data-name="Команды" aria-labelledby="commandEditorTitle" hidden>
+        <h2 id="commandEditorTitle">Команды без ИИ</h2>
+        <div class="command-editor-layout">
+            <div class="command-editor-list">
+                <label for="commandList">Сохранённые команды</label>
+                <select id="commandList" size="7"></select>
+                <button id="reloadCommands" class="outline" type="button">Обновить список</button>
+                <button id="newCommand" class="outline" type="button">Новая команда</button>
+            </div>
+            <form id="commandForm">
+                <label for="commandPhrase">Фразы запуска, по одной на строку</label>
+                <textarea id="commandPhrase" rows="3" placeholder="Открой дискорд&#10;Запусти дискорд" required></textarea>
+                <div id="commandSteps"></div>
+                <button id="addCommandStep" type="button">Добавить действие</button>
+                <p id="commandStatus" role="status" aria-live="polite"></p>
+                <div class="actions">
+                    <button id="removeCommand" type="button" hidden>Удалить команду</button>
+                    <button id="saveCommand" class="pink" type="submit">Сохранить</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    <div class="panel" id="toolsPanel" data-name="Инструменты" hidden>
+        <h2>Плагины и инструменты</h2>
+        <div id="toolSettings"></div>
+        <div class="setting-group">
+            <h3>Работа с файлами</h3><small id="workspacePath"></small>
+            <button type="button" class="outline" id="undo" hidden>Отменить последнюю правку</button>
+            <button type="button" class="outline" id="openStorage">Выбрать папки и плагины</button>
+        </div>
+    </div>
+    <div class="panel" id="keysPanel" data-name="Окно и клавиши" hidden>
+        <h2>Окно и горячие клавиши</h2><div id="shortcutSettings"></div>
+    </div>
+    <div class="panel" id="dataPanel" data-name="Данные и папки" hidden>
+        <h2>Данные и папки</h2>
+        <div class="setting-group">
+            <h3>История чатов</h3>
+            <label class="setting-row"><span>Сохранять чат «Основной»<small>Именованные чаты всегда сохраняются на диске.</small></span><input id="saveHistory" type="checkbox"></label>
+            <small>Изменение переключает историю между памятью и базой. Временные сообщения будут сброшены. Уже сохранённые записи останутся на диске.</small>
+            <div class="actions"><button id="clear" class="danger">Удалить всю историю</button><button class="outline" id="export">Экспорт базы в JSON</button></div>
+            <small id="dataPath"></small>
+        </div>
+        <form id="storage" class="setting-group">
+            <h3>Рабочая область и плагины</h3>
+            <small>Укажите полные пути к существующим папкам. Настройки этого блока применяются после перезапуска.</small>
+            <label class="field">Папка для работы с файлами<input name="workspace" required maxlength="1024" spellcheck="false"></label>
+            <label class="setting-row"><span>Загружать плагины<small>Включая встроенные инструменты</small></span><input name="pluginsEnabled" type="checkbox"></label>
+            <label class="field">Папка внешних плагинов<input name="pluginsDirectory" required maxlength="1024" spellcheck="false"></label>
+            <label class="field">Доверенные идентификаторы через запятую<input name="trusted" maxlength="1024" spellcheck="false"></label>
+            <div class="actions"><button type="submit" class="pink">Сохранить папки и плагины</button></div>
+            <p id="restart" role="status" hidden>Изменения вступят в силу после полного выхода и повторного запуска Ани.</p>
+        </form>
+    </div>
+    </div>
+</div>
 </section>
-<output hidden></output>
+<output role="status" hidden></output>
 </main>
 <dialog id="dialog"><form method="dialog"><h2></h2><div id="body"></div><div class="actions"><button value="cancel" formnovalidate>Закрыть</button><button id="accept" class="pink" value="yes">Сохранить</button></div></form></dialog>
-<dialog id="commandEditor" aria-labelledby="commandEditorTitle">
-  <h2 id="commandEditorTitle">Команды без ИИ</h2>
-  <div class="command-editor-layout">
-    <div class="command-editor-list">
-      <label for="commandList">Сохранённые команды</label>
-      <select id="commandList" size="7"></select>
-      <button id="newCommand" type="button">Новая команда</button>
-    </div>
-    <form id="commandForm">
-      <label for="commandPhrase">Фразы запуска, по одной на строку</label>
-      <textarea id="commandPhrase" rows="3" placeholder="Открой дискорд&#10;Запусти дискорд" required></textarea>
-      <div id="commandSteps"></div>
-      <button id="addCommandStep" type="button">Добавить действие</button>
-      <p id="commandStatus" role="status" aria-live="polite"></p>
-      <div class="actions">
-        <button id="removeCommand" type="button" hidden>Удалить команду</button>
-        <button id="closeCommandEditor" type="button">Закрыть</button>
-        <button id="saveCommand" class="pink" type="submit">Сохранить</button>
-      </div>
-    </form>
-  </div>
-</dialog>
+
 </body></html>

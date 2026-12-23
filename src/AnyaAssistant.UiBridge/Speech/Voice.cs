@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 using System.Buffers.Binary;
 using SherpaOnnx;
 
@@ -5,9 +7,9 @@ namespace AnyaAssistant.UiBridge;
 
 public sealed class Voice : IDisposable
 {
-    private const string ModelFolder = "sherpa-onnx-streaming-zipformer-small-ru-vosk-int8-2025-08-16";
-    private readonly string _directory;
-    private readonly Lazy<OnlineRecognizer> _recognizer;
+    internal const string ModelFolder = "sherpa-onnx-streaming-zipformer-small-ru-vosk-int8-2025-08-16";
+    private string? _directory;
+    private Lazy<OnlineRecognizer> _recognizer;
     private readonly Lock _gate = new();
     private bool _disposed;
 
@@ -19,27 +21,45 @@ public sealed class Voice : IDisposable
         _recognizer = new(CreateRecognizer);
     }
 
-    private string Encoder => Path.Combine(_directory, "encoder.int8.onnx");
-    private string Decoder => Path.Combine(_directory, "decoder.onnx");
-    private string Joiner => Path.Combine(_directory, "joiner.int8.onnx");
-    private string Tokens => Path.Combine(_directory, "tokens.txt");
+    internal VoiceSettings Settings { get; private set; } = new();
+    internal string MicrophoneName => Settings.Microphone.Length == 0 ? "Системный" : Settings.Microphone;
+    public bool Available => _directory is { } path && IsInstalled(path);
 
-    public bool Available => File.Exists(Encoder) && File.Exists(Decoder)
-        && File.Exists(Joiner) && File.Exists(Tokens);
+    internal static bool IsInstalled(string path) => File.Exists(Path.Combine(path, "encoder.int8.onnx"))
+        && File.Exists(Path.Combine(path, "decoder.onnx")) && File.Exists(Path.Combine(path, "joiner.int8.onnx"))
+        && File.Exists(Path.Combine(path, "tokens.txt"));
+
+    // Мост не допускает одновременного выполнения voice и voiceSave.
+    internal void Configure(string? directory, VoiceSettings settings)
+    {
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (directory != _directory || settings.SilenceMs != Settings.SilenceMs ||
+                settings.MaxSeconds != Settings.MaxSeconds)
+            {
+                if (_recognizer.IsValueCreated) _recognizer.Value.Dispose();
+                _recognizer = new(CreateRecognizer);
+                _directory = directory;
+            }
+            Settings = settings;
+        }
+    }
 
     private OnlineRecognizer CreateRecognizer()
     {
+        var path = _directory ?? throw new InvalidOperationException("Не установлена модель распознавания речи.");
         var config = new OnlineRecognizerConfig();
         config.EnableEndpoint = 1;
-        config.Rule1MinTrailingSilence = 1.2f;
-        config.Rule2MinTrailingSilence = 1.2f;
-        config.Rule3MinUtteranceLength = 30;
+        config.Rule1MinTrailingSilence = Settings.SilenceMs / 1000f;
+        config.Rule2MinTrailingSilence = Settings.SilenceMs / 1000f;
+        config.Rule3MinUtteranceLength = Settings.MaxSeconds;
         config.FeatConfig.SampleRate = 16000;
         config.ModelConfig.Provider = "cpu";
-        config.ModelConfig.Transducer.Encoder = Encoder;
-        config.ModelConfig.Transducer.Decoder = Decoder;
-        config.ModelConfig.Transducer.Joiner = Joiner;
-        config.ModelConfig.Tokens = Tokens;
+        config.ModelConfig.Transducer.Encoder = Path.Combine(path, "encoder.int8.onnx");
+        config.ModelConfig.Transducer.Decoder = Path.Combine(path, "decoder.onnx");
+        config.ModelConfig.Transducer.Joiner = Path.Combine(path, "joiner.int8.onnx");
+        config.ModelConfig.Tokens = Path.Combine(path, "tokens.txt");
         config.ModelConfig.NumThreads = 2;
         return new OnlineRecognizer(config);
     }
@@ -49,7 +69,7 @@ public sealed class Voice : IDisposable
         ArgumentNullException.ThrowIfNull(audio);
         if (audio.Length == 0) return "";
         var samples = ConvertPcm16(audio);
-        if (!Available) throw new InvalidOperationException($"Не найдена модель {ModelFolder}.");
+        if (!Available) throw new InvalidOperationException("Не установлена модель распознавания речи.");
         using var stream = OpenStream();
         Accept(stream, samples);
         return Finish(stream);

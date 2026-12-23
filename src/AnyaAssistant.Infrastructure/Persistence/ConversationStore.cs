@@ -9,6 +9,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AnyaAssistant.Infrastructure.Persistence;
 
+public sealed record ChatPreview(string Chat, string Preview, DateTime At);
+
 public sealed class ConversationStore(string directory, string? session) : IConversationStore
 {
     /// <summary>Текущая версия схемы базы истории в <c>PRAGMA user_version</c>.</summary>
@@ -143,12 +145,67 @@ public sealed class ConversationStore(string directory, string? session) : IConv
     }
 
     public IReadOnlyList<Turn> Recent()
+        => Page(0, 8);
+
+    public IReadOnlyList<Turn> Page(int offset, int count)
     {
         if (string.IsNullOrWhiteSpace(session)) return [];
         using var db = Open();
         return db.Entries.Where(e => e.Session == session && e.Tool == null)
-            .OrderByDescending(e => e.Id).Take(8)
+            .OrderByDescending(e => e.Id).Skip(offset).Take(count)
             .Select(e => new Turn(e.Question, e.Answer)).ToArray().Reverse().ToArray();
+    }
+
+    public IReadOnlyList<ChatPreview> Search(string query, int offset, int count, string? exclude)
+    {
+        using var db = Open();
+        db.Database.OpenConnection();
+        var connection = (SqliteConnection)db.Database.GetDbConnection();
+        // SQLite LIKE не различает регистр только для ASCII. Поиск должен работать и на русском.
+        connection.CreateFunction("matches", (string value) =>
+            value.Contains(query, StringComparison.OrdinalIgnoreCase), isDeterministic: true);
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT Session, substr(CASE WHEN $query <> '' AND matches(Answer) AND NOT matches(Question)
+                THEN Answer ELSE Question END, 1, 200), At
+            FROM Entries WHERE Id IN (
+                SELECT MAX(Id) FROM Entries
+                WHERE Tool IS NULL AND Session IS NOT NULL AND Session IS NOT $exclude
+                  AND ($query = '' OR matches(Session) OR matches(Question) OR matches(Answer))
+                GROUP BY Session ORDER BY MAX(Id) DESC LIMIT $count OFFSET $offset
+            ) ORDER BY Id DESC
+            """;
+        command.Parameters.AddWithValue("$query", query);
+        command.Parameters.AddWithValue("$exclude", (object?)exclude ?? DBNull.Value);
+        command.Parameters.AddWithValue("$count", count);
+        command.Parameters.AddWithValue("$offset", offset);
+        using var reader = command.ExecuteReader();
+        var chats = new List<ChatPreview>();
+        while (reader.Read())
+            chats.Add(new ChatPreview(reader.GetString(0), reader.GetString(1),
+                DateTime.SpecifyKind(reader.GetDateTime(2), DateTimeKind.Utc)));
+        return chats;
+    }
+
+    public void Export(System.Text.Json.Utf8JsonWriter writer)
+    {
+        using var db = Open();
+        foreach (var item in db.Entries.AsNoTracking().Where(e => e.Session != null && e.Tool == null)
+                     .OrderBy(e => e.Id).AsEnumerable())
+        {
+            writer.WriteStartObject();
+            writer.WriteString("chat", item.Session);
+            writer.WriteString("at", DateTime.SpecifyKind(item.At, DateTimeKind.Utc));
+            writer.WriteString("question", item.Question);
+            writer.WriteString("answer", item.Answer);
+            writer.WriteEndObject();
+        }
+    }
+
+    public int ClearHistory()
+    {
+        using var db = Open();
+        return db.Entries.Where(e => e.Session != null && e.Tool == null).ExecuteDelete();
     }
 
     public void Save(string question, string answer)
@@ -176,9 +233,6 @@ public sealed class ConversationStore(string directory, string? session) : IConv
     {
         if (string.IsNullOrWhiteSpace(session)) return 0;
         using var db = Open();
-        Entry[] entries = db.Entries.Where(e => e.Session == session && e.Tool == null).ToArray();
-        db.Entries.RemoveRange(entries);
-        db.SaveChanges();
-        return entries.Length;
+        return db.Entries.Where(e => e.Session == session && e.Tool == null).ExecuteDelete();
     }
 }

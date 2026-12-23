@@ -1,0 +1,339 @@
+#log {
+    flex: 1;
+    overflow: auto;
+}
+
+.thread,
+#compose {
+    width: min(760px, 100% - 48px);
+    margin: auto;
+}
+
+.thread {
+    padding: 28px 0;
+}
+
+#messages {
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+}
+
+article {
+    overflow-wrap: anywhere;
+    position: relative;
+    padding-left: 44px;
+    font-size: 15px;
+    line-height: 1.6;
+}
+
+article .logo {
+    position: absolute;
+    left: 0;
+    top: 0;
+}
+
+.mine {
+    align-self: flex-end;
+    background: var(--pink);
+    color: var(--base);
+    border-radius: 20px 20px 6px 20px;
+    padding: 12px 16px;
+    max-width: 85%;
+    font-size: 14px;
+    white-space: pre-wrap;
+}
+
+.md > * {
+    margin: 0 0 8px;
+}
+
+.md > :last-child {
+    margin-bottom: 0;
+}
+
+.md ol,
+.md ul {
+    padding-left: 22px;
+}
+
+.md :is(pre, blockquote),
+.card {
+    padding: 14px 16px;
+    background: var(--panel);
+    border-radius: 16px;
+    white-space: pre-wrap;
+    overflow: auto;
+}
+
+.card {
+    max-width: 452px;
+    font-size: 14px;
+}
+
+.md-table-wrap {
+    overflow: auto;
+}
+
+table {
+    border-collapse: collapse;
+}
+
+th,
+td {
+    border: 1px solid var(--line);
+    padding: 6px 10px;
+}
+
+.md a {
+    color: var(--pink);
+}
+
+.md code {
+    font-size: .92em;
+}
+
+.mine .md {
+    white-space: pre-wrap;
+}
+
+article small {
+    display: block;
+}
+
+article .row {
+    margin-top: 8px;
+}
+
+article button {
+    padding: 6px;
+    min-height: 30px;
+}
+
+article canvas {
+    width: 18px;
+    height: 18px;
+}
+
+#messages article details {
+    margin-top: 8px;
+}
+
+#messages article details pre {
+    max-height: 270px;
+    overflow: auto;
+    background: var(--panel);
+    padding: 12px;
+    border-radius: 12px;
+    white-space: pre-wrap;
+}
+
+#suggestions {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 22px;
+}
+
+#suggestions button {
+    font-size: 13px;
+    background: var(--panel);
+    border-radius: 20px;
+    padding: 0 14px;
+}
+
+#suggestions button:hover {
+    background: var(--hover);
+}
+
+#chat header {
+    padding-right: 28px;
+}
+
+#status {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+}
+
+#log:has(#welcome:not([hidden])) {
+    display: flex;
+}
+
+#welcome {
+    display: grid;
+    justify-items: center;
+    gap: 12px;
+    text-align: center;
+}
+
+#welcome .logo {
+    width: 48px;
+    height: 48px;
+    border-radius: 16px;
+    margin-bottom: 4px;
+}
+
+#welcome h2 {
+    font-size: 23px;
+}
+
+#welcome p {
+    color: var(--muted);
+}
+
+#earlier,
+#moreChats {
+    margin: 0 auto 24px;
+}
+
+#moreChats {
+    margin-top: 16px;
+}
+
+#compose {
+    margin: 8px auto 22px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 24px;
+    padding: 14px 12px 10px;
+    flex: none;
+}
+
+#compose:focus-within {
+    border-color: #82637d;
+}
+
+#compose textarea {
+    height: 50px;
+    outline: none;
+    padding: 1px 4px;
+    font-size: 15px;
+}
+
+#compose small {
+    margin-left: auto;
+    font-size: 11px;
+    line-height: 2.1;
+    text-align: right;
+}
+
+#compose kbd {
+    white-space: nowrap;
+    font-size: 11px;
+}
+
+#autoOpen {
+    font-size: 13px;
+    gap: 8px;
+    padding: 4px 8px;
+}
+
+#autoOpen[aria-pressed=true] {
+    color: var(--pink);
+}
+
+#autoOpen .switch {
+    flex: none;
+}
+
+#send {
+    margin-left: 12px;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    flex: none;
+}
+
+#compose:has(#send.stop) textarea {
+    opacity: .85;
+}
+
+#history header {
+    height: 67px;
+}
+
+.history-body {
+    overflow: auto;
+    padding: 20px 28px;
+}
+
+#search {
+    background: var(--panel) url(../assets/icons/search.svg) 15px center no-repeat;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    width: min(520px, 100%);
+    height: 46px;
+    padding: 0 44px;
+}
+
+#results {
+    max-width: 834px;
+}
+
+#results h3 {
+    margin: 26px 0 6px;
+}
+
+.history-entry {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.history-entry > button:not(.entry) {
+    padding: 8px;
+}
+
+.history-entry > button[aria-pressed=true] {
+    background: var(--pink);
+}
+
+.history-entry > button:disabled {
+    visibility: hidden;
+}
+
+.history-entry:hover > button:disabled {
+    visibility: visible;
+}
+
+.entry {
+    flex: 1;
+    min-width: 0;
+    height: 61px;
+    gap: 14px;
+    justify-content: start;
+    text-align: left;
+    padding: 0 12px;
+}
+
+.entry span {
+    font-size: 13px;
+    color: var(--muted);
+}
+
+.entry b {
+    display: block;
+    font-size: 14px;
+    color: var(--text);
+    font-weight: 600;
+}
+
+.entry time {
+    margin-left: auto;
+    white-space: nowrap;
+    font-size: 11px;
+}
+
+.badge {
+    width: 36px;
+    height: 36px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    background: var(--hover);
+    border-radius: 12px;
+}

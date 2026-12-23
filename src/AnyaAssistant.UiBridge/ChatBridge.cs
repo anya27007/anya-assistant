@@ -23,12 +23,13 @@ public sealed class ChatBridge : IDisposable
     private readonly object _captureLock = new();
     private int _busy;
 
-    public ChatBridge(StudioSession session, Action<string> send, string channel)
+    public ChatBridge(StudioSession session, Action<string> send, string channel,
+        Func<DesktopRequest, DesktopState>? desktop = null)
     {
         _session = session;
         _send = send;
         _channel = channel;
-        _handlers = new BridgeHandlerDispatcher(_voice, _speaker);
+        _handlers = new BridgeHandlerDispatcher(_voice, _speaker, session.DataDirectory, desktop);
     }
 
     public event Action? Ready;

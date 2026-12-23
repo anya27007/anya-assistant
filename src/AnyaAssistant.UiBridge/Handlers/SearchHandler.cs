@@ -13,11 +13,12 @@ internal sealed class SearchHandler : IBridgeHandler
 
     public Task<object> HandleAsync(BridgeMessage message, BridgeHandlerContext context)
     {
-        var search = (SearchMessage)message;
-        Reply reply = context.Session.ConfigureSearch(
-            search.Provider,
-            string.IsNullOrWhiteSpace(search.Endpoint) ? null : search.Endpoint);
-        object answer = new { text = reply.Text, search = context.Session.SearchInfo };
+        var request = (SearchMessage)message;
+        SearchSettings search = context.Session.ConfigureSearch(
+            request.Provider,
+            string.IsNullOrWhiteSpace(request.Endpoint) ? null : request.Endpoint,
+            request.AllowInsecureHttp);
+        object answer = new { text = $"Поисковик сохранён. Выбран {SearchProviders.DisplayName(search.Provider)}.", search };
         return Task.FromResult(answer);
     }
 }

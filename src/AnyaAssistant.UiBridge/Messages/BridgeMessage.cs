@@ -23,7 +23,7 @@ internal sealed record DecisionMessage(int Id, Guid Key, bool Allow) : BridgeMes
 
 internal sealed record CloudMessage(int Id, string Provider, string Endpoint, string Model, string Key) : BridgeMessage(Id);
 
-internal sealed record SearchMessage(int Id, string Provider, string Endpoint) : BridgeMessage(Id);
+internal sealed record SearchMessage(int Id, string Provider, string Endpoint, bool? AllowInsecureHttp = null) : BridgeMessage(Id);
 
 internal sealed record ModeMessage(int Id, string Mode) : BridgeMessage(Id);
 internal sealed record CommandListMessage(int Id) : BridgeMessage(Id);

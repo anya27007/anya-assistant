@@ -64,6 +64,37 @@ public sealed class SearchSettingsTests : IDisposable
     }
 
     [Fact]
+    public async Task SearchChangesOverrideFileDefaultsButRespectEnvironmentAndInvalidInput()
+    {
+        var config = Path.Combine(_temp.FullName, "appsettings.json");
+        await File.WriteAllTextAsync(config, """{"WebSearch":{"Provider":"google","AllowInsecureHttp":true}}""");
+        Environment.SetEnvironmentVariable("ANYA_CONFIG", config);
+        using (var first = new StudioSession(_temp.FullName, catalog: new EmptyCatalog()))
+        {
+            Assert.Equal("google", first.SearchInfo?.Provider);
+            var messages = new List<string>();
+            using var bridge = new AnyaAssistant.UiBridge.ChatBridge(first, messages.Add, "test");
+            await bridge.ReceiveAsync("""{"channel":"test","id":1,"type":"search","provider":"custom","endpoint":"https://example.test/Case/Sensitive","allowInsecureHttp":false}""");
+            Assert.Equal("https://example.test/Case/Sensitive", first.SearchInfo?.Endpoint);
+            Assert.False(first.SearchInfo?.AllowInsecureHttp);
+            await bridge.ReceiveAsync("""{"channel":"test","id":2,"type":"search","provider":"searxng","endpoint":"http://example.test","allowInsecureHttp":false}""");
+            using var error = JsonDocument.Parse(messages[^1]);
+            Assert.Equal("error", error.RootElement.GetProperty("type").GetString());
+            Assert.Equal("custom", first.SearchInfo?.Provider);
+        }
+        using (var next = new StudioSession(_temp.FullName, catalog: new EmptyCatalog()))
+        {
+            Assert.Equal("custom", next.SearchInfo?.Provider);
+            Assert.False(next.SearchInfo?.AllowInsecureHttp);
+        }
+        Environment.SetEnvironmentVariable("ANYA_WebSearch__Provider", "bing");
+        using var fixedSession = new StudioSession(_temp.FullName, catalog: new EmptyCatalog());
+        Assert.True(fixedSession.ToolSettings.ProviderLocked);
+        Assert.Equal("bing", fixedSession.SearchInfo?.Provider);
+        Assert.Throws<InvalidOperationException>(() => fixedSession.ConfigureSearch("google", null, false));
+    }
+
+    [Fact]
     public async Task DisabledPluginsLeaveChatAvailableWithoutTools()
     {
         const string key = "ANYA_Plugins__Enabled";

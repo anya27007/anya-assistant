@@ -1,4 +1,6 @@
 using System.Runtime.InteropServices;
+using System.Text.Json;
+using AnyaAssistant.UiBridge;
 using Photino.NET;
 
 namespace AnyaAssistant.Desktop;
@@ -20,6 +22,7 @@ internal sealed class TrayIcon : IDisposable
     private const uint NimDelete = 0x0002;
 
     private const uint WmClose = 0x0010;
+    private const uint WmHotkey = 0x0312;
     private const uint WmNull = 0x0000;
     private const uint WmEndSession = 0x0016;
     private const uint WmNcDestroy = 0x0082;
@@ -44,16 +47,23 @@ internal sealed class TrayIcon : IDisposable
 
     private readonly PhotinoWindow _window;
     private readonly SubclassProc _subclassProc;
+    private readonly string _directory;
+    private DesktopState _state;
+    private GlobalHotkeys? _hotkeys;
+    private bool _inTray;
+    private bool _webReady;
     private IntPtr _windowHandle;
     private IntPtr _icon;
     private bool _ownsIcon;
     private bool _exiting;
     private bool _disposed;
 
-    public TrayIcon(PhotinoWindow window)
+    public TrayIcon(PhotinoWindow window, string directory)
     {
         _window = window;
         _subclassProc = WindowProc;
+        _directory = directory;
+        _state = DesktopPreferences.Load(directory);
     }
 
     public void Attach()
@@ -61,9 +71,66 @@ internal sealed class TrayIcon : IDisposable
         if (_windowHandle != IntPtr.Zero || _disposed) return;
 
         _windowHandle = _window.WindowHandle;
+        if (!SetWindowSubclass(_windowHandle, _subclassProc, SubclassId, IntPtr.Zero))
+        {
+            _state = _state with { Warning = "Не удалось подключить трей и глобальные клавиши." };
+            return;
+        }
         _icon = LoadTrayIcon(out _ownsIcon);
         AddIcon();
-        _ = SetWindowSubclass(_windowHandle, _subclassProc, SubclassId, IntPtr.Zero);
+        _hotkeys = new GlobalHotkeys(_windowHandle);
+        var warnings = new List<string>();
+        if (_state.Warning != null) warnings.Add(_state.Warning);
+        if (!_inTray) warnings.Add("Значок в трее недоступен. Окно останется на экране.");
+        foreach (var (_, binding) in _state.Settings.GlobalShortcuts)
+            if (!_hotkeys.TryRegister(binding)) warnings.Add(Conflict(binding));
+        if (warnings.Count != 0)
+            _state = _state with { Warning = string.Join(" ", warnings) };
+        else if (_state.Settings.StartHidden)
+            HideToTray();
+    }
+
+    public DesktopState HandleRequest(DesktopRequest request)
+    {
+        DesktopState? response = null;
+        Exception? error = null;
+        _window.Invoke(() =>
+        {
+            // Исключения нельзя передавать через обратный вызов Photino.
+            try
+            {
+                if (request.Settings != null) SaveSettings(request.Settings);
+                if (request.Hide && !HideToTray()) throw new InvalidOperationException("Трей недоступен.");
+                response = _state;
+            }
+            catch (Exception ex) { error = ex; }
+        });
+        return response ?? throw new InvalidOperationException(error?.Message ?? "Окно уже закрыто.", error);
+    }
+
+    private static string Conflict(string binding) =>
+        $"Не удалось назначить {binding}. Возможно, сочетание занято другой программой.";
+
+    public void WebReady() => _webReady = true;
+
+    private void SaveSettings(DesktopPreferences settings)
+    {
+        if (_hotkeys == null || _exiting) throw new InvalidOperationException("Окно недоступно.");
+        if (!_inTray && (settings.StartHidden || settings.CloseToTray))
+            throw new InvalidOperationException("Фоновый режим недоступен без значка в трее.");
+
+        // Сначала резервируем новые сочетания. Старые остаются активны до успешной записи.
+        try
+        {
+            foreach (var (_, binding) in settings.GlobalShortcuts)
+                if (!_hotkeys.TryRegister(binding)) throw new InvalidOperationException(Conflict(binding));
+            settings.Save(_directory);
+            _state = new(settings);
+        }
+        finally
+        {
+            _hotkeys.Keep(_state.Settings);
+        }
     }
 
     public void Dispose()
@@ -71,6 +138,7 @@ internal sealed class TrayIcon : IDisposable
         if (_disposed) return;
         _disposed = true;
         _exiting = true;
+        _hotkeys?.Dispose();
         RemoveIcon();
         if (_windowHandle != IntPtr.Zero)
         {
@@ -98,22 +166,38 @@ internal sealed class TrayIcon : IDisposable
             HandleTrayMessage(lParam);
             return IntPtr.Zero;
         }
-        if (message == WmClose && !_exiting)
+        if (message == WmHotkey && _hotkeys?.GetAction(wParam.ToInt32(), _state.Settings) is { } action)
         {
-            HideToTray();
+            if (GetForegroundWindow() == hWnd && !IsIconic(hWnd))
+            {
+                // В редакторе WebUI это же нажатие может задавать новое сочетание.
+                SendAction(action);
+            }
+            else
+            {
+                ShowFromTray();
+                if (action == "activateVoice") SendAction(action);
+            }
             return IntPtr.Zero;
         }
-        if (message == WmEndSession)
+        if (message == WmClose && !_exiting && _state.Settings.CloseToTray && HideToTray())
+            return IntPtr.Zero;
+        if (message == WmEndSession && wParam != IntPtr.Zero)
         {
             _exiting = true;
         }
         else if (message == WmNcDestroy)
         {
+            _exiting = true;
+            _hotkeys?.Dispose();
+            RemoveIcon();
             _ = RemoveWindowSubclass(hWnd, _subclassProc, SubclassId);
+            _windowHandle = IntPtr.Zero;
         }
         else if (message == TaskbarCreatedMessage)
         {
             AddIcon();
+            if (!_inTray) ShowFromTray();
             return IntPtr.Zero;
         }
         return DefSubclassProc(hWnd, message, wParam, lParam);
@@ -166,12 +250,19 @@ internal sealed class TrayIcon : IDisposable
         }
     }
 
-    private void HideToTray()
+    private void SendAction(string action)
     {
-        if (_windowHandle != IntPtr.Zero)
-        {
-            _ = ShowWindow(_windowHandle, SwHide);
-        }
+        // При создании окна WebView2 ещё не готов принимать вызовы Photino.
+        if (!_webReady || _exiting) return;
+        _window.SendWebMessage(JsonSerializer.Serialize(new { id = 0, type = "desktopAction", data = action }));
+    }
+
+    private bool HideToTray()
+    {
+        if (!_inTray || _windowHandle == IntPtr.Zero || _exiting) return false;
+        SendAction("hidden");
+        _ = ShowWindow(_windowHandle, SwHide);
+        return true;
     }
 
     private void ShowFromTray()
@@ -206,12 +297,13 @@ internal sealed class TrayIcon : IDisposable
             szInfo = string.Empty,
             szInfoTitle = string.Empty
         };
-        _ = Shell_NotifyIconW(NimAdd, ref data);
+        _inTray = Shell_NotifyIconW(NimAdd, ref data);
     }
 
     private void RemoveIcon()
     {
-        if (_windowHandle == IntPtr.Zero) return;
+        if (_windowHandle == IntPtr.Zero || !_inTray) return;
+        _inTray = false;
 
         var data = new NotifyIconData
         {
@@ -319,6 +411,9 @@ internal sealed class TrayIcon : IDisposable
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
 
     [DllImport("user32.dll")]
     private static extern IntPtr CreatePopupMenu();

@@ -29,11 +29,15 @@ public sealed class SearchRuntime : ISearchRuntime, IWebSearchProvider, ISearchR
     private IWebSearchProvider? _provider;
     private string? _providerKey;
     private readonly Lazy<PluginLoader>? _plugins;
+    private readonly bool _preferSavedSearch;
+    private readonly string? _fixedProvider;
+    private readonly string? _fixedEndpoint;
+    private readonly bool? _fixedAllowHttp;
 
     public SearchRuntime(
         string dataDirectory,
         IConfiguration configuration,
-        HttpClient httpClient, Lazy<PluginLoader>? plugins = null)
+        HttpClient httpClient, Lazy<PluginLoader>? plugins = null, bool preferSavedSearch = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(dataDirectory);
         ArgumentNullException.ThrowIfNull(configuration);
@@ -42,7 +46,21 @@ public sealed class SearchRuntime : ISearchRuntime, IWebSearchProvider, ISearchR
         _configuration = configuration;
         _httpClient = httpClient;
         _plugins = plugins;
+        _preferSavedSearch = preferSavedSearch;
+        if (preferSavedSearch)
+        {
+            // Desktop сохраняет выбор поверх appsettings, но не подменяет явные ANYA_*.
+            static string? Override(string key) =>
+                Environment.GetEnvironmentVariable($"ANYA_WebSearch__{key}")?.Trim() is { Length: > 0 } value ? value : null;
+            _fixedProvider = Override("Provider");
+            _fixedEndpoint = Override("Endpoint");
+            _fixedAllowHttp = bool.TryParse(Override("AllowInsecureHttp"), out bool allow) ? allow : null;
+        }
     }
+
+    public bool ProviderLocked => _fixedProvider != null;
+    public bool EndpointLocked => _fixedEndpoint != null;
+    public bool? ForcedAllowInsecureHttp => _fixedAllowHttp;
 
     public IReadOnlyList<string> AvailableProviders =>
         [.. InstalledProviders(), .. _plugins?.Value.ProviderNames<ISearchPlugin>() ?? []];
@@ -56,7 +74,7 @@ public sealed class SearchRuntime : ISearchRuntime, IWebSearchProvider, ISearchR
     {
         string id = SearchProviders.NormalizeProvider(name);
         if (SearchProviders.All.Contains(id) && InstalledProviders().Count == 0)
-            throw new InvalidOperationException("Плагин веб-поиска не установлен.");
+            throw new InvalidOperationException("Плагин веб-поиска отсутствует или отключён.");
         if (!SearchProviders.All.Contains(id))
             _ = Plugin(id);
         return id;
@@ -69,24 +87,16 @@ public sealed class SearchRuntime : ISearchRuntime, IWebSearchProvider, ISearchR
     public SearchSettings Load()
     {
         StoredSearch stored = ReadFile();
+        bool saved = PreferStored(stored);
         string? configuredProvider = Setting("WebSearch:Provider");
-        string? configuredEndpoint = Setting("WebSearch:Endpoint");
-        bool configuredInsecure = bool.TryParse(Setting("WebSearch:AllowInsecureHttp"), out bool allowed) && allowed;
-        bool allowInsecureHttp = configuredInsecure || stored.AllowInsecureHttp;
-
-        string provider = ValidateProvider(configuredProvider ?? stored.Provider);
+        bool allowInsecureHttp = CurrentAllowInsecureHttp(stored);
+        string provider = ValidateProvider(_fixedProvider ?? (saved ? stored.Provider : configuredProvider ?? stored.Provider));
         if (!SearchProviders.NeedsEndpoint(provider))
             return new SearchSettings(provider, string.Empty, allowInsecureHttp);
 
-        string? endpointSource;
-        if (configuredProvider is not null)
-        {
-            endpointSource = configuredEndpoint;
-        }
-        else
-        {
-            endpointSource = stored.Endpoint;
-        }
+        bool useStored = (saved || configuredProvider == null)
+            && string.Equals(stored.Provider, provider, StringComparison.OrdinalIgnoreCase);
+        string? endpointSource = _fixedEndpoint ?? (useStored ? stored.Endpoint : Setting("WebSearch:Endpoint"));
         string endpoint = SearchProviders.NormalizeEndpoint(endpointSource, allowInsecureHttp, provider == SearchProviders.Custom);
         return new SearchSettings(provider, endpoint, allowInsecureHttp);
     }
@@ -94,11 +104,18 @@ public sealed class SearchRuntime : ISearchRuntime, IWebSearchProvider, ISearchR
     public SearchSettings Save(string provider, string? endpoint, bool? allowInsecureHttp = null)
     {
         string normalizedProvider = ValidateProvider(provider);
+        if (_fixedProvider != null && !string.Equals(normalizedProvider, _fixedProvider, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Поисковик задан переменной ANYA_WebSearch__Provider.");
+        if (_fixedAllowHttp != null && allowInsecureHttp != null && _fixedAllowHttp != allowInsecureHttp)
+            throw new InvalidOperationException("Режим HTTP задан переменной ANYA_WebSearch__AllowInsecureHttp.");
         StoredSearch stored = ReadFile();
         bool allowInsecure = allowInsecureHttp ?? CurrentAllowInsecureHttp(stored);
         string normalizedEndpoint = SearchProviders.NeedsEndpoint(normalizedProvider)
-            ? SearchProviders.NormalizeEndpoint(endpoint, allowInsecure, normalizedProvider == SearchProviders.Custom)
+            ? SearchProviders.NormalizeEndpoint(endpoint ?? _fixedEndpoint, allowInsecure, normalizedProvider == SearchProviders.Custom)
             : string.Empty;
+        if (_fixedEndpoint != null && normalizedEndpoint.Length != 0 &&
+            normalizedEndpoint != SearchProviders.NormalizeEndpoint(_fixedEndpoint, allowInsecure, normalizedProvider == SearchProviders.Custom))
+            throw new InvalidOperationException("Адрес задан переменной ANYA_WebSearch__Endpoint.");
 
         WriteFile(new StoredSearch
         {
@@ -153,8 +170,13 @@ public sealed class SearchRuntime : ISearchRuntime, IWebSearchProvider, ISearchR
         }
     }
 
+    private bool PreferStored(StoredSearch stored) =>
+        _preferSavedSearch && !string.IsNullOrWhiteSpace(stored.Provider);
+
     private bool CurrentAllowInsecureHttp(StoredSearch stored)
     {
+        if (_fixedAllowHttp is bool allow) return allow;
+        if (PreferStored(stored)) return stored.AllowInsecureHttp;
         if (bool.TryParse(Setting("WebSearch:AllowInsecureHttp"), out bool configured) && configured)
             return true;
         return stored.AllowInsecureHttp;

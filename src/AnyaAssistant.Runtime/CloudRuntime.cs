@@ -25,12 +25,13 @@ public sealed class CloudRuntime : ICloudRuntime
     private readonly IConfiguration _configuration;
     private readonly ISecretStore _secrets;
     private readonly HttpClient _httpClient;
+    private readonly bool _preferSaved;
 
     public CloudRuntime(
         string dataDirectory,
         IConfiguration configuration,
         ISecretStore secrets,
-        HttpClient httpClient)
+        HttpClient httpClient, bool preferSaved = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(dataDirectory);
         ArgumentNullException.ThrowIfNull(configuration);
@@ -41,15 +42,19 @@ public sealed class CloudRuntime : ICloudRuntime
         _configuration = configuration;
         _secrets = secrets;
         _httpClient = httpClient;
+        _preferSaved = preferSaved;
     }
 
     public CloudSettings Load() => ResolveSettings(ReadFile());
 
     private CloudSettings ResolveSettings(StoredCloud stored)
     {
-        string? configProvider = Setting("Brain:Cloud:Provider");
-        string? configEndpoint = Setting("Brain:Cloud:Endpoint");
-        string? configModel = Setting("Brain:Cloud:Model");
+        string? Config(string name) => _preferSaved && stored.Provider != null
+            ? Environment.GetEnvironmentVariable($"ANYA_Brain__Cloud__{name}")?.Trim()
+            : Setting("Brain:Cloud:" + name);
+        string? configProvider = Config("Provider");
+        string? configEndpoint = Config("Endpoint");
+        string? configModel = Config("Model");
 
         string? providerRaw = configProvider ?? stored.Provider;
         string? endpointRaw;

@@ -54,6 +54,43 @@ public sealed class PluginLoaderTests
     }
 
     [Fact]
+    public void DeferredProviderRechecksLockAndCannotBeUsedWhileDisabled()
+    {
+        string root = CreateTempRoot();
+        try
+        {
+            const string id = "sample.hello";
+            CreatePlugin(root, id, SampleManifest.Replace(".SamplePlugin", ".ProviderExample",
+                StringComparison.Ordinal), copySampleAssembly: true);
+            using (var first = new PluginLoader(root, id)) first.LoadInto(new ToolRegistry());
+            string path = Path.Combine(root, "plugins.lock");
+            string original = File.ReadAllText(path);
+            var tools = new ToolRegistry();
+            using var loader = new PluginLoader(root, id)
+            {
+                DisabledPlugins = new Dictionary<string, string[]> { [id] = [] }
+            };
+            Assert.Empty(loader.LoadInto(tools).Plugins);
+            Assert.Single(loader.DeferredPlugins);
+            File.WriteAllText(path, "{}");
+            Assert.Throws<InvalidOperationException>(() => loader.LoadDeferred(id, tools));
+            Assert.Empty(loader.Report.Plugins);
+            File.WriteAllText(path, original);
+            loader.LoadDeferred(id, tools);
+            Assert.Empty(loader.DeferredPlugins);
+            Assert.Empty(loader.ProviderNames<ISearchPlugin>());
+            Assert.Throws<InvalidOperationException>(() => loader.ResolveProvider<ISearchPlugin>("plugin." + id));
+            loader.DisabledPlugins = new Dictionary<string, string[]>();
+            Assert.Single(loader.ProviderNames<ISearchPlugin>());
+            Assert.Single(loader.ProviderNames<IBrainPlugin>());
+        }
+        finally
+        {
+            DeleteTempRoot(root);
+        }
+    }
+
+    [Fact]
     public void BundledPluginsRequireLockAndAcceptStandardEntryPoint()
     {
         string root = CreateTempRoot();

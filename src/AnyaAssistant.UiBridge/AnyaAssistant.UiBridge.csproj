@@ -9,6 +9,7 @@
     <InternalsVisibleTo Include="AnyaAssistant.Studio.Tests" />
     <PackageReference Include="org.k2fsa.sherpa.onnx" />
     <PackageReference Include="NAudio.WinMM" />
+    <PackageReference Include="System.Speech" />
     <ProjectReference Include="..\AnyaAssistant.Abstractions\AnyaAssistant.Abstractions.csproj" />
     <ProjectReference Include="..\AnyaAssistant.Application\AnyaAssistant.Application.csproj" />
   </ItemGroup>

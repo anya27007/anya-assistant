@@ -7,6 +7,7 @@ public sealed class ToolRegistry
 {
     private readonly Dictionary<string, ITool> _tools = new(StringComparer.Ordinal);
     private readonly object _syncRoot = new();
+    private HashSet<string> _disabled = new(StringComparer.Ordinal);
 
     public void Register(ITool tool)
     {
@@ -40,16 +41,29 @@ public sealed class ToolRegistry
 
         lock (_syncRoot)
         {
+            if (_disabled.Contains(name)) return null;
             _tools.TryGetValue(name, out ITool? tool);
             return tool;
         }
+    }
+
+    // Отключённые имена остаются занятыми и не могут быть подменены другим плагином.
+    internal bool IsRegistered(string name)
+    {
+        lock (_syncRoot) return _tools.ContainsKey(name);
+    }
+
+    public void SetDisabled(IEnumerable<string> names)
+    {
+        var disabled = names.ToHashSet(StringComparer.Ordinal);
+        lock (_syncRoot) _disabled = disabled;
     }
 
     public IReadOnlyCollection<ITool> GetAll()
     {
         lock (_syncRoot)
         {
-            return _tools.Values.ToArray();
+            return _tools.Where(pair => !_disabled.Contains(pair.Key)).Select(pair => pair.Value).ToArray();
         }
     }
 

@@ -23,6 +23,12 @@ public sealed class RecognitionTests
         Assert.Equal(4d, 12 * Math.Log2(rate / 22050d), 2);
         Assert.True(pcm.Length > rate);
         Assert.Contains(pcm, b => b != 0);
+        var model = new VoiceModel("irina", "Ирина", Path.Combine(root.FullName, Speaker.Folder));
+        speaker.Configure(model, new VoiceSettings(Volume: 0, Pitch: 0, Speed: 115));
+        var (muted, naturalRate) = speaker.Generate("Привет!", default);
+        Assert.Equal(22050, naturalRate);
+        Assert.NotEmpty(muted);
+        Assert.DoesNotContain(muted, b => b != 0);
     }
 
     private sealed class VoiceModelFactAttribute : FactAttribute

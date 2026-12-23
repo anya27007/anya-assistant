@@ -1,0 +1,245 @@
+@media (max-width: 980px) {
+    body {
+        grid-template-columns: 215px minmax(0, 1fr);
+    }
+
+    #chat header {
+        padding-right: 24px;
+    }
+
+    .settings-layout {
+        grid-template-columns: 160px minmax(0, 1fr);
+    }
+
+    #tabs {
+        padding: 12px 6px;
+    }
+
+    #tabs button {
+        font-size: 12px;
+    }
+
+    #panels {
+        padding: 16px;
+    }
+}
+
+@media (max-width: 950px) {
+    #compose small {
+        display: none;
+    }
+
+    #send {
+        margin-left: auto;
+    }
+}
+
+@media (max-width: 780px) {
+    body {
+        display: block;
+    }
+
+    main {
+        height: 100%;
+    }
+
+    aside {
+        display: none;
+        position: fixed;
+        inset: 0 auto 0 0;
+        width: 268px;
+        z-index: 4;
+        box-shadow: 0 0 0 100vw #0008;
+    }
+
+    body.open aside {
+        display: block;
+    }
+
+    #menu {
+        display: flex;
+        position: absolute;
+        top: 10px;
+        left: 6px;
+        font-size: 20px;
+    }
+
+    header,
+    #chat header {
+        height: 58px;
+        padding: 0 12px 0 54px;
+    }
+
+    .settings-layout {
+        display: flex;
+        flex-direction: column;
+    }
+
+    #tabs {
+        display: flex;
+        flex: none;
+        gap: 4px;
+        overflow: auto;
+        padding: 8px;
+        border-right: none;
+        border-bottom: 1px solid var(--edge);
+    }
+
+    #tabs button {
+        flex: none;
+        min-width: max-content;
+        width: auto;
+        height: 36px;
+        margin: 0;
+        white-space: nowrap;
+    }
+
+    #panels {
+        flex: 1;
+        padding: 14px;
+    }
+
+    .voice-layout {
+        display: flex;
+        flex-direction: column;
+        overflow: auto;
+        padding: 10px;
+    }
+
+    .stage {
+        flex: 1 0 390px;
+    }
+
+    #sphere {
+        width: 190px;
+    }
+
+    .controls button,
+    #end {
+        height: 46px;
+        width: 46px;
+    }
+
+    #transcript {
+        flex: 0 0 180px;
+    }
+}
+
+@media (max-width: 620px) {
+    .command-editor-layout {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 12px;
+    }
+
+    #commandEditor select[size] {
+        height: 76px;
+        min-height: 76px;
+    }
+}
+
+@media (max-width: 570px) {
+    #compose small,
+    #share span,
+    .entry time,
+    .history-entry > button:disabled {
+        display: none;
+    }
+
+    #send {
+        margin-left: auto;
+    }
+
+    #chat header {
+        padding-right: 10px;
+    }
+
+    #chat header button {
+        padding: 6px;
+    }
+
+    #voice header {
+        gap: 0;
+    }
+
+    #voice header h1 {
+        font-size: 14px;
+    }
+
+    #voice header button {
+        padding: 6px;
+        white-space: nowrap;
+    }
+
+    #voice header #keyboard {
+        font-size: 0;
+        gap: 0;
+    }
+
+    #voice .meta {
+        left: 15px;
+        right: 15px;
+    }
+
+    .history-body,
+    #panels {
+        padding: 12px;
+    }
+
+    #history header button {
+        font-size: 0;
+        gap: 0;
+        padding: 6px;
+    }
+
+    .thread,
+    #compose {
+        width: calc(100% - 24px);
+    }
+
+    .entry {
+        padding: 0;
+        gap: 6px;
+    }
+
+    .entry .badge {
+        display: none;
+    }
+
+    #compose {
+        padding: 10px;
+        border-radius: 18px;
+    }
+
+    #compose button {
+        padding-inline: 7px;
+    }
+
+    #autoOpen {
+        font-size: 11px;
+        gap: 5px;
+    }
+
+    #autoOpen .switch {
+        width: 30px;
+        height: 18px;
+    }
+
+    #autoOpen .switch::before {
+        width: 12px;
+        height: 12px;
+    }
+}
+
+@media (max-height: 500px) and (min-width: 781px) {
+    .voice-layout {
+        overflow: auto;
+    }
+
+    .stage {
+        min-height: 370px;
+    }
+
+    #sphere {
+        width: 160px;
+    }
+}

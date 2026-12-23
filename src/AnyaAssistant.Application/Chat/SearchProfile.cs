@@ -36,6 +36,7 @@ public static class SearchProviders
         DuckDuckGo => "DuckDuckGo",
         Bing => "Bing",
         SearXng => "SearXNG",
+        Custom => "Свой поисковик",
         _ => provider
     };
 
@@ -45,16 +46,16 @@ public static class SearchProviders
     {
         string raw = endpoint?.Trim() ?? string.Empty;
         if (raw.Length == 0)
-            throw new InvalidOperationException("Укажите адрес провайдера поиска в WebSearch:Endpoint.");
+            throw new InvalidOperationException("Укажите адрес поискового сервиса.");
         if (raw.Length > 500 || raw.Any(char.IsControl))
-            throw new ArgumentException("Недопустимый адрес SearXNG.");
+            throw new ArgumentException("Недопустимый адрес поискового сервиса.");
         if (!Uri.TryCreate(raw, UriKind.Absolute, out Uri? uri) ||
             (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
-            throw new ArgumentException("Адрес SearXNG должен быть абсолютным HTTP- или HTTPS-адресом.");
+            throw new ArgumentException("Укажите полный HTTP- или HTTPS-адрес поискового сервиса.");
         if (!string.IsNullOrEmpty(uri.UserInfo))
-            throw new ArgumentException("Адрес SearXNG не должен содержать учётные данные.");
+            throw new ArgumentException("Адрес поискового сервиса не должен содержать учётные данные.");
         if (!string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment))
-            throw new ArgumentException("Адрес SearXNG не должен содержать параметры или фрагмент.");
+            throw new ArgumentException("Адрес поискового сервиса не должен содержать параметры или фрагмент.");
         if (uri.Scheme == Uri.UriSchemeHttp && !allowInsecureHttp && !uri.IsLoopback)
             throw new ArgumentException(
                 "HTTP разрешён только для localhost. Используйте HTTPS или включите WebSearch:AllowInsecureHttp.");
