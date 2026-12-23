@@ -8,18 +8,18 @@ internal sealed class BridgeHandlerDispatcher
 {
     private readonly IBridgeHandler[] _handlers;
 
-    public BridgeHandlerDispatcher(Voice voice, NeuralSpeech speech)
+    public BridgeHandlerDispatcher(Voice voice, Speaker speaker)
     {
         _handlers =
         [
-            new StateHandler(voice, speech),
+            new StateHandler(voice),
             new CloudHandler(),
             new SearchHandler(),
             new ModeHandler(),
             new CommandSettingsHandler(),
             new AskHandler(),
             new VoiceHandler(voice),
-            new SpeakHandler(speech)
+            new SpeakHandler(speaker)
         ];
     }
 

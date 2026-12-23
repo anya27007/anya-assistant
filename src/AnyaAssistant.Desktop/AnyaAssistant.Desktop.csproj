@@ -12,4 +12,44 @@
     <EmbeddedResource Include="WebUI\*" />
     <PackageReference Include="Photino.NET" />
   </ItemGroup>
+  <PropertyGroup>
+    <VoiceModel>sherpa-onnx-streaming-zipformer-small-ru-vosk-int8-2025-08-16</VoiceModel>
+    <VoiceCache>$(MSBuildProjectDirectory)/../../artifacts</VoiceCache>
+    <SpeechModel>vits-piper-ru_RU-irina-medium</SpeechModel>
+  </PropertyGroup>
+  <Target Name="PrepareVoiceModel" BeforeTargets="AssignTargetPaths" Condition="'$(DesignTimeBuild)' != 'true'">
+    <PropertyGroup>
+      <FetchModel Condition="'$(DownloadVoiceModel)' == 'true' and !Exists('$(VoiceCache)/$(VoiceModel)/tokens.txt')">true</FetchModel>
+    </PropertyGroup>
+    <DownloadFile Condition="'$(FetchModel)' == 'true' and !Exists('$(VoiceCache)/$(VoiceModel).tar.bz2')"
+                  SourceUrl="https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/$(VoiceModel).tar.bz2"
+                  DestinationFolder="$(VoiceCache)" />
+    <VerifyFileHash Condition="'$(FetchModel)' == 'true'" File="$(VoiceCache)/$(VoiceModel).tar.bz2"
+                    Algorithm="SHA256" Hash="6BA68A01FF3C5445AAF2D61E9B97B026F1149DCC9049D11AF3F44F55176341D8" />
+    <Exec Condition="'$(FetchModel)' == 'true'" Command="tar -xf &quot;$(VoiceCache)/$(VoiceModel).tar.bz2&quot; -C &quot;$(VoiceCache)&quot;" />
+    <ItemGroup Condition="Exists('$(VoiceCache)/$(VoiceModel)/tokens.txt')">
+      <VoiceFile Include="$(VoiceCache)/$(VoiceModel)/*.onnx;$(VoiceCache)/$(VoiceModel)/tokens.txt" />
+      <Content Include="@(VoiceFile)"
+               Link="$(VoiceModel)/%(VoiceFile.Filename)%(VoiceFile.Extension)"
+               CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+  <Target Name="PrepareSpeechModel" BeforeTargets="AssignTargetPaths" Condition="'$(DesignTimeBuild)' != 'true'">
+    <PropertyGroup>
+      <SpeechArchive>$(VoiceCache)/$(SpeechModel).tar.bz2</SpeechArchive>
+      <FetchSpeech Condition="'$(DownloadVoiceModel)' == 'true' and !Exists('$(VoiceCache)/$(SpeechModel)/espeak-ng-data/phontab')">true</FetchSpeech>
+    </PropertyGroup>
+    <DownloadFile Condition="'$(FetchSpeech)' == 'true' and !Exists('$(SpeechArchive)')"
+                  SourceUrl="https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/$(SpeechModel).tar.bz2"
+                  DestinationFolder="$(VoiceCache)" />
+    <VerifyFileHash Condition="'$(FetchSpeech)' == 'true'" File="$(SpeechArchive)"
+                    Algorithm="SHA256" Hash="1FC0F54E5E084FE287C07909F2F6E0BA6D857864CF800E3AB80286A4E8233008" />
+    <Exec Condition="'$(FetchSpeech)' == 'true'" Command="tar -xf &quot;$(SpeechArchive)&quot; -C &quot;$(VoiceCache)&quot;" />
+    <ItemGroup>
+      <SpeechFile Include="$(VoiceCache)/$(SpeechModel)/**/*" />
+      <Content Include="@(SpeechFile)"
+               Link="$(SpeechModel)/%(SpeechFile.RecursiveDir)%(SpeechFile.Filename)%(SpeechFile.Extension)"
+               CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
 </Project>

@@ -14,7 +14,7 @@ public static class ChatIntent
     public static string Normalize(string text)
     {
         var original = Regex.Replace(text.Trim().TrimEnd('.', '?', '!'), @"\s+", " ");
-        // Vosk иногда разбивает обращение «Аня» перед названием сайта.
+        // Распознаватель иногда разбивает обращение «Аня» перед названием сайта.
         if (Regex.IsMatch(original,
             @"^а не (?:открой|включи|запусти) ", RegexOptions.IgnoreCase))
             original = original[5..];

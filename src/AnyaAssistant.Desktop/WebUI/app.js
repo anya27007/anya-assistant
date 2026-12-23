@@ -34,7 +34,7 @@ function api(type, data = {}, signal, event = () => {}, id = ++sequence) {
 }
 for (const name of ['dragover','drop']) document.addEventListener(name,e=>e.preventDefault());
 document.addEventListener('click',e=>{if(e.target.closest('a')) e.preventDefault();},true);
-let state, controller, audio, output, recording, generation = 0;
+let state, controller, recording;
 let handsFree=false, nextListen;
 const loopButton=$('#loop');
 function loop(enabled) {
@@ -45,11 +45,11 @@ function loop(enabled) {
     $('#loop span').textContent=enabled?'Завершить разговор':'Диалог без рук';
 }
 function endLoop() {
+    stopSpeech();
     loop(false);
-    if(document.body.dataset.mode==='request'){generation++;idle();}
+    if(document.body.dataset.mode==='request') idle();
     if(recording) recording(true);
     if(controller) controller.abort();
-    if(document.body.dataset.mode==='talk') { stopOutput(); idle(); }
 }
 loopButton.onclick=()=>{
     if(handsFree){endLoop();return;}
@@ -58,7 +58,6 @@ loopButton.onclick=()=>{
     listen();
 };
 loop(false);
-let sound = true;
 const mic = $('#mic'), sphere = $('#sphere');
 const show = message => $('#notice').textContent = message;
 const icon = (button, name, label) => {
@@ -96,25 +95,14 @@ function action(name, title, handle) {
     const b = element('button','');
     b.title = title;
     b.setAttribute('aria-label',title);
-    if (name === 'Eq') {
-        const eq = element('canvas','');
-        eq.width = eq.height = 36;
-        const glyph = picture('GraphicEq1'), mask = picture('GraphicEq');
-        Promise.all([glyph.decode(),mask.decode()]).then(() => {
-            const ctx = eq.getContext('2d');
-            ctx.drawImage(glyph,0,0,36,36);
-            ctx.globalCompositeOperation = 'destination-in';
-            ctx.drawImage(mask,-6,-9.086,48,53.333);
-        });
-        b.append(eq);
-    } else b.append(picture(name));
+    b.append(picture(name));
     b.onclick = handle;
     return b;
 }
-let started, timerId;
 function navigate(page) {
     document.body.classList.remove('open');
     if (page !== 'voice' && document.body.dataset.view === 'voice') {
+        stopSpeech();
         loop(false);
         if (recording) recording(true);
     }
@@ -129,12 +117,7 @@ function navigate(page) {
     });
     if (page === 'chat') log.scrollTop = log.scrollHeight;
     if (page === 'history') renderHistory();
-    clearInterval(timerId);
     if (page === 'voice') {
-        started = Date.now();
-        const tick = () => $('.meta time').textContent = new Date(Date.now()-started).toISOString().slice(14,19);
-        tick();
-        timerId = setInterval(tick,1000);
         $('#transcript').scrollTop = $('#transcript').scrollHeight;
     }
 }
@@ -445,10 +428,7 @@ function bubble(text, mine, actions = []) {
             actions.className = 'row';
             actions.append(action('Copy1','Копировать',()=>copy(value)),
                 action('Redo','Вернуть запрос в поле ввода',()=>{ if (question) {box.value=question;box.focus();} }),
-                action('Eq','Озвучить',()=>{
-                    if (recording || controller) return;
-                    stopOutput(); speak(value);
-                }));
+                action('GraphicEq1','Озвучить',event=>readAloud(value,event.currentTarget)));
             node.append(actions);
         }
         update(value);
@@ -456,66 +436,60 @@ function bubble(text, mine, actions = []) {
     if (text) finish(text,actions);
     return {update,finish};
 }
-function context() {
-    if (!audio || audio.state === 'closed') audio=new AudioContext();
-    if (audio.state === 'suspended') audio.resume();
-    return audio;
+let audioContext, speech;
+function enableAudio() {
+    audioContext ??= new AudioContext();
+    if (audioContext.state==='suspended') audioContext.resume().catch(()=>{});
+    return audioContext;
 }
-function stopOutput() {
-    generation++;
-    if (output) { output.stop(); output.disconnect(); output=null; }
-    window.speechSynthesis?.cancel();
-    window.pulse(0);
+function stopSpeech() {
+    if (!speech) return;
+    speech.cancel.abort();
+    speech.source?.stop();
+    if (speech.button) icon(speech.button,'play','Озвучить');
+    speech=null;
+    idle();
 }
-async function speak(text) {
-    text = markdownText(text);
-    if (!text) { idle(); return; }
-    const id=++generation;
-    const ctx=context();
+async function readAloud(value,button) {
+    if (recording || controller) return;
+    const playing = button && speech?.button === button;
+    stopSpeech();
+    if (playing) return;
+    if (button) {
+        loop(false);
+        icon(button,'stop','Остановить озвучивание');
+    }
+    const current = speech = {button,cancel:new AbortController()};
     mode('talk','Говорю');
     try {
-        const sentences=text.match(/[^.!?…\n]+[.!?…]*/g) || [text];
-        const chunks=[];
-        for (const sentence of sentences) {
-            for (const piece of sentence.match(/[\s\S]{1,480}/g) || []) {
-                if (chunks.length && chunks.at(-1).length + piece.length < 380) chunks[chunks.length-1]+=' '+piece;
-                else chunks.push(piece);
-            }
-        }
-        for(const chunk of chunks) {
-            if(id!==generation) return;
-            const clip=await api('speak',{text:chunk});
-            if(id!==generation) return;
-            if(clip.speaker==='windows' && state?.neural && state.speaker!=='windows')
-                show('Нейроголос недоступен. Говорит Ирина.');
-            const bytes=Uint8Array.from(atob(clip.audio),c=>c.charCodeAt(0));
-            const pcm=new Int16Array(bytes.buffer);
-            if(id!==generation) return;
-            if(!pcm.length || ctx.state!=='running') throw Error();
+        const ctx=enableAudio();
+        let playback=Promise.resolve();
+        const chunks=markdownText(value).match(/.{1,190}(?=\s|$)|.{1,190}/gsu) || [];
+        for (const part of chunks) {
+            const text=part.trim();
+            if (!text) continue;
+            const clip=await api('speak',{text},current.cancel.signal);
+            await playback;
+            if (speech!==current) return;
+            if (ctx.state!=='running') throw Error();
+            const pcm=new Int16Array(Uint8Array.from(atob(clip.audio),c=>c.charCodeAt(0)).buffer);
+            if (!pcm.length) continue;
             const buffer=ctx.createBuffer(1,pcm.length,clip.rate);
             buffer.getChannelData(0).set(Float32Array.from(pcm,x=>x/32768));
-            const src=ctx.createBufferSource(), meter=ctx.createAnalyser(), wave=new Float32Array(512);
-            src.buffer=buffer; meter.fftSize=512; src.connect(meter).connect(ctx.destination);
-            output=src;
-            function tick(){
-                if (output!==src) return;
-                meter.getFloatTimeDomainData(wave);
-                pulse(Math.sqrt(wave.reduce((s,x)=>s+x*x,0)/wave.length)*7);
-                requestAnimationFrame(tick);
-            }
-            await new Promise(done => { src.onended=done; src.start(); tick(); });
-            meter.disconnect(); src.disconnect();
-            if(output===src) output=null;
+            const source=current.source=ctx.createBufferSource();
+            source.buffer=buffer;
+            source.connect(ctx.destination);
+            playback=new Promise(done=>{source.onended=()=>{source.disconnect();done();};});
+            source.start();
         }
-        if(id===generation) readyToListen();
+        await playback;
+        if (speech!==current) return;
+        stopSpeech();
+        if (!button) readyToListen();
     } catch {
-        if(id!==generation) return;
-        const voice=window.speechSynthesis?.getVoices().find(v=>v.localService && v.lang.startsWith('ru'));
-        if(!voice) { idle('Нет русского голоса Windows'); return; }
-        const u=new SpeechSynthesisUtterance(text);
-        u.voice=voice; u.lang='ru-RU'; u.rate=1.10; u.pitch=1.22; u.onboundary=()=>pulse(.85);
-        u.onend=u.onerror=()=>{if(id===generation)readyToListen();};
-        speechSynthesis.speak(u);
+        if (speech!==current) return;
+        stopSpeech();
+        idle('Не удалось озвучить ответ. Проверьте модель Ирина и устройство вывода.');
     }
 }
 function readyToListen() {
@@ -527,29 +501,6 @@ function readyToListen() {
         else loop(false);
     },650);
 }
-function volume() {
-    icon($('#volume'),sound?'volume':'off',sound?'Выключить голос':'Включить голос');
-    $('#volume').setAttribute('aria-pressed',String(sound));
-}
-$('#volume').onclick = () => {
-    sound=!sound; volume();
-    if(!sound && document.body.dataset.mode==='talk'){ stopOutput(); readyToListen(); }
-    if(!controller && !recording && document.body.dataset.mode==='idle') show(sound?'Голос включён':'Только текст');
-};
-volume();
-const speaker = $('#speaker');
-speaker.onchange = async () => {
-    if (!state || controller || recording) { speaker.value = state?.speaker; return; }
-    speaker.disabled = $('#demo').disabled = true;
-    try { state.speaker = await api('selectVoice',{speaker:speaker.value}); await refresh(); }
-    catch (e) { speaker.value = state.speaker; await dialog('Голос Ани',e.message,[],null); }
-    finally { speaker.disabled = $('#demo').disabled = false; }
-};
-$('#demo').onclick = () => {
-    if (controller || recording || !state) return;
-    loop(false); stopOutput(); navigate("voice");
-    speak('Привет! Я Аня. У меня для тебя кое-что есть. Хочешь послушать? Тогда давай начнём!');
-};
 $('#autoOpen').onclick = () => {
     if (!state || controller || recording || offline) return;
     const chat = state.user.chat;
@@ -559,9 +510,6 @@ $('#autoOpen').onclick = () => {
 };
 async function refresh(history = false) {
     if (!offline) state = await api('state');
-    $('#voices').hidden = !state.neural;
-    speaker.value = state.speaker;
-    $('#voiceName').textContent = 'Голос: '+(speaker.selectedOptions[0]?.textContent || 'Системный')+' • Русский';
     $('#title').textContent = state.user.chat;
     $('#autoOpen').setAttribute('aria-pressed', String(autoOpenChats.has(state.user.chat)));
     $('#status').textContent = [state.mode,state.model].filter(Boolean).join(' · ');
@@ -631,16 +579,16 @@ async function ask(text, silent=false, spoken=false) {
     if (offline) { notify('Для отправки откройте Anya Assistant Desktop.'); return; }
     if (controller || !text.trim() || recording || dlg.open) return;
     if (!spoken) loop(false);
-    stopOutput();
     controller = new AbortController();
     const signal=controller.signal, start=Date.now();
-    let partial='', current, answer='', problem='';
+    let partial='', current, problem='', answer='';
+    stopSpeech();
     if (!silent) {
-        context(); box.value=''; bubble(text,true);
+        box.value=''; bubble(text,true);
         mode('thinking','Думаю…');
     }
     icon($('#send'),'stop','Остановить');
-    const timer=setInterval(()=>{
+    const timer=spoken ? null : setInterval(()=>{
         if (!silent && !partial && !dlg.open) {
             const secs=Math.floor((Date.now()-start)/1000);
             mode('thinking','Думаю…',secs+' с'+(secs>5?' · Нажмите квадрат для остановки':''));
@@ -654,7 +602,7 @@ async function ask(text, silent=false, spoken=false) {
             current.update(partial);
         });
         if(!silent) {
-            answer=result.text;
+            answer = result.text;
             if(current) current.finish(answer,result.actions);
             else bubble(answer,false,result.actions);
             snippets.set(state.user.chat,text);
@@ -668,8 +616,7 @@ async function ask(text, silent=false, spoken=false) {
         clearInterval(timer); controller=null; icon($('#send'),'send','Отправить');
         if(!$('#chat').hidden) box.focus();
     }
-    if (answer && sound && (spoken || !text.startsWith('/'))) await speak(answer);
-    else if (spoken && !problem) readyToListen();
+    if (spoken && !problem && !signal.aborted && answer) await readAloud(answer);
     else idle(problem);
 }
 $('#compose').onsubmit=e=>{e.preventDefault();ask(box.value);};
@@ -691,7 +638,7 @@ $('#mode').onchange=async e=>{
 };
 $('#audioSettings').onclick = () => $('#audioPanel').showModal();
 $('#closeAudio').onclick = () => $('#audioPanel').close();
-for (const id of ['demo','loop']) $('#'+id).addEventListener('click',()=>$('#audioPanel').close(),true);
+for (const id of ['loop']) $('#'+id).addEventListener('click',()=>$('#audioPanel').close(),true);
 $('#menu').onclick = () => document.body.classList.toggle('open');
 document.addEventListener('click', e => {
     if (!e.target.closest('aside,#menu')) document.body.classList.remove('open');
@@ -778,12 +725,12 @@ $('#prefs').onclick = async () => {
     if (!state || controller || recording) return;
     loop(false);
     const cloud = state.cloud || {provider:'openai',endpoint:'',model:'',hasKey:false};
-    const result = await dialog('Память, профиль и облако','Профиль и история чатов хранятся на вашем ПК. Несекретные настройки облака сохраняются в cloud.json, ключ API — в диспетчере учётных данных Windows.',[
+    const result = await dialog('Память, профиль и облако','Имя и память общие для всех чатов. Облачная модель получает их вместе с сообщениями, описаниями и результатами инструментов, включая прочитанные файлы. Ключ API хранится в диспетчере учётных данных Windows.',[
         ['Как к вам обращаться',state.user.name,60],['Что Ане стоит помнить',state.user.preferences,500],
         ['Облачный провайдер',cloud.provider,32,['openai','openrouter','custom']],
         ['Модель облака',cloud.model,200,'input','openrouter: openai/gpt-4o-mini'],
         ['Адрес API (необязательно; для custom обязателен)',cloud.endpoint,500,'input','https://openrouter.ai/api/v1/chat/completions'],
-        ['Ключ API (оставьте пустым, чтобы не менять)', '',512,'password',cloud.hasKey?'Ключ сохранён':'Вставьте ключ API']]);
+        ['Ключ API для чата (пусто — оставить текущий)', '',512,'password',cloud.hasKey?'Ключ сохранён':'Вставьте ключ API']]);
     if (!result) return;
     await ask('/name ' + result[0],true); await ask('/memory ' + result[1],true);
     const [provider, model, endpoint, key] = result.slice(2);
@@ -799,35 +746,46 @@ $('#prefs').onclick = async () => {
 };
 $('#tools').onclick = () => state && dialog('Инструменты','Рабочая папка\n'+state.workspace+'\n\n'+state.tools.join('\n')+'\n\nДля записи введите /write заметка.txt текст. Веб-запросы обращаются к внешним сайтам.',[],null);
 async function listen() {
+    if (speech) { endLoop(); return; }
     if (controller) { loop(false); controller.abort(); return; }
     if (recording) { recording(false); return; }
-    if (document.body.dataset.mode==='talk') { loop(false); stopOutput(); idle(); return; }
-    if (document.body.dataset.mode==='request') {generation++;loop(false);idle();return;}
+    if (document.body.dataset.mode==='request') {loop(false);idle();return;}
     if (document.body.dataset.mode!=='idle') return;
     if (!state?.voice) { idle('Голосовая модель не загружена. Используйте клавиатуру.'); return; }
-    context(); stopOutput();
+    try { enableAudio(); } catch { /* Запись доступна и без аудиовыхода. */ }
     mode('listen','Слушаю','После паузы отправлю фразу · Esc — отмена');
     const capture = new AbortController();
     const id = ++sequence;
     recording = cancel => cancel ? capture.abort() : post('stop', id);
-    let words;
+    let words, draft;
     try {
         const result=await api('voice',{},capture.signal,(kind,value)=>{
-            if(kind==='level') pulse(value*9);
+            if(capture.signal.aborted) return;
+            if(kind==='level') pulse(value);
+            if(kind==='partial') {
+                draft ??= transcript('',true);
+                draft.textContent=value;
+                $('#transcript').scrollTop=$('#transcript').scrollHeight;
+                show($('#transcript').hidden ? value.slice(-60) : '');
+            }
             if(kind==='recognizing') mode('thinking','Распознаю речь…');
         },id);
         words=result.text;
     } catch(e) {
         idle(capture.signal.aborted?'Запись отменена':'Проверьте микрофон и доступ к нему в Windows.');
         return;
-    } finally { recording=null; pulse(0); }
+    } finally {
+        draft?.previousElementSibling?.remove();
+        draft?.remove();
+        recording=null;
+        pulse(0);
+    }
     if(capture.signal.aborted){idle('Запись отменена');return;}
     if(!words?.trim()){idle('Не расслышала. Попробуйте ещё раз.');return;}
     await ask(words,false,true);
 }
 sphere.onclick=mic.onclick=listen;
 document.addEventListener('visibilitychange',()=>{if(document.hidden){loop(false);if(recording)recording(true);}});
-window.speechSynthesis?.getVoices();
 idle();
 if (offline) {
     $('#commandSettings').disabled = true;
@@ -838,7 +796,7 @@ if (offline) {
     $('#audioSettings span').textContent = 'Встроенный';
     // Только для просмотра HTML без Photino.
     state = {user:{chat:'План поездки',name:'',preferences:''},chats:sample.map(row=>row[0]),
-        tools:['code.write_file','system.open_app','web.search'],history:[],speaker:'kseniya',neural:true,
+        tools:['code.write_file','system.open_app','web.search'],history:[],
         mode:'CommandOnly',model:'',workspace:'Демонстрация'};
     pins.add('Рабочие заметки');
     refresh(true);
@@ -855,7 +813,6 @@ if (offline) {
     transcript('Нужен ли зонт?',true);
     transcript('Да. Возьмите зонт на вечер.',false);
     $('#phase').textContent='Слушаю';
-    $('#voiceName').textContent='Голос: Лето • Русский';
 } else {
     refresh(true).then(()=>post('ready',++sequence)).catch(e=>idle(e.message));
 }

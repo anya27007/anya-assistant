@@ -9,12 +9,14 @@ AnyaAssistant использует сторонние NuGet-пакеты. Лиц
 | Компонент | Версия | Лицензия | Автор / проект |
 | --- | --- | --- | --- |
 | Photino.NET | 4.0.16 | Apache-2.0 | TryPhotino — https://github.com/tryphotino/photino.NET |
-| Vosk | 0.3.38 | Apache-2.0 | Alpha Cephei Inc — https://alphacephei.com/vosk/ |
+| sherpa-onnx | 1.13.8 | Apache-2.0 | https://github.com/k2-fsa/sherpa-onnx |
 | NAudio.WinMM | 2.2.1 | MIT | NAudio.WinMM — https://github.com/naudio/NAudio |
 | SharpConsoleUI | 2.11.1 | MIT | Nikolaos Protopapas — https://nickprotop.github.io/ConsoleEx/ |
 
-Голосовая модель `vosk-model-small-ru-0.22`, загружаемая скриптом
-`Build-Studio.ps1`, распространяется Alpha Cephei Inc. под Apache-2.0.
+Модель синтеза [Piper Ирина](https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ru_RU-irina-medium.tar.bz2) включает данные eSpeak NG. В поставляемой карточке MODEL_CARD лицензия обучающего набора RHVoice указана как Unknown.
+
+Голосовая модель [Zipformer RU INT8](https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-streaming-zipformer-small-ru-vosk-int8-2025-08-16.tar.bz2)
+получена из [модели Alpha Cephei](https://huggingface.co/alphacep/vosk-model-small-streaming-ru).
 
 ## Веб-инструменты
 

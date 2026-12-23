@@ -13,8 +13,8 @@ public sealed class ChatBridge : IDisposable
     private readonly StudioSession _session;
     private readonly Action<string> _send;
     private readonly string _channel;
-    private readonly NeuralSpeech _speech = new();
     private readonly Voice _voice = new();
+    private readonly Speaker _speaker = new();
     private readonly BridgeHandlerDispatcher _handlers;
     private readonly ConcurrentDictionary<Guid, TaskCompletionSource<bool>> _pending = new();
     private readonly ConcurrentDictionary<int, CancellationTokenSource> _requests = new();
@@ -28,7 +28,7 @@ public sealed class ChatBridge : IDisposable
         _session = session;
         _send = send;
         _channel = channel;
-        _handlers = new BridgeHandlerDispatcher(_voice, _speech);
+        _handlers = new BridgeHandlerDispatcher(_voice, _speaker);
     }
 
     public event Action? Ready;
@@ -134,8 +134,8 @@ public sealed class ChatBridge : IDisposable
     public void Dispose()
     {
         _lifetime.Cancel();
-        _speech.Dispose();
         _voice.Dispose();
+        _speaker.Dispose();
         _lifetime.Dispose();
     }
 }

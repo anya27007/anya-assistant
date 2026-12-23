@@ -43,6 +43,9 @@ internal static class MessageValidator
             case "state":
                 message = new StateMessage(id);
                 return true;
+            case "speak" when HasText(root, out var speech, 400):
+                message = new SpeakMessage(id, speech!);
+                return true;
             case "voice":
                 message = new VoiceMessage(id);
                 return true;
@@ -68,13 +71,6 @@ internal static class MessageValidator
                     autoOpen = flag.GetBoolean();
                 }
                 message = new AskMessage(id, askText!, autoOpen);
-                return true;
-            case "selectVoice" when count == 4 && TryString(root, "speaker", out var speaker)
-                && NeuralSpeech.IsSupported(speaker):
-                message = new SelectVoiceMessage(id, speaker!);
-                return true;
-            case "speak" when count == 4 && HasText(root, out var speakText, 600):
-                message = new SpeakMessage(id, speakText!);
                 return true;
             case "cloud" when count == 7 &&
                 HasCloudField(root, "provider", 1, 32, out var provider) &&
@@ -137,7 +133,7 @@ internal static class MessageValidator
         {
             "ready" or "state" or "voice" or "stop" or "cancel" or "commandList" => root.EnumerateObject().Count() == 3,
             "ask" => root.EnumerateObject().Count() is 4 or 5,
-            "speak" or "selectVoice" or "mode" or "commandRemove" => root.EnumerateObject().Count() == 4,
+            "speak" or "mode" or "commandRemove" => root.EnumerateObject().Count() == 4,
             "decision" or "search" or "commandAdd" => root.EnumerateObject().Count() == 5,
             "commandSave" => root.EnumerateObject().Count() is 6 or 7,
             "cloud" => root.EnumerateObject().Count() == 7,

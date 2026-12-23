@@ -48,12 +48,12 @@
   </form>
 </section>
 <section id="voice" hidden>
-  <header><div><h1>Голосовой режим</h1><small id="voiceName"></small></div>
+  <header><div><h1>Голосовой режим</h1></div>
     <button id="keyboard" class="outline"><img src="./imgKbd.svg" alt="">К тексту</button>
   </header>
   <div class="voice-layout">
     <div class="stage">
-      <div class="meta">Микрофон: системный <time>00:00</time></div>
+      <div class="meta">Микрофон: системный</div>
       <button id="sphere"><canvas width="640" height="640"></canvas><strong id="phase"></strong></button>
       <div class="controls">
         <button id="mic" aria-label="Начать запись"><img src="./imgMute.svg" alt=""></button>
@@ -88,9 +88,6 @@
       </div>
       <dialog id="audioPanel">
         <h2>Голос</h2>
-        <label id="voices">Голос Ани<select id="speaker"><option value="kseniya">Ксения</option><option value="baya">Бая</option><option value="xenia">Ксения · мягкая</option><option value="windows">Ирина · Windows</option></select></label>
-        <button id="demo">Послушать голос<span class="go"></span></button>
-        <button id="volume">Озвучивать ответы<span class="switch"></span></button>
         <button id="loop"><span>Диалог без рук</span><span class="go"></span></button>
         <button id="closeAudio" class="pink">Закрыть</button>
       </dialog>

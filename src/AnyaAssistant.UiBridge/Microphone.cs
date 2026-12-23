@@ -1,4 +1,6 @@
 using NAudio.Wave;
+using System.Runtime.CompilerServices;
+using System.Threading.Channels;
 
 namespace AnyaAssistant.UiBridge;
 
@@ -7,43 +9,52 @@ internal sealed class Microphone
     private readonly TaskCompletionSource _stop = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public void Stop() => _stop.TrySetResult();
 
-    public async Task<byte[]> CaptureAsync(Action<double> meter, CancellationToken token)
+    public async IAsyncEnumerable<float[]> CaptureAsync(Action<double> meter,
+        [EnumeratorCancellation] CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        using var input = new WaveInEvent { WaveFormat = new WaveFormat(16000, 16, 1), BufferMilliseconds = 50 };
-        using var audio = new MemoryStream();
+        using var input = new WaveInEvent { DeviceNumber = -1, WaveFormat = new WaveFormat(16000, 16, 1), BufferMilliseconds = 50 };
+        var frames = Channel.CreateUnbounded<float[]>(new() { SingleReader = true, SingleWriter = true });
         var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var voiced = 0;
-        var quiet = 0;
         input.DataAvailable += (_, e) =>
         {
             if (token.IsCancellationRequested) return;
-            audio.Write(e.Buffer, 0, e.BytesRecorded);
+            var samples = Voice.ConvertPcm16(e.Buffer.AsSpan(0, e.BytesRecorded));
+            frames.Writer.TryWrite(samples);
             double power = 0;
-            for (int i = 0; i + 1 < e.BytesRecorded; i += 2)
-            {
-                double value = BitConverter.ToInt16(e.Buffer, i) / 32768d;
-                power += value * value;
-            }
-            var level = Math.Sqrt(power / Math.Max(1, e.BytesRecorded / 2));
+            foreach (var sample in samples) power += sample * sample;
+            var level = Math.Sqrt(power / Math.Max(1, samples.Length));
             meter(level);
-            if (level > .018) { voiced++; quiet = 0; } else quiet++;
-            if ((voiced >= 2 && quiet >= 23) || audio.Length >= 960000) Stop();
         };
         input.RecordingStopped += (_, e) =>
         {
-            if (e.Exception != null) stopped.TrySetException(e.Exception);
-            else stopped.TrySetResult();
-            Stop();
+            frames.Writer.TryComplete(e.Exception);
+            stopped.TrySetResult();
         };
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
         limit.CancelAfter(TimeSpan.FromSeconds(30));
         using var registration = limit.Token.Register(Stop);
         input.StartRecording();
-        await _stop.Task;
-        input.StopRecording();
-        await stopped.Task;
-        token.ThrowIfCancellationRequested();
-        return audio.ToArray();
+        var stop = StopWhenRequestedAsync();
+        try
+        {
+            await foreach (var frame in frames.Reader.ReadAllAsync(token).ConfigureAwait(false))
+            {
+                token.ThrowIfCancellationRequested();
+                yield return frame;
+            }
+        }
+        finally
+        {
+            Stop();
+            await stop.ConfigureAwait(false);
+        }
+
+        async Task StopWhenRequestedAsync()
+        {
+            await _stop.Task.ConfigureAwait(false);
+            input.StopRecording();
+            await stopped.Task.ConfigureAwait(false);
+        }
     }
 }

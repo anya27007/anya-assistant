@@ -8,65 +8,6 @@ namespace AnyaAssistant.Studio.Tests;
 
 public sealed class VoiceTests : IDisposable
 {
-    [Fact]
-    public void BrightVoiceShortensPcmAndPreservesSilence()
-    {
-        var output = AnyaAssistant.UiBridge.VoiceStyle.Apply(new byte[22050 * 2]);
-        Assert.Equal(0, output.Length % 2);
-        Assert.Equal(1 / 1.10, output.Length / 44100d, .0001);
-        Assert.True(output.All(value => value == 0));
-    }
-
-    [Fact]
-    public void BrightVoicePreservesAudibleSignal()
-    {
-        var input = Enumerable.Range(0, 22050)
-            .SelectMany(i => BitConverter.GetBytes((short)(12000 * Math.Sin(2 * Math.PI * i / 100)))).ToArray();
-        var samples = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, short>(
-            AnyaAssistant.UiBridge.VoiceStyle.Apply(input));
-        int rises = 0;
-        for (int i = 1; i < samples.Length; i++)
-            if (samples[i-1] <= 0 && samples[i] > 0) rises++;
-        Assert.True(rises is >= 219 and <= 222);
-    }
-
-    [Fact]
-    public void NeuralVoiceRequiresInstalledPackageAndRemembersSelection()
-    {
-        var folder = Directory.CreateTempSubdirectory();
-        try
-        {
-            using var missing = new AnyaAssistant.UiBridge.NeuralSpeech(folder.FullName);
-            Assert.Equal("windows", missing.Selected);
-            var scripts = folder.CreateSubdirectory("env").CreateSubdirectory("Scripts");
-            File.WriteAllBytes(Path.Combine(scripts.FullName, "python.exe"), []);
-            File.WriteAllBytes(Path.Combine(folder.FullName, "v5_6_ru.pt"), []);
-            using var installed = new AnyaAssistant.UiBridge.NeuralSpeech(folder.FullName);
-            Assert.Equal("kseniya", installed.Selected);
-            installed.Select("baya");
-            Assert.Throws<ArgumentException>(() => installed.Select("../test"));
-            using var reopened = new AnyaAssistant.UiBridge.NeuralSpeech(folder.FullName);
-            Assert.Equal("baya", reopened.Selected);
-        }
-        finally { folder.Delete(true); }
-    }
-
-    [Fact]
-    public async Task BridgeRejectsUnexpectedSpeaker()
-    {
-        var folder = Directory.CreateTempSubdirectory();
-        try
-        {
-            using var session = new StudioSession(folder.FullName);
-            var messages = new List<string>();
-            using var bridge = new AnyaAssistant.UiBridge.ChatBridge(session, messages.Add, "test");
-            await bridge.ReceiveAsync("""{"channel":"test","id":1,"type":"selectVoice","speaker":"unknown"}""");
-            await bridge.ReceiveAsync("""{"channel":"test","id":2,"type":"selectVoice","speaker":"xenia","other":1}""");
-            Assert.Empty(messages);
-        }
-        finally { folder.Delete(true); }
-    }
-
     public VoiceTests() => TestIsolation.ClearAnyaEnvironment();
 
     public void Dispose() => TestIsolation.ClearAnyaEnvironment();

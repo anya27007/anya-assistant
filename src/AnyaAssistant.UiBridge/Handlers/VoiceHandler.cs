@@ -12,20 +12,47 @@ internal sealed class VoiceHandler(Voice voice) : IBridgeHandler
 
     public async Task<object> HandleAsync(BridgeMessage message, BridgeHandlerContext context)
     {
-        if (!voice.Available) throw new InvalidOperationException("Модель Vosk не установлена.");
+        if (!voice.Available) throw new InvalidOperationException("Модель sherpa-onnx не установлена.");
         var microphone = new Microphone();
         context.SetCapture(microphone);
-        byte[] audio;
         try
         {
-            audio = await microphone.CaptureAsync(level => context.Emit("level", level), context.CancellationToken);
+            var token = context.CancellationToken;
+            var frames = microphone.CaptureAsync(level => context.Emit("level", level), token);
+            var text = await RecognizeAsync(frames, context.Emit, token);
+            return new { text };
         }
         finally
         {
             context.SetCapture(null);
         }
 
-        context.Emit("recognizing", true);
-        return new { text = audio.Length < 4000 ? "" : voice.Transcribe(audio) };
+    }
+
+    internal async Task<string> RecognizeAsync(IAsyncEnumerable<float[]> frames,
+        Action<string, object> emit, CancellationToken token)
+    {
+        // Запускаем захват до первой загрузки модели, чтобы не потерять начало фразы.
+        await using var input = frames.GetAsyncEnumerator(token);
+        if (!await input.MoveNextAsync().ConfigureAwait(false)) return "";
+        using var stream = voice.OpenStream();
+        var previous = "";
+        var count = 0;
+        do
+        {
+            token.ThrowIfCancellationRequested();
+            var frame = input.Current;
+            count += frame.Length;
+            var text = voice.Accept(stream, frame);
+            if (text != previous)
+            {
+                previous = text;
+                emit("partial", text);
+            }
+            if (text.Length > 0 && voice.IsEndpoint(stream)) break;
+        } while (await input.MoveNextAsync().ConfigureAwait(false));
+        token.ThrowIfCancellationRequested();
+        emit("recognizing", true);
+        return count < 2000 ? "" : voice.Finish(stream);
     }
 }

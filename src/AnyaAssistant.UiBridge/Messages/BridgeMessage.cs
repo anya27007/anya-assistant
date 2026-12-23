@@ -13,16 +13,13 @@ internal sealed record StateMessage(int Id) : BridgeMessage(Id);
 internal sealed record AskMessage(int Id, string Text, bool AutoOpen) : BridgeMessage(Id);
 
 internal sealed record VoiceMessage(int Id) : BridgeMessage(Id);
+internal sealed record SpeakMessage(int Id, string Text) : BridgeMessage(Id);
 
 internal sealed record StopMessage(int Id) : BridgeMessage(Id);
 
 internal sealed record CancelMessage(int Id) : BridgeMessage(Id);
 
 internal sealed record DecisionMessage(int Id, Guid Key, bool Allow) : BridgeMessage(Id);
-
-internal sealed record SelectVoiceMessage(int Id, string Speaker) : BridgeMessage(Id);
-
-internal sealed record SpeakMessage(int Id, string Text) : BridgeMessage(Id);
 
 internal sealed record CloudMessage(int Id, string Provider, string Endpoint, string Model, string Key) : BridgeMessage(Id);
 

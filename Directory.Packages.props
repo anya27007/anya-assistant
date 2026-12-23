@@ -22,7 +22,7 @@
 
     <!-- UI, voice, web, terminal -->
     <PackageVersion Include="Photino.NET" Version="4.0.16" />
-    <PackageVersion Include="Vosk" Version="0.3.38" />
+    <PackageVersion Include="org.k2fsa.sherpa.onnx" Version="1.13.8" />
     <PackageVersion Include="NAudio.WinMM" Version="2.2.1" />
     <PackageVersion Include="AngleSharp" Version="1.9.1" />
     <PackageVersion Include="SharpConsoleUI" Version="2.11.1" />

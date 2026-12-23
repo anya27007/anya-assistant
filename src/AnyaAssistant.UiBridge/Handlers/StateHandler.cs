@@ -4,7 +4,7 @@ using AnyaAssistant.UiBridge.Messages;
 
 namespace AnyaAssistant.UiBridge.Handlers;
 
-internal sealed class StateHandler(Voice voice, NeuralSpeech speech) : IBridgeHandler
+internal sealed class StateHandler(Voice voice) : IBridgeHandler
 {
     public bool IsExclusive => false;
 
@@ -24,8 +24,6 @@ internal sealed class StateHandler(Voice voice, NeuralSpeech speech) : IBridgeHa
             session.History,
             session.UndoPath,
             voice = voice.Available,
-            neural = speech.Available,
-            speaker = speech.Selected,
             session.Model,
             cloud = session.CloudInfo,
             search = session.SearchInfo
