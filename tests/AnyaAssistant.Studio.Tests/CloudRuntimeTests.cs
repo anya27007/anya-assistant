@@ -1,8 +1,12 @@
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using AnyaAssistant.Abstractions.Interfaces;
 using AnyaAssistant.Abstractions.Models;
+using AnyaAssistant.Application.Agent;
 using AnyaAssistant.Application.Chat;
+using AnyaAssistant.Application.Permissions;
+using AnyaAssistant.Application.Tools;
 using AnyaAssistant.Runtime;
 using Microsoft.Extensions.Configuration;
 using Xunit;
@@ -99,6 +103,51 @@ public sealed class CloudRuntimeTests : IDisposable
     }
 
     [Fact]
+    public async Task CloudUsesSavedProfileAcrossChatsAndDropsItAfterForget()
+    {
+        var handler = new CapturingHandler();
+        using var http = new HttpClient(handler);
+        var cloud = Create(new FakeSecrets(), http);
+        cloud.Save("openrouter", null, "~deepseek/deepseek-flash-latest");
+        cloud.SaveKey("openrouter", null, "test-key");
+        ChatSession Open() => new(new FileChatSessionStorage(_temp.FullName), cloud.CreateBrain(),
+            new ToolRegistry(), new PermissionService(new RiskClassifier()), new AgentOptions(),
+            BrainModes.Cloud, cloud.Load().Model, _temp.FullName, false);
+        static Task<bool> Deny(string _) => Task.FromResult(false);
+        const string question = "Что ты помнишь из моих настроек?";
+        using (var first = Open())
+        {
+            await first.Ask("/name Мира", Deny, default);
+            await first.Ask("/memory Люблю астрономию", Deny, default);
+        }
+
+        using var session = Open();
+        await session.Ask("/chat Другой чат", Deny, default);
+        await session.Ask(question, Deny, default);
+        using var doc = JsonDocument.Parse(handler.Body);
+        var messages = doc.RootElement.GetProperty("messages");
+        Assert.Equal("system", messages[0].GetProperty("role").GetString());
+        var prompt = messages[0].GetProperty("content").GetString();
+        Assert.Contains("Мира", prompt);
+        Assert.Contains("Люблю астрономию", prompt);
+        Assert.Equal(question, Assert.Single(session.History).Question);
+
+        await session.Ask("/memory Учу испанский", Deny, default);
+        await session.Ask(question, Deny, default);
+        using var updated = JsonDocument.Parse(handler.Body);
+        var current = updated.RootElement.GetProperty("messages")[0].GetProperty("content").GetString();
+        Assert.Contains("Учу испанский", current);
+        Assert.DoesNotContain("Люблю астрономию", current);
+
+        await session.Ask("/forget", Deny, default);
+        await session.Ask(question, Deny, default);
+        using var cleared = JsonDocument.Parse(handler.Body);
+        var empty = cleared.RootElement.GetProperty("messages")[0].GetProperty("content").GetString();
+        Assert.DoesNotContain("Мира", empty);
+        Assert.DoesNotContain("Учу испанский", empty);
+    }
+
+    [Fact]
     public async Task CreateBrainSendsOpenRouterHeadersAndAuthorization()
     {
         FakeSecrets secrets = new();
@@ -146,7 +195,33 @@ public sealed class CloudRuntimeTests : IDisposable
         public void Delete(string target) => Store.Remove(target);
     }
 
-    private sealed class CapturingHandler : HttpMessageHandler
+    [Fact]
+    public async Task OpenRouterUnauthorizedExplainsKeyTypeWithoutExposingSecrets()
+    {
+        var handler = new CapturingHandler(HttpStatusCode.Unauthorized);
+        using var http = new HttpClient(handler);
+        var cloud = Create(new FakeSecrets(), http);
+        cloud.Save("openrouter", null, "~deepseek/deepseek-flash-latest");
+        cloud.SaveKey("openrouter", null, "sk-or-private");
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            cloud.CreateBrain().ProcessAsync(new BrainRequest { Message = "привет" }));
+        var message = SessionErrors.Error(error);
+        Assert.Contains("HTTP 401", message);
+        Assert.Contains("Management Keys", message);
+        Assert.DoesNotContain("sk-or-private", message);
+        Assert.Contains("~deepseek/deepseek-flash-latest", handler.Body);
+    }
+
+    [Fact]
+    public void HttpFailureIsDistinctFromNetworkFailure()
+    {
+        var error = new HttpRequestException("private", null, HttpStatusCode.PaymentRequired);
+        Assert.Contains("HTTP 402", SessionErrors.Error(error));
+        Assert.DoesNotContain("private", SessionErrors.Error(error));
+        Assert.Contains("Нет связи", SessionErrors.Error(new HttpRequestException()));
+    }
+
+    private sealed class CapturingHandler(HttpStatusCode status = HttpStatusCode.OK) : HttpMessageHandler
     {
         public System.Net.Http.Headers.AuthenticationHeaderValue? Authorization { get; private set; }
         public string? Title { get; private set; }
@@ -162,7 +237,7 @@ public sealed class CloudRuntimeTests : IDisposable
             ContentType = request.Content?.Headers.ContentType?.MediaType;
             Body = request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(token);
             string body = """{"choices":[{"message":{"content":"{\"text\":\"ответ\",\"toolCalls\":[]}"}}]}""";
-            return new HttpResponseMessage(HttpStatusCode.OK)
+            return new HttpResponseMessage(status)
             {
                 Content = new StringContent(body, Encoding.UTF8, "application/json")
             };

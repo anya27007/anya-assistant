@@ -52,14 +52,25 @@ public sealed class CloudOpenAiCompatibleBrain : IBrain
             throw new ArgumentException("Сообщение пользователя не может быть пустым.", nameof(request));
         }
 
-        var payload = new
+        var functions = request.AvailableTools.Count == 0 ? null : new CloudFunctions(request.AvailableTools);
+        object payload = functions?.Payload(_model, request) ?? new
         {
             model = _model,
             messages = BrainProtocol.BuildMessages(request),
             temperature = 0.2
         };
 
-        return await BrainProtocol.SendAsync(_httpClient, _chatCompletionsEndpoint,
-            JsonSerializer.Serialize(payload), _apiKey, cancellationToken, _headers);
+        try
+        {
+            return await BrainProtocol.SendAsync(_httpClient, _chatCompletionsEndpoint,
+                JsonSerializer.Serialize(payload), _apiKey, cancellationToken, _headers,
+                functions == null ? null : functions.Parse);
+        }
+        catch (HttpRequestException e) when (e.StatusCode == System.Net.HttpStatusCode.Unauthorized
+            && _chatCompletionsEndpoint.Host.Equals("openrouter.ai", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                "OpenRouter отклонил ключ для генерации (HTTP 401). В настройках облака укажите действующий API-ключ из openrouter.ai/settings/keys. Управляющие ключи (Management Keys) для чата не подходят.", e);
+        }
     }
 }

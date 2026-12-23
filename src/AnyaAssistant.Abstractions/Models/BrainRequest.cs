@@ -4,6 +4,8 @@ public sealed class BrainRequest
 {
     public IReadOnlyList<AnyaAssistant.Abstractions.Interfaces.Turn> History { get; init; } = [];
     public string Message { get; init; } = string.Empty;
+    public string UserName { get; init; } = string.Empty;
+    public string UserPreferences { get; init; } = string.Empty;
 
     public IReadOnlyList<ToolDefinition> AvailableTools { get; init; }
         = Array.Empty<ToolDefinition>();

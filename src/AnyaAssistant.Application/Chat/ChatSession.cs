@@ -196,16 +196,10 @@ public sealed class ChatSession : IDisposable
                 Store.Save(text, hello);
                 return new(hello, []);
             }
-            if (Mode == BrainModes.Local && _local != null && registered == null && !operation.StartsWith('/'))
-            {
-                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
-                deadline.CancelAfter(TimeSpan.FromMinutes(4));
-                var answer = await LiveChat.Stream(_local, text, User, History, onText, deadline.Token, Model);
-                Store.Save(text, answer);
-                return new(answer, []);
-            }
             if (operation == "/agent" && value.Length != 0) text = value;
             var brain = registered ?? _brain;
+            if (Mode == BrainModes.Local && _local != null && registered == null && !operation.StartsWith('/'))
+                brain = new LiveChat.StreamingBrain(_local, User, onText, Model);
             if (brain == null)
                 return new("Облачный клиент отключён. Проверьте настройки и выполните /mode Cloud.", []);
             var agent = new AgentService(brain, _registry, _permissions, _options, Store);
@@ -233,8 +227,8 @@ public sealed class ChatSession : IDisposable
                     [call.ToolName + " — " + call.Status],
                     [ToActivity(call)]);
             }
-            var response = await agent.ProcessAsync(text, Decision,
-                allowTools: registered != null || operation == "/agent" || _commands == null, token);
+            var useProfile = registered == null && Mode is BrainModes.Cloud or BrainModes.Local or BrainModes.CommandOnly;
+            var response = await agent.ProcessAsync(text, Decision, useProfile ? User : null, token);
             return new(response.IterationLimitReached
                     ? "Достигнут лимит итераций агента. Запрос остановлен."
                     : response.BrainText,

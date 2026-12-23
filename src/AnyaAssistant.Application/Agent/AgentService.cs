@@ -4,6 +4,7 @@ using AnyaAssistant.Abstractions.Enums;
 using AnyaAssistant.Abstractions.Interfaces;
 using AnyaAssistant.Abstractions.Models;
 using AnyaAssistant.Abstractions.Tools;
+using AnyaAssistant.Application.Chat;
 using AnyaAssistant.Application.Tools;
 
 namespace AnyaAssistant.Application.Agent;
@@ -92,18 +93,18 @@ public sealed class AgentService
         string message,
         AgentConfirmationHandler? confirmationHandler,
         CancellationToken cancellationToken = default) =>
-        ProcessAsync(message, confirmationHandler, true, cancellationToken);
+        ProcessAsync(message, confirmationHandler, null, cancellationToken);
 
     internal async Task<AgentResponse> ProcessAsync(
         string message,
         AgentConfirmationHandler? confirmationHandler,
-        bool allowTools,
+        Profile? profile,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(message);
         cancellationToken.ThrowIfCancellationRequested();
 
-        var availableTools = allowTools ? _toolRegistry.GetDefinitions() : [];
+        var availableTools = _toolRegistry.GetDefinitions();
         var brain = _brain.CreateRequestScope();
 
         var results = new List<ToolCallResult>();
@@ -133,6 +134,8 @@ public sealed class AgentService
                 {
                     History = history,
                     Message = message,
+                    UserName = profile?.Name ?? "",
+                    UserPreferences = profile?.Preferences ?? "",
                     AvailableTools = availableTools,
                     PreviousToolCalls = previousCalls.ToArray(),
                     ToolResults = toolResults.ToArray()
@@ -143,12 +146,6 @@ public sealed class AgentService
 
             if (brainResponse.ToolCalls.Count == 0)
             {
-                break;
-            }
-
-            if (!allowTools)
-            {
-                lastText = "Для запуска инструмента добавьте фразу в реестр команд или используйте /agent.";
                 break;
             }
 

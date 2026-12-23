@@ -28,7 +28,7 @@ public sealed class ChatSessionTests
             new PermissionService(new RiskClassifier()), new AgentOptions(), "Cloud", "", "/workspace", false,
             commands: settings);
         var plain = await session.Ask("открой приложение", Deny, default, autoOpen: true);
-        Assert.Empty(plain.Actions);
+        Assert.Contains("Denied", Assert.Single(plain.Actions));
         var reply = await session.Ask("моя команда", Deny, default, autoOpen: enabled);
         Assert.Contains(executed ? "Executed" : "Denied", Assert.Single(reply.Actions));
     }
