@@ -1,11 +1,19 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Цикл агента, разрешения, парсер. -->
   <PropertyGroup>
     <RootNamespace>AnyaAssistant.Application.Tests</RootNamespace>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\..\src\AnyaAssistant.Application\AnyaAssistant.Application.csproj" />
     <ProjectReference Include="..\..\src\AnyaAssistant.Abstractions\AnyaAssistant.Abstractions.csproj" />
+    <!-- Нужен, чтобы пример плагина собирался и попадал в выход тестов. -->
+    <ProjectReference Include="..\..\samples\AnyaAssistant.Plugins.Sample\AnyaAssistant.Plugins.Sample.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
   </ItemGroup>
 </Project>

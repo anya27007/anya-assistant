@@ -1,0 +1,10 @@
+{
+  "apiVersion": 1,
+  "id": "anya.web",
+  "name": "Web",
+  "version": "1.0.0",
+  "assembly": "AnyaAssistant.Plugins.Web.dll",
+  "entryType": "AnyaAssistant.Plugins.Web.Plugin",
+  "dependencies": ["AngleSharp.dll"],
+  "enabled": true
+}

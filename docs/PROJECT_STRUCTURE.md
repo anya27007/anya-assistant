@@ -1,272 +1,46 @@
-# Структура проекта anya-assistant
+# Структура решения
 
-Практическая карта репозитория: какой проект за что отвечает и что класть в
-каждую папку. Соответствует ТЗ v0.5: локальное приложение для Windows 11 Pro x64
-на .NET 10 с двумя интерфейсами — CLI и Web UI в окне Photino.NET.
+[Анализ архитектуры](ANALYSIS.md) · [Провайдеры DLL](PROVIDERS.md) · [Схема SQLite](DATA_MODEL.md)
 
-Сейчас это каркас: проекты, папки и контракты. Бизнес-логика добавляется по
-этапам из раздела 9 технического задания.
+В корне находится AnyaAssistant.slnx. Все проекты собираются для .NET 10,
+версии NuGet-пакетов централизованы в `Directory.Packages.props`
+(`ManagePackageVersionsCentrally`), общие свойства — в `Directory.Build.props`.
 
-## 1. Верхний уровень
-
-```text
-anya-assistant/
-  AnyaAssistant.slnx        решение .NET
-  Directory.Build.props     общие настройки сборки (net10.0, nullable)
-  REUSE.toml                лицензии и авторы по путям
-  docs/                     ТЗ, модель данных, UML и эта карта
-  LICENSES/                 тексты GPL-3.0 и LGPL-3.0
-  plugins/                  внешние плагины пользователя (plugin.json)
-  samples/                  пример внешнего плагина
-  src/                      проекты приложения
-  tests/                    unit-тесты
-```
-
-## 2. Слои и зависимости
-
-```text
-        CLI Host                     Photino Desktop Host
-   Command Router                   окно + Web UI (HTML/CSS/JS)
-        │                                   │
-        │                           UI Bridge (JSON, схема)
-        │                                   │
-        └──────────────► Application ◄──────┘
-                            │
-        ┌───────────────────┼────────────────────┐
-        ▼                   ▼                    ▼
-   Abstractions        Brains / Plugins.*   Infrastructure
-   контракты, модели   IBrain, ITool        SQLite, секреты
-                            │
-                            ▼
-                         Platform
-                    Windows: файлы, процессы,
-                    Git, терминал
-```
-
-Правила:
-
-- `AnyaAssistant.Abstractions` не зависит ни от чего и публикуется как SDK.
-- Проект плагина ссылается только на `AnyaAssistant.Abstractions`.
-- `Application` не знает о конкретных мозгах, инструментах, Windows и UI:
-  получает их через интерфейсы и DI.
-- `CLI` и `Desktop` — хосты. Бизнес-логики в них нет: разобрать ввод, вызвать
-  сервис, показать результат.
-- `CLI` не зависит от Photino.NET и работает без Web UI.
-- `Desktop` не вызывает `Application` напрямую из JavaScript: только через
-  `UiBridge`.
-- Всё, что обращается к ОС, спрятано за интерфейсами в `Platform`.
-
-## 3. Проекты
-
-| Проект | Ответственность | Лицензия |
-| --- | --- | --- |
-| `AnyaAssistant.Abstractions` | Контракты, модели, enum, SDK плагинов | LGPL-3.0-or-later |
-| `AnyaAssistant.Application` | Прикладное ядро: агент, режимы, разрешения, сессии, реестр инструментов, рабочие области | GPL-3.0-or-later |
-| `AnyaAssistant.Brains` | Реализации `IBrain`: CommandOnly, Cloud, Local | GPL-3.0-or-later |
-| `AnyaAssistant.Infrastructure` | SQLite/EF Core, репозитории, настройки, секреты | GPL-3.0-or-later |
-| `AnyaAssistant.Platform` | Адаптеры Windows: файлы, процессы, Git, терминал | GPL-3.0-or-later |
-| `AnyaAssistant.Plugins.System` | Инструменты управления ПК | GPL-3.0-or-later |
-| `AnyaAssistant.Plugins.Code` | Инструменты режима «Код» и контекст проекта | GPL-3.0-or-later |
-| `AnyaAssistant.Plugins.Web` | `web_search` и `web_fetch` | GPL-3.0-or-later |
-| `AnyaAssistant.Cli` | CLI Host, Command Router, ввод/вывод, подтверждения | GPL-3.0-or-later |
-| `AnyaAssistant.UiBridge` | Проверка сообщений Web UI и вызов прикладных сервисов | GPL-3.0-or-later |
-| `AnyaAssistant.Desktop` | Photino Desktop Host, окно, встроенный Web UI | GPL-3.0-or-later |
-
-Два хоста используют одни и те же сервисы `Application`, поэтому сессии,
-разрешения и аудит у CLI и Web UI общие.
-
-## 4. Что класть в папки
-
-### AnyaAssistant.Abstractions
-
-| Папка | Содержимое |
+| Проект в src/AnyaAssistant.* | Где искать реализацию |
 | --- | --- |
-| `Models/` | Сущности и DTO: `Session`, `Message`, `ToolInvocation`, `AuditEntry`, `BrainProfile`, `Workspace`, `PluginRecord`, `SessionArtifact` |
-| `Enums/` | `BrainKind`, `SessionMode`, `MessageRole`, `RiskLevel`, `PermissionDecision`, `ToolInvocationStatus`, `AuditDecision`, `ArtifactKind` |
-| `Interfaces/` | `IBrain`, `ITool`, `IToolRegistry`, `IPermissionService`, `ISecretStore`, `ISessionService`, `IWorkspaceManager`, `ICodeContextProvider`, репозитории |
-| `Tools/` | `ToolDescriptor`, `ToolCall`, `ToolResult` — общие структуры вызова инструмента |
+| Abstractions | Interfaces, Models и Tools содержат контракты, имена инструментов и проверку аргументов |
+| Application | Agent/AgentService управляет циклом и подтверждениями. Chat/ChatSession — единое ядро диалога: профиль, чат, история, команды, маршрутизация запросов и локальный streaming; ChatSettingsService держит единую логику `/config`, ключей Cloud API и настроек поиска (CLI-команды только делегируют); BrainMode/BrainModes описывают режимы. LiveChat, ChatIntent, Profile и порт хранения `IChatSessionStorage` также здесь. Permissions, Workspaces, Tools и Plugins отвечают за разрешения, область проекта, валидацию аргументов, реестр и загрузку DLL с `plugins.lock` и списком доверенных |
+| Brains | CommandOnly разбирает локальные команды, Local и Cloud используют Shared/BrainProtocol для сборки промпта и разбора ответа |
+| Platform | Applications собирает каталог Windows, включая ярлыки, реестр, системные и упакованные приложения (AUMID). Files/Process/Terminal — общие адаптеры ОС для Windows и Linux: корзина/проводник или xdg-open, безопасный запуск процессов без shell, shell-команды (cmd.exe или /bin/sh). Git в Platform не входит |
+| Infrastructure | Persistence/ConversationStore хранит сообщения и аудит в SQLite через EF Core. Security/WindowsSecretStore читает общие учётные данные Windows |
+| Plugins.System | Tools содержит запуск приложения с подтверждением, выполнение shell-команд (`system.run_command`) и инструменты чтения системных данных |
+| Plugins.Code | Tools содержит список, поиск, чтение, запись, правку и удаление в корзину файлов, Git-инструменты (`git_status/log/diff/branch/commit`), GitClient поверх ProcessRunner, DirectoryLease и список запретных путей с секретами. Команды сборки/тестов и контрольные точки — в планах |
+| Plugins.Web | Tools содержит HTTPS-клиент, проверку адресов, Google, SearXNG и Bing RSS |
+| Cli | Hosting/ServiceRegistration собирает зависимости и подключает `ChatSession` к TUI и one-shot `ask`, Input разбирает аргументы, Commands выполняет команды и отображает результат, Ui/ChatWindow — только интерфейс |
+| UiBridge | ChatBridge проверяет размер, тип и схему сообщений. Передаёт вопросы, ответы, решения и голосовые события. Структура: `Messages/` — типизированные сообщения и исходящие конверты, `Validation/` — `MessageValidator`, `Handlers/` — обработчики State/Cloud/Ask/Voice/Speak и диспетчер |
+| Runtime | RuntimeServices регистрирует общие сервисы и `ChatSession`, CloudRuntime хранит облачный профиль OpenRouter/OpenAI и ключ через Windows Credential Manager, FileChatSessionStorage хранит профиль и сообщения, StudioSession — тонкая оболочка для консоли и Desktop, LegacyDataMigration переносит старые данные. Пространство имён `AnyaAssistant.Runtime` |
+| Desktop | Photino открывает встроенный HTML. Обработчик app:// выдаёт ресурсы из сборки |
 
-Внешних NuGet-зависимостей быть не должно: этот проект — SDK для авторов
-плагинов.
+## Поставка инструментов
 
-### AnyaAssistant.Application
+[Штатные плагины](PLUGINS.md) реализуют IAnyaPlugin (API v1) из Abstractions. Runtime передаёт PluginContext в конструктор. Реализация ReviewedWriter находится в Code, фабрика поиска в Web.
 
-| Папка | Содержимое |
-| --- | --- |
-| `Agent/` | `AgentOrchestrator`: цикл brain → tool call → permission → tool result → brain, лимит итераций, отмена |
-| `Modes/` | `ModeCoordinator`: выбор `IBrain`, ручной режим «Код», fallback неизвестной команды на резервный профиль |
-| `Permissions/` | `PermissionService`, `RiskClassifier`: уровни Safe / Moderate / Dangerous / Critical |
-| `Sessions/` | `SessionService`: создание, открытие, история и жизненный цикл chat/code-сессий |
-| `Tools/` | `ToolRegistry`: регистрация инструментов, поиск по имени, описания для модели |
-| `Workspaces/` | `WorkspaceManager`: выбор, проверка и нормализация путей рабочей области |
+## Хранение
 
-### AnyaAssistant.Brains
+Каталог данных по умолчанию — `%LOCALAPPDATA%\AnyaAssistant` (переопределяется
+`--data-dir`, `ANYA_DATA`, устаревшим `ANYA_STUDIO_DATA`). Таблица Entries
+содержит идентификатор записи, время UTC, имя сессии и либо пару
+Question/Answer, либо Tool/Status. История по умолчанию выключена: Studio хранит
+чат «Основной» в памяти, а SQLite пишет именованные чаты и режим
+`ANYA_SAVE_HISTORY=1`. Для истории сохраняется до 4096 символов каждого
+сообщения, модель получает до восьми последних пар. Смена имени сессии не
+удаляет предыдущие строки. Аудит пишется на этапе выполнения или решения
+(`Executed`/`Denied`/`Failed`), без аргументов и результата. Файл базы
+создаётся при первом обращении к истории или аудиту.
 
-| Папка | Содержимое |
-| --- | --- |
-| `CommandOnly/` | `CommandOnlyBrain`: разбор ввода по зарегистрированным командам без сети |
-| `Cloud/` | `CloudBrain`: OpenAI-совместимый endpoint, ключ из `ISecretStore` |
-| `Local/` | `LocalBrain`: Ollama или совместимый локальный endpoint |
+## Тесты и примеры
 
-### AnyaAssistant.Infrastructure
-
-| Папка | Содержимое |
-| --- | --- |
-| `Persistence/` | `AnyaDbContext`, конфигурации сущностей, миграции EF Core, репозитории сессий, сообщений, вызовов, аудита, профилей и рабочих областей |
-| `Security/` | `WindowsCredentialSecretStore` — реализация `ISecretStore` через Windows Credential Manager |
-| `Settings/` | Модель настроек, чтение/запись JSON в каталог данных пользователя |
-
-### AnyaAssistant.Platform
-
-| Папка | Содержимое |
-| --- | --- |
-| `Files/` | Поиск, чтение, запись, перемещение файлов; удаление в Корзину Windows |
-| `Process/` | Запуск приложений, открытие файлов, папок и URL |
-| `Git/` | `GitAdapter`: status, log, diff, branch, commit |
-| `Terminal/` | `TerminalAdapter`: запуск команд, захват вывода, таймауты |
-
-### AnyaAssistant.Plugins.System
-
-| Папка | Содержимое |
-| --- | --- |
-| `Tools/` | `OpenApplicationTool`, `OpenPathTool`, `OpenUrlTool`, `SearchFilesTool`, `ListDirectoryTool`, `ReadFileTool`, `WriteFileTool`, `MoveFileTool` |
-
-### AnyaAssistant.Plugins.Code
-
-| Папка | Содержимое |
-| --- | --- |
-| `Context/` | `CodeContextBuilder`: структура проекта, Git, diff, вывод терминала, ошибки сборки и тестов |
-| `Tools/` | `ReadFileWithLinesTool`, `SearchProjectTool`, `ApplyPatchTool`, `GitStatusTool`, `GitDiffTool`, `GitCommitTool`, `RunTerminalTool`, `BuildProjectTool`, `RunTestsTool`, `RollbackTool` |
-
-### AnyaAssistant.Plugins.Web
-
-| Папка | Содержимое |
-| --- | --- |
-| `Tools/` | `WebSearchTool`, `WebFetchTool`; очистка HTML, лимиты размера и времени, блокировка localhost и приватных адресов |
-
-### AnyaAssistant.Cli
-
-| Папка | Содержимое |
-| --- | --- |
-| корень | `Program.cs`: сборка DI, запуск интерактивного или однокомандного режима |
-| `Commands/` | `CommandRouter` и обработчики: сессии, режимы, рабочие области, настройки, аудит |
-| `Input/` | Разбор аргументов, валидация ввода, интерактивное чтение строк |
-| `Output/` | Вывод ответов и стриминга, отображение вызовов инструментов, диалоги подтверждения |
-
-### AnyaAssistant.UiBridge
-
-| Папка | Содержимое |
-| --- | --- |
-| `Messages/` | Модели протокола `id`, `type`, `payload`: запросы из Web UI и события в Web UI |
-| `Validation/` | Проверка типа сообщения, схемы payload и максимального размера; отклонение неизвестных сообщений |
-| `Handlers/` | Обработчики разрешённых типов сообщений: вызов сервиса `Application`, подписка на события, отмена запроса |
-| корень | `UiBridge`: точка входа моста, регистрация обработчиков, отправка событий через `SendWebMessage` |
-
-Мост не даёт вызывать произвольные .NET-методы: только зарегистрированные типы
-сообщений с проверенным payload.
-
-### AnyaAssistant.Desktop
-
-| Папка | Содержимое |
-| --- | --- |
-| корень | `Program.cs`: создание окна Photino.NET, регистрация схемы `app://`, запуск UI Bridge |
-| `WebUI/` | `index.html`, `styles.css`, `app.js` — статические файлы, встраиваемые в сборку |
-| `Bridge/` | Подключение `UiBridge` к окну: `SendWebMessage`, `window.external.sendMessage`, маршрутизация ответов |
-
-Пакет — только `Photino.NET`. `Photino.NET.Server`, `Photino.Blazor` и
-`Microsoft.AspNetCore.*` не подключаются: HTTP-сервера и сетевого порта нет.
-
-### tests и samples
-
-| Путь | Содержимое |
-| --- | --- |
-| `tests/AnyaAssistant.Application.Tests` | Тесты агента, разрешений, сессий, режимов |
-| `tests/AnyaAssistant.Plugins.Tests` | Тесты System, Code и Web инструментов |
-| `samples/AnyaAssistant.Plugins.Sample` | Пример внешнего плагина, ссылается только на Abstractions |
-| `plugins/` | Пользовательские плагины `plugins/<id>/plugin.json` |
-
-## 5. Поток сообщений Web UI
-
-```text
-Web UI (JS)
-   │ window.external.sendMessage(JSON: id, type, payload)
-   ▼
-Photino Desktop Host
-   │ MessageReceived
-   ▼
-UiBridge.Validation ──► отклонено: событие error, запись в аудит
-   │ ok
-   ▼
-UiBridge.Handlers ──► Application (сессия, агент, разрешение)
-   │
-   ▼
-SendWebMessage(JSON: id, type, payload) ──► Web UI
-```
-
-Правила протокола:
-
-- `id` связывает запрос, потоковый ответ, запрос подтверждения и отмену.
-- Отмена — сообщение `cancel` с тем же `id`; оно передаётся в
-  `CancellationToken` прикладного сервиса.
-- Решение по подтверждению принимается только для `id`, который запрашивал
-  `PermissionService`; решение без запроса отклоняется.
-- Текст модели, инструментов и веб-страниц выводится как текст, не как HTML.
-- В Release DevTools и контекстное меню WebView отключены.
-
-## 6. Куда добавлять новое
-
-| Задача | Куда |
-| --- | --- |
-| Новая CLI-команда | `Cli/Commands`, зарегистрировать в `CommandRouter` |
-| Новый инструмент | Класс `ITool` в `Plugins.<Набор>/Tools` и регистрация в DI |
-| Новый мозг или провайдер | `Brains/<Kind>`, реализация `IBrain` |
-| Новая сущность БД | `Abstractions/Models`, конфигурация и миграция в `Infrastructure/Persistence` |
-| Новый системный вызов Windows | Интерфейс в `Abstractions`, реализация в `Platform` |
-| Новая настройка | Модель в `Infrastructure/Settings`, секреты — только в `ISecretStore` |
-| Новый тип сообщения Web UI | Модель в `UiBridge/Messages`, проверка в `Validation`, обработчик в `Handlers` |
-| Новый экран Web UI | `Desktop/WebUI`, без бизнес-логики и без прямых вызовов .NET |
-
-## 7. Кто что делает
-
-| Участник | Проекты и папки |
-| --- | --- |
-| сас | `Desktop`, `UiBridge`, `Abstractions`, `Cli`, `Platform`, `Infrastructure`, `Application/Sessions`, `Application/Workspaces`, `Application/Modes` |
-| гей | `Brains`, `Plugins.System`, `Plugins.Code`, `Plugins.Web`, `Application/Agent`, `Application/Permissions`, `Application/Tools` |
-| айдк | `Desktop/WebUI` |
-
-Правила работы втроём:
-
-- `Abstractions` меняет только владелец контрактов; остальные присылают PR.
-- Новый вызов ОС сначала появляется интерфейсом в `Abstractions`, потом
-  реализацией в `Platform`.
-- Web UI не обходит `UiBridge` и не вызывает `Application` напрямую.
-- Один проект — один владелец, чтобы не ловить конфликты в Git.
-
-## 8. Соглашения
-
-- Пространство имён совпадает с путём: `AnyaAssistant.Plugins.System.Tools`.
-- Один публичный тип — один файл.
-- Все методы с вводом-выводом принимают `CancellationToken`.
-- Заголовок лицензии в исходниках ставится по шаблону ниже (в Abstractions —
-  `LGPL-3.0-or-later`).
-
-<!-- REUSE-IgnoreStart -->
-```csharp
-// SPDX-License-Identifier: GPL-3.0-or-later
-```
-<!-- REUSE-IgnoreEnd -->
-- API-ключи не попадают в SQLite, JSON, логи и артефакты.
-- HTML/CSS/JS не содержат бизнес-логики и не обращаются к файлам и сети.
-
-## 9. Пустые папки и `.gitkeep`
-
-Git не хранит пустые каталоги. Пока в папке нет `.cs`-файлов, там лежит
-`.gitkeep`, чтобы структура попала в репозиторий. Файл ничего не делает и
-удаляется, как только в папке появляется реальный код.
-
-## 10. Документы
-
-- `docs/anya-assistant_Technical_Specification_v0_5.docx` — требования.
-- `docs/anya-assistant_SQLite_Data_Model_v0.4.docx` — сущности, DDL, индексы.
-- `docs/anya-assistant_UML_Models_v0.4.docx` — компоненты, классы, сценарии.
-- `README.md` — краткое описание и команды сборки.
+Пять проектов xUnit в tests проверяют ядро, обработчики команд, модели
+и инструменты. В Cli.Tests/IntegrationTests.cs находятся проверки на границах
+компонентов. Пример плагина с манифестом расположен в samples/AnyaAssistant.Plugins.Sample.
+Инструкции по запуску приведены в [CLI_USAGE.md](CLI_USAGE.md).

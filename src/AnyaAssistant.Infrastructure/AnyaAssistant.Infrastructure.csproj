@@ -1,9 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- SQLite (EF Core), настройки, журнал аудита. -->
+  <!-- SQLite (EF Core), журнал аудита и хранилище секретов Windows. -->
   <PropertyGroup>
     <RootNamespace>AnyaAssistant.Infrastructure</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\AnyaAssistant.Abstractions\AnyaAssistant.Abstractions.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
   </ItemGroup>
 </Project>

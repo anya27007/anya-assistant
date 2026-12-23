@@ -1,9 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- web_search, web_fetch, поставщики поиска, защита от обращений в локальную сеть. -->
+  <!-- web.search, web.fetch, поиск сайтов (Google / Bing RSS / SearXNG), защита от обращений в локальную сеть. -->
   <PropertyGroup>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
     <RootNamespace>AnyaAssistant.Plugins.Web</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\AnyaAssistant.Abstractions\AnyaAssistant.Abstractions.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="AnyaAssistant.Studio.Tests" />
+    <PackageReference Include="AngleSharp" />
   </ItemGroup>
 </Project>

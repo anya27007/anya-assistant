@@ -1,0 +1,9 @@
+{
+  "apiVersion": 1,
+  "id": "anya.system",
+  "name": "System",
+  "version": "1.0.0",
+  "assembly": "AnyaAssistant.Plugins.System.dll",
+  "entryType": "AnyaAssistant.Plugins.System.Plugin",
+  "enabled": true
+}

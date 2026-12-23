@@ -1,0 +1,10 @@
+{
+  "apiVersion": 1,
+  "id": "sample.hello",
+  "name": "Sample Hello Plugin",
+  "version": "1.0.0",
+  "description": "Пример внешнего плагина anya-assistant.",
+  "assembly": "AnyaAssistant.Plugins.Sample.dll",
+  "entryType": "AnyaAssistant.Plugins.Sample.SamplePlugin",
+  "enabled": true
+}

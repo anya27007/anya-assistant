@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- ChatClientBrain (облако и локалка), CommandOnlyBrain, фабрика мозгов. -->
+  <!-- Local/Cloud мозги и BrainProtocol (сборка промпта и разбор ответа), CommandOnlyBrain. -->
   <PropertyGroup>
     <RootNamespace>AnyaAssistant.Brains</RootNamespace>
   </PropertyGroup>

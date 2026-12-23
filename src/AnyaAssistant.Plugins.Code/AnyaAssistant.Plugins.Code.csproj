@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Инструменты кода: чтение, поиск, правка, команды, контрольные точки. -->
+  <!-- Инструменты кода: список, поиск, чтение, запись и правка файлов. Команды и контрольные точки — в планах. -->
   <PropertyGroup>
     <RootNamespace>AnyaAssistant.Plugins.Code</RootNamespace>
   </PropertyGroup>

@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Цикл агента, сборка промпта, разрешения, реестр инструментов, загрузчик плагинов. -->
+  <!-- Цикл агента, разрешения, валидация аргументов, реестр инструментов, загрузчик плагинов. -->
   <PropertyGroup>
     <RootNamespace>AnyaAssistant.Application</RootNamespace>
   </PropertyGroup>
