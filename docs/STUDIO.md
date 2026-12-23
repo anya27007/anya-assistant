@@ -2,43 +2,18 @@
 
 ## Готовая сборка
 
-Распакуйте архив целиком. Нужны .NET 10 Runtime x64 и Microsoft Edge WebView2.
-Оставьте каталог app рядом с файлами запуска.
+Нужны .NET 10 Runtime x64 и Microsoft Edge WebView2.
+Запускайте команды из папки публикации.
 
 | Файл | Что открывается |
 | --- | --- |
-| Desktop.cmd | Окно Photino с голосовым вводом и текстовым чатом |
-| Console.cmd | Консоль с теми же чатами, профилем и командами |
+| anya-assistant-desktop.exe | Окно Photino с голосовым вводом и текстовым чатом |
+| anya-assistant.exe --studio | Консоль с теми же чатами, профилем и командами |
 
 В окне нажмите на шар и произнесите команду. Пауза завершает запись.
 Повторное нажатие завершает фразу вручную, Esc отменяет запись.
 В режиме «Диалог без рук» после ответа включается следующая запись.
-Одна запись длится до 30 секунд. Vosk распознаёт речь на ПК.
-Без дополнительной модели для озвучивания используется русский голос Windows.
-
-## Локальные нейроголоса
-
-Для некоммерческого использования можно установить [Silero TTS v5_6_ru](https://github.com/snakers4/silero-models)
-от Silero Team. Лицензия модели CC BY-NC. Веса скачиваются отдельно.
-На Windows x64 с установленным uv запустите из корня репозитория в PowerShell
-
-```powershell
-$voice = Join-Path $env:LOCALAPPDATA 'AnyaStudio\voices\silero-v5_6'
-New-Item -ItemType Directory -Force -Path $voice | Out-Null
-$python = Join-Path $voice 'env\Scripts\python.exe'
-if (!(Test-Path $python)) { uv venv --python 3.12 (Join-Path $voice 'env') }
-uv pip install --python $python --index https://download.pytorch.org/whl/cpu 'torch==2.9.1+cpu' 'numpy==2.2.6'
-$weights = Join-Path $voice 'v5_6_ru.pt'
-Invoke-WebRequest 'https://models.silero.ai/models/tts/ru/v5_6_ru.pt' -OutFile "$weights.part"
-if ((Get-FileHash "$weights.part").Hash -ne '04cc9b1d08ce38bcaa9d02c488d80d3e6806d17f7eaa7c95982f36a3cbf50b2e') { throw 'Unexpected Silero package' }
-Move-Item -LiteralPath "$weights.part" -Destination $weights -Force
-```
-
-Перезапустите Desktop. В меню выберите «Голос Ани» и нажмите «Послушать голос».
-Выбор сохраняется в voice.txt. По умолчанию выбрана Ксения. Первый ответ
-занимает больше времени из-за загрузки модели. Далее процесс синтеза
-используется повторно. Текст передаётся локально через стандартный ввод.
-При ошибке синтеза Аня использует голос Windows.
+Одна запись длится до 30 секунд. sherpa-onnx распознаёт речь локально на CPU. Во время записи показывается черновик. В чат отправляется только итоговая фраза.
 
 Web UI работает внутри Photino. Стартовый HTML читается из сборки в память,
 CSS и JavaScript запрашиваются через app://anya/. Веб-сервер и порт не нужны.
@@ -47,9 +22,15 @@ UI Bridge проверяет JSON до вызова сервисов. Откло
 
 ## Команды и сайты
 
-Действия по тексту и голосу запускаются при совпадении с одной из фраз
-в разделе **Настройки → Команды без ИИ**. Привязки работают во всех режимах.
-Для явного вызова агента используйте `/agent`. Инструмент `system.open_app`
+Фразы из раздела **Настройки → Команды без ИИ** имеют приоритет во всех режимах.
+В Cloud и Local модель может выбирать инструменты для обычных текстовых и
+голосовых запросов без префикса `/agent`. Модель должна поддерживать вызов функций.
+В Cloud провайдер получает описания инструментов и результаты их выполнения,
+включая данные, прочитанные из рабочей папки. Правила подтверждения зависят
+от уровня риска инструмента. В CommandOnly без резервной модели работают
+сохранённые команды и встроенные операции.
+
+Для явного вызова агента можно использовать `/agent`. Инструмент `system.open_app`
 принимает имя из каталога или полный путь к файлу `.exe` или `.lnk`.
 Переключатель **Автооткрытие** действует в выбранном чате до закрытия
 окна и подтверждает только `system.open_app` и `web.open` из сохранённых команд.
@@ -94,10 +75,10 @@ Ollama с установленной моделью и выполните в Pow
 ```powershell
 $env:ANYA_Brain__Fallback = "local"
 $env:ANYA_Brain__Local__Model = "gpt-oss:20b"
-.\Desktop.cmd
+.\anya-assistant-desktop.exe
 ```
 
-Вместо Desktop.cmd можно запустить Console.cmd в той же сессии.
+Вместо anya-assistant-desktop.exe можно запустить anya-assistant.exe --studio в той же сессии.
 Для явного выбора режима служит ANYA_Brain__Provider со значениями
 command-only, local или cloud. Резервный профиль может быть только один.
 Облачный профиль поддерживает OpenAI-совместимые API с готовыми профилями
@@ -122,12 +103,16 @@ OpenAI и OpenRouter. В Desktop нажмите кнопку настроек (�
 из старого каталога `%LOCALAPPDATA%\AnyaStudio` копируются в новый каталог, а
 записи чата «Основной» очищаются только в новой копии при переносе, если `ANYA_SAVE_HISTORY` не включён.
 Аудит действий пишется на этапе выполнения или решения. Для смены чата введите /chat Учёба.
-Команды /name, /memory и /forget управляют профилем. /history показывает
+Имя и текст из поля «Что Ане стоит помнить» общие для всех чатов.
+При обращении к встроенной модели Аня передаёт их вместе с запросом.
+Это касается и облачного провайдера, в том числе при резервном вызове из CommandOnly.
+Команды /name и /memory заменяют соответствующие поля. /forget очищает
+профиль и сохраняет историю, где могут остаться ранее упомянутые сведения. /history показывает
 историю, /tools выводит инструменты, /status показывает режим и рабочую папку.
 Для записи используйте /write заметка.txt текст, для отмены последней записи
 в этом сеансе используйте /undo. Обе операции требуют разрешения.
 Выход из консоли выполняется командой /exit.
-Плагины из app\plugins сверяются с `plugins.lock` по SHA-256; недоверенные
+Плагины из plugins сверяются с `plugins.lock` по SHA-256; недоверенные
 плагины требуют подтверждения (уровень не ниже `Dangerous`), доверенные
 перечисляются в `Plugins:Trusted`. Загружайте только доверенный код.
 
@@ -137,18 +122,20 @@ OpenAI и OpenRouter. В Desktop нажмите кнопку настроек (�
 
 ```powershell
 dotnet test AnyaAssistant.slnx -c Release
-.\Build-Studio.ps1
-.\artifacts\Anya-Studio\Desktop.cmd
+dotnet publish src/AnyaAssistant.Desktop -c Release -p:DownloadVoiceModel=true -o artifacts/Studio
+dotnet publish src/AnyaAssistant.Cli -c Release -o artifacts/Studio
+.\artifacts\Studio\anya-assistant-desktop.exe
 ```
 
-Скрипт требует новую папку назначения, загружает модель Vosk и проверяет SHA-256.
-Параметр -ModelZip принимает локальный архив модели vosk-model-small-ru-0.22.
-Для запуска из исходников без упаковки используйте одну из команд
+Параметр `DownloadVoiceModel=true` загружает в `artifacts` модели распознавания Zipformer INT8 и синтеза Piper «Ирина», проверяет SHA-256 и распаковывает архивы с помощью `tar`. Для установки без сети заранее положите в `artifacts` оба архива
+`sherpa-onnx-streaming-zipformer-small-ru-vosk-int8-2025-08-16.tar.bz2` и `vits-piper-ru_RU-irina-medium.tar.bz2`.
+Desktop копирует распакованные модели при сборке и публикации. Без моделей доступен текстовый чат.
+
+После голосового запроса Аня автоматически читает ответ. Кружок и Esc останавливают чтение. В режиме «Диалог без рук» запись возобновляется после воспроизведения. В текстовом чате нажмите «Озвучить» под ответом.
+
+Для запуска из исходников используйте одну из команд
 
 ```powershell
-dotnet run --project src/AnyaAssistant.Desktop
+dotnet run --project src/AnyaAssistant.Desktop -p:DownloadVoiceModel=true
 dotnet run --project src/AnyaAssistant.Cli -- --studio
 ```
-
-Голосовой ввод требует папки vosk-model-small-ru-0.22 рядом с исполняемым
-файлом Desktop. В готовой сборке она уже есть.

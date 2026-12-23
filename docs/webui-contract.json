@@ -14,7 +14,6 @@
       "extraPropertiesAllowed": false,
       "maxConcurrentRequests": 8,
       "maxAskText": 4096,
-      "maxSpeakText": 600,
       "confirmationTimeoutSeconds": 240,
       "point": {
         "id": "positive integer",
@@ -31,6 +30,11 @@
       "text": { "type": "string", "minLength": 1, "maxLength": 4096 }
     },
     "voice": { "properties": ["channel", "id", "type"] },
+    "speak": {
+      "properties": ["channel", "id", "type", "text"],
+      "text": { "type": "string", "minLength": 1, "maxLength": 400 },
+      "exclusive": false
+    },
     "stop": { "properties": ["channel", "id", "type"], "response": null },
     "cancel": { "properties": ["channel", "id", "type"], "response": null },
     "decision": {
@@ -38,14 +42,6 @@
       "key": { "type": "string", "format": "guid" },
       "allow": { "type": "boolean" },
       "response": null
-    },
-    "selectVoice": {
-      "properties": ["channel", "id", "type", "speaker"],
-      "speaker": {"enum": ["kseniya", "xenia", "baya", "windows"]}
-    },
-    "speak": {
-      "properties": ["channel", "id", "type", "text"],
-      "text": { "type": "string", "minLength": 1, "maxLength": 600 }
     },
     "cloud": {
       "properties": ["channel", "id", "type", "provider", "endpoint", "model", "key"],
@@ -70,6 +66,7 @@
     "confirm": { "terminal": false, "data": { "key": "guid string", "prompt": "string" } },
     "delta": { "terminal": false, "data": "string chunk (local streaming)" },
     "level": { "terminal": false, "data": "number audio level" },
+    "partial": { "terminal": false, "data": "string current transcript, replaces previous partial" },
     "recognizing": { "terminal": false, "data": true }
   },
   "replyData": {
@@ -82,8 +79,6 @@
       "history": [{ "question": "string", "answer": "string" }],
       "undoPath": "string path or null",
       "voice": "boolean",
-      "neural": "boolean",
-      "speaker": "string",
       "model": "string",
       "cloud": "{provider, endpoint, model, hasKey} or null",
       "search": "{provider, endpoint, allowInsecureHttp} or null"
@@ -103,8 +98,7 @@
     "search": { "text": "string", "search": "{provider, endpoint, allowInsecureHttp} or null" },
     "mode": { "text": "string", "mode": "CommandOnly | Local | Cloud", "model": "string" },
     "voice": { "text": "string" },
-    "selectVoice": "string",
-    "speak": {"audio": "base64 Int16 PCM mono", "rate": "22050 or 24000 Hz", "speaker": "string"}
+    "speak": { "audio": "base64 PCM16 LE mono", "rate": "number" }
   },
   "slashCommands": [
     "/name", "/memory", "/chat", "/forget", "/tools", "/status", "/history",
