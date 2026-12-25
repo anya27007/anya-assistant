@@ -5,7 +5,7 @@
     const A = window.Anya;
     const { $, api, asset } = A;
     const pages = [...document.querySelectorAll('nav button[data-page]')];
-    const session = { state:null, request:null, capture:null, autoOpen:new Set() };
+    const session = { state:null, request:null, capture:null, autoOpen:new Set(), unlimitedIterations:new Set() };
     let revision = 0;
 
     function menu(open) {

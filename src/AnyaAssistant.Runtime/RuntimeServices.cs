@@ -110,8 +110,7 @@ public static class RuntimeServices
 
         // Один интерактивный пользователь и один Agent на процесс. Отложенные
         // подтверждения хранятся в потокобезопасном словаре внутри AgentService.
-        // До четырёх команд по два шага (поиск, открытие) и итоговый ответ.
-        services.AddSingleton(new AgentOptions { MaxIterations = 9 });
+        services.AddSingleton(new AgentOptions { MaxIterations = 32 });
         services.AddSingleton<AgentService> ();
 
         services.AddSingleton(new FileChatSessionStorage(resolvedDirectory));

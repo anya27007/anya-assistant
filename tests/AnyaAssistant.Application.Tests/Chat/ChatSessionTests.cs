@@ -18,19 +18,39 @@ public sealed class ChatSessionTests
     [InlineData("web.open", true, true)]
     [InlineData("system.open_app", false, false)]
     [InlineData("web.find_site", true, false)]
-    public async Task AutoOpenOnlyApprovesRegisteredOpenTools(string name, bool enabled, bool executed)
+    [InlineData("web.open", true, false, RiskLevel.Critical)]
+    public async Task AutoOpenAppliesToModelAndRegisteredOpenTools(string name, bool enabled, bool executed,
+        RiskLevel risk = RiskLevel.Dangerous)
     {
         var registry = new ToolRegistry();
-        registry.Register(new EchoTool(name, RiskLevel.Dangerous));
+        registry.Register(new EchoTool(name, risk));
         var proposal = new BrainResponse { ToolCalls = [new ToolCallRequest { ToolName = name }] };
         var settings = new TestCommands(new FakeBrain(proposal));
         using var session = new ChatSession(new FakeStorage(), new FakeBrain(proposal), registry,
             new PermissionService(new RiskClassifier()), new AgentOptions(), "Cloud", "", "/workspace", false,
             commands: settings);
-        var plain = await session.Ask("открой приложение", Deny, default, autoOpen: true);
-        Assert.Contains("Denied", Assert.Single(plain.Actions));
+        var plain = await session.Ask("открой приложение", Deny, default, autoOpen: enabled);
+        Assert.Contains(executed ? "Executed" : "Denied", Assert.Single(plain.Actions));
         var reply = await session.Ask("моя команда", Deny, default, autoOpen: enabled);
         Assert.Contains(executed ? "Executed" : "Denied", Assert.Single(reply.Actions));
+    }
+
+    [Fact]
+    public async Task UnlimitedIterationsOnlyAppliesToCurrentRequest()
+    {
+        var step = new BrainResponse { ToolCalls = [new ToolCallRequest { ToolName = "sample.echo" }] };
+        var brain = new FakeBrain([.. Enumerable.Repeat(step, 40), new BrainResponse { Text = "Готово" },
+            .. Enumerable.Repeat(step, AgentOptions.DefaultMaxIterations)]);
+        using var session = Create(new FakeStorage(), brain);
+
+        var reply = await session.Ask("длинная цепочка", Deny, default, unlimitedIterations: true);
+        Assert.Equal(40, reply.Actions.Length);
+        Assert.Equal("Готово", reply.Text);
+        Assert.False(brain.LastRequest!.FinalAnswerOnly);
+
+        var limited = await session.Ask("обычная цепочка", Deny, default);
+        Assert.Contains("лимит итераций", limited.Text);
+        Assert.True(brain.LastRequest.FinalAnswerOnly);
     }
 
     private sealed class TestCommands(IBrain brain) : ICommandSettings

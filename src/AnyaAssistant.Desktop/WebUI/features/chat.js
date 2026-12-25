@@ -12,9 +12,17 @@
         $('#transcript').scrollTop = $('#transcript').scrollHeight;
     }
 
+    function renderOptions(chat) {
+        const auto = session.autoOpen.has(chat);
+        const unlimited = session.unlimitedIterations.has(chat);
+        $('#autoOpen').setAttribute('aria-pressed', String(auto));
+        $('#unlimitedIterations').setAttribute('aria-pressed', String(unlimited));
+        $('#voiceOptionsStatus').textContent = [auto && 'Автооткрытие', unlimited && 'Без лимита'].filter(Boolean).join(' · ');
+    }
+
     function render(state, reload) {
         $('#title').textContent = state.user.chat;
-        $('#autoOpen').setAttribute('aria-pressed', String(session.autoOpen.has(state.user.chat)));
+        renderOptions(state.user.chat);
         const mode = A.settings.modeName(state.mode);
         $('#status').textContent = [mode, state.model].filter(Boolean).join(' · ');
         $('#status').title = $('#status').textContent;
@@ -62,9 +70,11 @@
             bottom();
         }
         A.voice.icon($('#send'), true, 'Остановить');
-        $('#autoOpen').disabled = true;
+        $('#autoOpen').disabled = $('#unlimitedIterations').disabled = true;
         try {
-            const result = await api('ask', { text, autoOpen:session.autoOpen.has(chat) }, signal, (kind, chunk) => {
+            const result = await api('ask', {
+                text, autoOpen:session.autoOpen.has(chat), unlimitedIterations:session.unlimitedIterations.has(chat)
+            }, signal, (kind, chunk) => {
                 if (kind !== 'delta' || silent || signal.aborted) return;
                 if (!current) {
                     current = A.messages.bubble('',false);
@@ -94,7 +104,7 @@
             bottom();
         } finally {
             session.request = null;
-            $('#autoOpen').disabled = false;
+            $('#autoOpen').disabled = $('#unlimitedIterations').disabled = false;
             A.voice.icon($('#send'),false,'Отправить');
             if (!$('#chat').hidden) box.focus();
         }
@@ -104,14 +114,20 @@
         } else A.voice.idle(problem);
     }
 
-    $('#autoOpen').onclick = () => {
+    function toggle(option, on, off) {
         if (!session.state || session.capture) return;
         const chat = session.state.user.chat;
-        const enabled = !session.autoOpen.delete(chat);
-        if (enabled) session.autoOpen.add(chat);
-        $('#autoOpen').setAttribute('aria-pressed', String(enabled));
-        notify(enabled ? 'Сохранённые команды смогут открывать приложения и сайты в этом чате без подтверждения до выхода.' : 'Подтверждение открытия включено.');
-    };
+        const enabled = !option.delete(chat);
+        if (enabled) option.add(chat);
+        renderOptions(chat);
+        notify(enabled ? on : off);
+    }
+    $('#autoOpen').onclick = () => toggle(session.autoOpen,
+        'Модель и сохранённые команды могут открывать приложения и сайты без подтверждения в этом чате и голосом.',
+        'Подтверждение открытия включено.');
+    $('#unlimitedIterations').onclick = () => toggle(session.unlimitedIterations,
+        'Лимит итераций снят в этом чате и голосом. Запрос может выполняться до ручной остановки.',
+        'Лимит восстановлен — 32 итерации на запрос.');
     $('#earlier').onclick = async event => {
         const button = event.currentTarget;
         button.disabled = true;

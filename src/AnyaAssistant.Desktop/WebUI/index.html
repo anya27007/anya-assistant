@@ -63,14 +63,15 @@
       <button type="button" id="attach" title="Вставить текст из файла" aria-label="Вставить текст из файла"><img src="./assets/icons/attach.svg" alt=""></button>
       <input id="file" type="file" accept=".txt,.md,.csv,.json,.cs,.js,.css,.html" hidden>
       <button type="button" id="dictate" title="Голосовой ввод" aria-label="Голосовой ввод"><img src="./assets/icons/voice.svg" alt=""></button>
-      <button type="button" id="autoOpen" aria-pressed="false" title="Открывать приложения и сайты из сохранённых команд без подтверждения в этом чате до закрытия окна">Автооткрытие<span class="switch"></span></button>
+      <button type="button" id="autoOpen" class="chat-option" aria-pressed="false" title="Разрешить модели и сохранённым командам открывать приложения и сайты без подтверждения в чате и голосом">Автооткрытие<span class="switch"></span></button>
+      <button type="button" id="unlimitedIterations" class="chat-option" aria-pressed="false" title="Снять лимит в 32 итерации на запрос в чате и голосом. Для остановки нажмите «Стоп»">Без лимита<span class="switch"></span></button>
       <small><kbd>Enter</kbd> отправить • <kbd>Shift</kbd> + <kbd>Enter</kbd> новая строка</small>
       <button id="send" class="pink" aria-label="Отправить" title="Отправить"><img src="./assets/icons/send.svg" alt=""></button>
     </div>
   </form>
 </section>
 <section id="voice" hidden>
-  <header><div><h1>Голосовой режим</h1></div>
+  <header><div><h1>Голосовой режим</h1><small id="voiceOptionsStatus"></small></div>
     <button id="voiceOptions" title="Настройки голоса" aria-label="Настройки голоса"><img src="./assets/icons/settings.svg" alt=""></button><button id="keyboard" class="outline"><img src="./assets/icons/keyboard.svg" alt="">К тексту</button>
   </header>
   <div class="voice-layout">

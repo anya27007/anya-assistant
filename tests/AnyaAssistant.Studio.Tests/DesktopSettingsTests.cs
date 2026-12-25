@@ -3,6 +3,7 @@
 using System.Text.Json;
 using AnyaAssistant.Runtime;
 using AnyaAssistant.UiBridge;
+using AnyaAssistant.UiBridge.Messages;
 using AnyaAssistant.UiBridge.Validation;
 using Xunit;
 
@@ -18,6 +19,18 @@ public sealed class DesktopSettingsTests : IDisposable
     {
         TestIsolation.ClearAnyaEnvironment();
         _temp.Delete(true);
+    }
+
+    [Fact]
+    public void AskAcceptsOnlyBooleanOptionsAndDefaultsToManualAndLimited()
+    {
+        const string prefix = """{"channel":"test","type":"ask","id":1,"text":"тест" """;
+        Assert.True(MessageValidator.TryParse(prefix + "}", "test", out var legacy));
+        Assert.Equal(new AskMessage(1, "тест", false, false), legacy);
+        Assert.True(MessageValidator.TryParse(prefix + ""","autoOpen":true,"unlimitedIterations":true}""", "test", out var both));
+        Assert.Equal(new AskMessage(1, "тест", true, true), both);
+        Assert.False(MessageValidator.TryParse(prefix + ""","unlimitedIterations":1}""", "test", out _));
+        Assert.False(MessageValidator.TryParse(prefix + ""","autoOpen":true,"extra":true}""", "test", out _));
     }
 
     [Fact]

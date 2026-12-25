@@ -49,8 +49,10 @@
         try {
             const result = chat ? await api('chatDelete', {chat}) : await api('historyClear');
             if (!result.deleted) return;
-            if (chat) session.autoOpen.delete(chat);
-            else session.autoOpen.clear();
+            for (const option of [session.autoOpen, session.unlimitedIterations]) {
+                if (chat) option.delete(chat);
+                else option.clear();
+            }
             await refresh(!chat || chat === session.state.user.chat);
             notify(chat ? 'Чат удалён.' : 'История удалена.');
         } catch (error) { notify(error.message); }

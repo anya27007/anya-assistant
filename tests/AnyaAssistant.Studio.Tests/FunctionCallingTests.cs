@@ -48,7 +48,7 @@ public sealed class FunctionCallingTests
             var tool = new SampleTool();
             registry.Register(tool);
             using var session = new ChatSession(new FileChatSessionStorage(folder.FullName), brain, registry,
-                new PermissionService(new RiskClassifier()), new AgentOptions(),
+                new PermissionService(new RiskClassifier()), new AgentOptions { MaxIterations = 2 },
                 cloud ? BrainModes.Cloud : BrainModes.Local, "test", folder.FullName, false,
                 localChatClient: cloud ? null : http);
             var confirmations = 0;
@@ -65,6 +65,7 @@ public sealed class FunctionCallingTests
             Assert.Single(session.History);
             if (!cloud) Assert.Equal(new[] { "Го", "тово" }, deltas);
             Assert.Equal(2, handler.Requests.Count);
+            Assert.False(handler.Requests[1].TryGetProperty("tools", out _));
             var definition = handler.Requests[0].GetProperty("tools")[0].GetProperty("function");
             Assert.Equal(cloud ? "sample_echo" : "sample.echo", definition.GetProperty("name").GetString());
             Assert.Equal("object", definition.GetProperty("parameters").GetProperty("type").GetString());

@@ -44,6 +44,8 @@ internal sealed class CloudFunctions
             messages.Add(new { role = "tool", tool_call_id = id, content });
         }
 
+        if (request.FinalAnswerOnly) return new { model, messages, temperature = 0.2 };
+
         var tools = _functions.Select(pair => new
         {
             type = "function",

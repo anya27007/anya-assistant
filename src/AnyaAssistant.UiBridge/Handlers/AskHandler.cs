@@ -18,6 +18,7 @@ internal sealed class AskHandler : IBridgeHandler
             context.ConfirmAsync,
             context.CancellationToken,
             part => { context.Emit("delta", part); return Task.CompletedTask; },
-            ask.AutoOpen);
+            ask.AutoOpen,
+            ask.UnlimitedIterations);
     }
 }

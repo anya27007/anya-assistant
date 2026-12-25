@@ -350,7 +350,8 @@ public class AgentServiceTests
 
         Assert.True(response.IterationLimitReached);
         Assert.Equal(3, response.Iterations);
-        Assert.Equal(3, tool.ExecutionCount);
+        Assert.True(brain.Requests[^1].FinalAnswerOnly);
+        Assert.Equal(2, tool.ExecutionCount);
     }
 
     [Fact]

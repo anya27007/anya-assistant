@@ -226,17 +226,21 @@ article canvas {
     font-size: 11px;
 }
 
-#autoOpen {
+#compose .row {
+    flex-wrap: wrap;
+}
+
+.chat-option {
     font-size: 13px;
     gap: 8px;
     padding: 4px 8px;
 }
 
-#autoOpen[aria-pressed=true] {
+.chat-option[aria-pressed=true] {
     color: var(--pink);
 }
 
-#autoOpen .switch {
+.chat-option .switch {
     flex: none;
 }
 

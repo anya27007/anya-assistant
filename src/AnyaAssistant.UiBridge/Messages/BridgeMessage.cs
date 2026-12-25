@@ -10,7 +10,7 @@ internal sealed record ReadyMessage(int Id) : BridgeMessage(Id);
 
 internal sealed record StateMessage(int Id) : BridgeMessage(Id);
 
-internal sealed record AskMessage(int Id, string Text, bool AutoOpen) : BridgeMessage(Id);
+internal sealed record AskMessage(int Id, string Text, bool AutoOpen, bool UnlimitedIterations) : BridgeMessage(Id);
 
 internal sealed record VoiceMessage(int Id) : BridgeMessage(Id);
 internal sealed record SpeakMessage(int Id, string Text) : BridgeMessage(Id);

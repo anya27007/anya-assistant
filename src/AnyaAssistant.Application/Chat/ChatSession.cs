@@ -135,7 +135,7 @@ public sealed class ChatSession : IDisposable
     }
 
     public async Task<Reply> Ask(string input, Func<string, Task<bool>> confirm, CancellationToken token,
-        Func<string, Task>? onText = null, bool autoOpen = false)
+        Func<string, Task>? onText = null, bool autoOpen = false, bool unlimitedIterations = false)
     {
         ArgumentNullException.ThrowIfNull(confirm);
 
@@ -207,7 +207,7 @@ public sealed class ChatSession : IDisposable
             var agent = new AgentService(brain, _registry, _permissions, _options, Store);
             async ValueTask<AgentConfirmation> Decision(ToolCallResult pending, CancellationToken ct)
             {
-                var automatic = autoOpen && registered != null && pending.ToolName is ToolNames.OpenApp or ToolNames.OpenSite;
+                var automatic = autoOpen && pending.ToolName is ToolNames.OpenApp or ToolNames.OpenSite;
                 return new(!pending.RequiresExplicitConfirmation && (automatic || await confirm(pending.ConfirmationPrompt).WaitAsync(ct)));
             }
             if (operation == "/search")
@@ -231,7 +231,7 @@ public sealed class ChatSession : IDisposable
                     [ToActivity(call)]);
             }
             var useProfile = registered == null && Mode is BrainModes.Cloud or BrainModes.Local or BrainModes.CommandOnly;
-            var response = await agent.ProcessAsync(text, Decision, useProfile ? User : null, token);
+            var response = await agent.ProcessAsync(text, Decision, useProfile ? User : null, token, unlimitedIterations);
             return new(response.IterationLimitReached
                     ? "Достигнут лимит итераций агента. Запрос остановлен."
                     : response.BrainText,

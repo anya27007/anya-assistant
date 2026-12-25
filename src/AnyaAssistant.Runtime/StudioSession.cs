@@ -116,8 +116,8 @@ public sealed partial class StudioSession : IDisposable
     }
 
     public Task<Reply> Ask(string input, Func<string, Task<bool>> confirm, CancellationToken token,
-        Func<string, Task>? onText = null, bool autoOpen = false)
-        => _session.Ask(input, confirm, token, onText, autoOpen);
+        Func<string, Task>? onText = null, bool autoOpen = false, bool unlimitedIterations = false)
+        => _session.Ask(input, confirm, token, onText, autoOpen, unlimitedIterations);
 
     public Reply ConfigureSearch(string provider, string? endpoint)
         => _session.ConfigureSearch(provider, endpoint);

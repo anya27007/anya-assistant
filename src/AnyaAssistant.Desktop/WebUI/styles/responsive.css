@@ -24,7 +24,7 @@
     }
 }
 
-@media (max-width: 950px) {
+@media (max-width: 1050px) {
     #compose small {
         display: none;
     }
@@ -214,17 +214,17 @@
         padding-inline: 7px;
     }
 
-    #autoOpen {
+    .chat-option {
         font-size: 11px;
         gap: 5px;
     }
 
-    #autoOpen .switch {
+    .chat-option .switch {
         width: 30px;
         height: 18px;
     }
 
-    #autoOpen .switch::before {
+    .chat-option .switch::before {
         width: 12px;
         height: 12px;
     }

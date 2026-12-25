@@ -73,14 +73,13 @@ internal static class MessageValidator
                 message = new DecisionMessage(id, decisionKey, allow.GetBoolean());
                 return true;
             case "ask" when HasText(root, out var askText, 4096):
-                bool autoOpen = false;
-                if (count == 5)
-                {
-                    if (!root.TryGetProperty("autoOpen", out var flag) || flag.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
-                        return false;
-                    autoOpen = flag.GetBoolean();
-                }
-                message = new AskMessage(id, askText!, autoOpen);
+                var hasAuto = root.TryGetProperty("autoOpen", out var auto);
+                var hasUnlimited = root.TryGetProperty("unlimitedIterations", out var unlimited);
+                if (count != 4 + (hasAuto ? 1 : 0) + (hasUnlimited ? 1 : 0) ||
+                    hasAuto && auto.ValueKind is not (JsonValueKind.True or JsonValueKind.False) ||
+                    hasUnlimited && unlimited.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                    return false;
+                message = new AskMessage(id, askText!, hasAuto && auto.GetBoolean(), hasUnlimited && unlimited.GetBoolean());
                 return true;
             case "cloud" when count == 7 &&
                 HasCloudField(root, "provider", 1, 32, out var provider) &&
@@ -157,7 +156,7 @@ internal static class MessageValidator
             "modelSave" => root.EnumerateObject().Count() == 9,
             "search" => root.EnumerateObject().Count() is 5 or 6,
             "ready" or "state" or "voice" or "stop" or "cancel" or "commandList" => root.EnumerateObject().Count() == 3,
-            "ask" => root.EnumerateObject().Count() is 4 or 5,
+            "ask" => root.EnumerateObject().Count() is 4 or 5 or 6,
             "speak" or "mode" or "commandRemove" => root.EnumerateObject().Count() == 4,
             "decision" or "commandAdd" => root.EnumerateObject().Count() == 5,
             "commandSave" => root.EnumerateObject().Count() is 6 or 7,

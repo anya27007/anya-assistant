@@ -99,7 +99,8 @@ public sealed class AgentService
         string message,
         AgentConfirmationHandler? confirmationHandler,
         Profile? profile,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool unlimitedIterations = false)
     {
         ArgumentNullException.ThrowIfNull(message);
         cancellationToken.ThrowIfCancellationRequested();
@@ -121,19 +122,21 @@ public sealed class AgentService
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            if (iterations >= _maxIterations)
+            if (!unlimitedIterations && iterations >= _maxIterations)
             {
                 limitReached = true;
                 break;
             }
 
             iterations++;
+            var finalAnswerOnly = !unlimitedIterations && iterations == _maxIterations && results.Count > 0;
 
             var brainResponse = await brain.ProcessAsync(
                 new BrainRequest
                 {
                     History = history,
                     Message = message,
+                    FinalAnswerOnly = finalAnswerOnly,
                     UserName = profile?.Name ?? "",
                     UserPreferences = profile?.Preferences ?? "",
                     AvailableTools = availableTools,
@@ -146,6 +149,12 @@ public sealed class AgentService
 
             if (brainResponse.ToolCalls.Count == 0)
             {
+                break;
+            }
+
+            if (finalAnswerOnly)
+            {
+                limitReached = true;
                 break;
             }
 

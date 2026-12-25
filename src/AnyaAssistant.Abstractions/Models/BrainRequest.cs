@@ -7,6 +7,9 @@ public sealed class BrainRequest
     public string UserName { get; init; } = string.Empty;
     public string UserPreferences { get; init; } = string.Empty;
 
+    /// <summary>Последняя итерация после вызовов инструментов. Нужен итоговый текст.</summary>
+    public bool FinalAnswerOnly { get; init; }
+
     public IReadOnlyList<ToolDefinition> AvailableTools { get; init; }
         = Array.Empty<ToolDefinition>();
 
