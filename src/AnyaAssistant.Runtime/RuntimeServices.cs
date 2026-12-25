@@ -111,6 +111,8 @@ public static class RuntimeServices
         // Один интерактивный пользователь и один Agent на процесс. Отложенные
         // подтверждения хранятся в потокобезопасном словаре внутри AgentService.
         services.AddSingleton(new AgentOptions { MaxIterations = 32 });
+        // Единое состояние для ручных инструментов и всех запросов ChatSession.
+        services.AddSingleton<SessionSecurityState>();
         services.AddSingleton<AgentService> ();
 
         services.AddSingleton(new FileChatSessionStorage(resolvedDirectory));
@@ -144,7 +146,8 @@ public static class RuntimeServices
         return new ChatSession(
             provider.GetRequiredService<FileChatSessionStorage>(), brain, registry, permissions, options,
             mode, model, workspaceRoot, persist, local, writer, configuration["Session:Name"],
-            cloud, search, brains, settings, provider.GetRequiredService<ICommandSettings>());
+            cloud, search, brains, settings, provider.GetRequiredService<ICommandSettings>(),
+            provider.GetRequiredService<SessionSecurityState>());
     }
 
     private static bool PluginsEnabled (IConfiguration configuration) =>
