@@ -39,7 +39,9 @@ internal sealed class TrayIcon : IDisposable
 
     private const int SwHide = 0;
     private const int SwShow = 5;
+    private const int SwShowNoActivate = 8;
     private const int SwRestore = 9;
+    private const uint DwmwaCloak = 13;
     private const int IdiApplication = 32512;
 
     private static readonly UIntPtr SubclassId = new(1);
@@ -52,6 +54,7 @@ internal sealed class TrayIcon : IDisposable
     private GlobalHotkeys? _hotkeys;
     private bool _inTray;
     private bool _webReady;
+    private bool _hideWhenReady;
     private IntPtr _windowHandle;
     private IntPtr _icon;
     private bool _ownsIcon;
@@ -88,6 +91,8 @@ internal sealed class TrayIcon : IDisposable
             _state = _state with { Warning = string.Join(" ", warnings) };
         else if (_state.Settings.StartHidden)
             HideToTray();
+        if (!IsWindowVisible(_windowHandle))
+            _ = ShowWindow(_windowHandle, SwShowNoActivate);
     }
 
     public DesktopState HandleRequest(DesktopRequest request)
@@ -111,7 +116,21 @@ internal sealed class TrayIcon : IDisposable
     private static string Conflict(string binding) =>
         $"Не удалось назначить {binding}. Возможно, сочетание занято другой программой.";
 
-    public void WebReady() => _webReady = true;
+    public void WebReady()
+    {
+        _webReady = true;
+        if (!_hideWhenReady) return;
+        _ = ShowWindow(_windowHandle, SwHide);
+        RestoreRendering();
+    }
+
+    private void RestoreRendering()
+    {
+        if (!_hideWhenReady) return;
+        _hideWhenReady = false;
+        int cloak = 0;
+        _ = DwmSetWindowAttribute(_windowHandle, DwmwaCloak, ref cloak, sizeof(int));
+    }
 
     private void SaveSettings(DesktopPreferences settings)
     {
@@ -260,6 +279,15 @@ internal sealed class TrayIcon : IDisposable
     private bool HideToTray()
     {
         if (!_inTray || _windowHandle == IntPtr.Zero || _exiting) return false;
+        // WebView2, созданный в скрытом окне, остаётся чёрным после SW_SHOW.
+        // До готовности страницы скрываем окно только у композитора Windows.
+        if (!_webReady)
+        {
+            _hideWhenReady = true;
+            int cloak = 1;
+            _ = DwmSetWindowAttribute(_windowHandle, DwmwaCloak, ref cloak, sizeof(int));
+            return true;
+        }
         SendAction("hidden");
         _ = ShowWindow(_windowHandle, SwHide);
         return true;
@@ -269,6 +297,7 @@ internal sealed class TrayIcon : IDisposable
     {
         if (_windowHandle == IntPtr.Zero) return;
 
+        RestoreRendering();
         _ = ShowWindow(_windowHandle, IsIconic(_windowHandle) ? SwRestore : SwShow);
         _ = SetForegroundWindow(_windowHandle);
     }
@@ -403,6 +432,13 @@ internal sealed class TrayIcon : IDisposable
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool ShowWindow(IntPtr hWnd, int command);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hWnd, uint attribute, ref int value, int size);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsWindowVisible(IntPtr hWnd);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
