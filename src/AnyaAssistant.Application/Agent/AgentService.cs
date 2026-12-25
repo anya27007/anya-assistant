@@ -40,9 +40,7 @@ public sealed class AgentService
     private readonly int _maxIterations;
     private readonly TimeSpan _toolTimeout;
 
-    // «Заражение» сессии: после успешного чтения/поиска локальных файлов
-    // сетевые вызовы повышаются до Dangerous. Состояние живёт вместе с AgentService.
-    private int _localContentRead;
+    private readonly SessionSecurityState _securityState;
 
     private readonly ConcurrentDictionary<Guid, PendingConfirmation>
         _pendingConfirmations = new();
@@ -52,7 +50,18 @@ public sealed class AgentService
         ToolRegistry toolRegistry,
         IPermissionService permissionService,
         AgentOptions? options = null, IConversationStore? store = null, TimeProvider? clock = null)
+        : this(new SessionSecurityState(), brain, toolRegistry, permissionService, options, store, clock)
     {
+    }
+
+    public AgentService(
+        SessionSecurityState securityState,
+        IBrain brain,
+        ToolRegistry toolRegistry,
+        IPermissionService permissionService,
+        AgentOptions? options = null, IConversationStore? store = null, TimeProvider? clock = null)
+    {
+        _securityState = securityState ?? throw new ArgumentNullException(nameof(securityState));
         _store = store;
         _clock = clock ?? TimeProvider.System;
         _brain = brain ?? throw new ArgumentNullException(nameof(brain));
@@ -556,7 +565,7 @@ public sealed class AgentService
                 + $"\nАргументы: {FormatArgumentsForPrompt(arguments)}";
         }
 
-        if (Volatile.Read(ref _localContentRead) != 0 && IsNetworkTool(tool.Name))
+        if (_securityState.LocalContentRead && IsNetworkTool(tool.Name))
         {
             prompt += Environment.NewLine + LocalContentWarning;
         }
@@ -735,7 +744,7 @@ public sealed class AgentService
     {
         var risk = EvaluateArgumentRisk(tool, arguments);
 
-        if (Volatile.Read(ref _localContentRead) != 0
+        if (_securityState.LocalContentRead
             && IsNetworkTool(tool.Name)
             && risk < RiskLevel.Dangerous)
         {
@@ -749,7 +758,7 @@ public sealed class AgentService
     {
         if (IsLocalContentTool(tool.Name))
         {
-            Volatile.Write(ref _localContentRead, 1);
+            _securityState.MarkLocalContentRead();
         }
     }
 }

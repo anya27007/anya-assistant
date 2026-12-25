@@ -146,6 +146,34 @@ public sealed class ToolSettingsTests : IDisposable
         Assert.Empty(_temp.GetFiles("*.tmp"));
     }
 
+    [Fact]
+    public async Task ManualReadRequiresConfirmationForLaterChatSearchAndManualFetch()
+    {
+        using var session = Open();
+        await File.WriteAllTextAsync(Path.Combine(session.Workspace, "local.txt"), "local data");
+        var prompts = new List<string>();
+        Task<bool> Reject(string prompt)
+        {
+            prompts.Add(prompt);
+            return Task.FromResult(false);
+        }
+
+        var read = await session.RunToolAsync(ToolNames.ReadFile,
+            """{"path":"local.txt"}""", Reject, default);
+        Assert.Equal("Executed", read.Status);
+        Assert.Empty(prompts);
+
+        var search = await session.Ask("/search query test", Reject, default);
+        Assert.Equal("Denied", Assert.Single(search.ToolCalls!).Status);
+        Assert.Contains("локальные файлы", Assert.Single(prompts));
+
+        var fetch = await session.RunToolAsync(ToolNames.WebFetch,
+            """{"url":"https://example.com/"}""", Reject, default);
+        Assert.Equal("Denied", fetch.Status);
+        Assert.Equal(2, prompts.Count);
+        Assert.Contains("локальные файлы", prompts[1]);
+    }
+
     private static Task<bool> Deny(string _) => Task.FromResult(false);
     private static Task<bool> Allow(string _) => Task.FromResult(true);
 }

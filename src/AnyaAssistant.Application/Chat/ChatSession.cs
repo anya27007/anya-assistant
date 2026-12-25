@@ -31,6 +31,7 @@ public sealed class ChatSession : IDisposable
     private readonly ChatSettingsService _settingsService;
     private readonly ICommandSettings? _commands;
     private readonly SemaphoreSlim _gate = new(1);
+    private readonly SessionSecurityState _securityState;
 
     public ChatSession(
         IChatSessionStorage storage,
@@ -49,7 +50,8 @@ public sealed class ChatSession : IDisposable
         ISearchRuntime? searchRuntime = null,
         IBrainRuntime? brainRuntime = null,
         ChatSettingsService? settingsService = null,
-        ICommandSettings? commands = null)
+        ICommandSettings? commands = null,
+        SessionSecurityState? securityState = null)
     {
         ArgumentNullException.ThrowIfNull(storage);
         ArgumentNullException.ThrowIfNull(brain);
@@ -70,6 +72,7 @@ public sealed class ChatSession : IDisposable
         _brains = brainRuntime;
         _settingsService = settingsService ?? new ChatSettingsService(cloudRuntime, searchRuntime);
         _commands = commands;
+        _securityState = securityState ?? new SessionSecurityState();
         Mode = mode;
         Model = model;
         Workspace = workspace;
@@ -204,7 +207,7 @@ public sealed class ChatSession : IDisposable
                 brain = new LiveChat.StreamingBrain(_local, User, onText, Model);
             if (brain == null)
                 return new("Облачный клиент отключён. Проверьте настройки и выполните /mode Cloud.", []);
-            var agent = new AgentService(brain, _registry, _permissions, _options, Store);
+            var agent = new AgentService(_securityState, brain, _registry, _permissions, _options, Store);
             async ValueTask<AgentConfirmation> Decision(ToolCallResult pending, CancellationToken ct)
             {
                 var automatic = autoOpen && pending.ToolName is ToolNames.OpenApp or ToolNames.OpenSite;
